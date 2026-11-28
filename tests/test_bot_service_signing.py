@@ -223,6 +223,7 @@ def test_parse_hmac_keyring_accepts_one_or_two_valid_versioned_keys():
     [
         "",
         "not-json",
+        '{"current":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","current":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
         "[]",
         "{}",
         json.dumps({"current": "abcd"}),
