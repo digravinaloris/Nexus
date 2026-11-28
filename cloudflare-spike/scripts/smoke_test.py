@@ -25,6 +25,15 @@ def call(path: str, method: str = "GET", payload: dict | None = None):
 
 
 
+def call_text(path: str):
+    request = Request(f"{BASE_URL}{path}", method="GET")
+    try:
+        with urlopen(request, timeout=10) as response:
+            return response.status, response.headers.get("Content-Type", ""), response.read().decode("utf-8")
+    except HTTPError as error:
+        return error.code, error.headers.get("Content-Type", ""), error.read().decode("utf-8")
+
+
 def call_with_cookie(
     path: str,
     method: str = "GET",
@@ -72,6 +81,17 @@ def main():
             time.sleep(0.5)
     else:
         raise AssertionError("Worker did not become healthy")
+
+    status, status_content_type, status_html = call_text("/status")
+    require(
+        status == 200
+        and status_content_type.startswith("text/html")
+        and "All systems operational" in status_html
+        and "12 servers" in status_html
+        and "31ms latency" in status_html
+        and "Up 3h 12m" in status_html,
+        "Opt-in public status page did not render the signed BotService snapshot",
+    )
 
     status, setup = call("/__spike/setup", "POST", {})
     require(status == 200 and setup.get("ready"), f"D1 schema setup failed: {setup}")

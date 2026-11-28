@@ -9,7 +9,7 @@ import re
 import secrets
 import time
 
-from flask import Flask, Response, jsonify, request, session
+from flask import Flask, Response, jsonify, render_template_string, request, session
 from pyodide.ffi import run_sync
 from workers import wsgi
 
@@ -1160,6 +1160,78 @@ def validate_fetch_bot_service_configuration():
 @app.get("/health")
 def health():
     return jsonify({"status": "ok", "service": "nexus-cloudflare-spike"})
+
+
+def _public_status_bot_service():
+    """Build the signed remote BotService client only when the public route is opted in."""
+    env = request.environ["workers.env"]
+    if getattr(env, "NEXUS_PUBLIC_STATUS_ENABLED", "") != "true":
+        return None
+    base_url = getattr(env, "NEXUS_BOT_SERVICE_URL", "")
+    key_id = getattr(env, "NEXUS_BOT_SERVICE_KEY_ID", "")
+    secret_hex = getattr(env, "NEXUS_BOT_SERVICE_HMAC_SECRET", "")
+    if not all(isinstance(value, str) and value for value in (base_url, key_id, secret_hex)):
+        raise RuntimeError("public status BotService configuration is incomplete")
+    try:
+        secret = bytes.fromhex(secret_hex)
+    except ValueError as exc:
+        raise RuntimeError("public status BotService key is malformed") from exc
+    return CloudflareFetchBotService(
+        base_url=base_url,
+        key_id=key_id,
+        secret=secret,
+        allow_local_http=getattr(env, "SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP", "") == "true",
+    )
+
+
+@app.get("/status")
+def public_status():
+    """Render the public, read-only status page through the signed BotService transport."""
+    try:
+        client = _public_status_bot_service()
+        if client is None:
+            return jsonify({"error": "not found"}), 404
+        snapshot = client.public_status_snapshot()
+    except Exception:
+        # Never disclose transport details, origin configuration, or key material.
+        return jsonify({"error": "status temporarily unavailable"}), 503
+
+    online = snapshot["online"]
+    html = render_template_string(
+        """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexus status</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 3rem 1.25rem; background: #111827; color: #f9fafb; }
+    main { max-width: 32rem; margin: 2rem auto; }
+    .muted { color: #9ca3af; }
+    .stats { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+    .pill { padding: .65rem .85rem; border: 1px solid #374151; border-radius: .6rem; }
+  </style>
+</head>
+<body><main>
+  <p class="muted">Nexus</p>
+  <h1>{{ "🟢 All systems operational" if online else "🔴 Bot is offline" }}</h1>
+  {% if online %}
+  <div class="stats">
+    <span class="pill">{{ guild_count }} servers</span>
+    <span class="pill">{{ latency_ms }}ms latency</span>
+    <span class="pill">Up {{ uptime }}</span>
+  </div>
+  {% else %}
+  <p class="muted">The bot's Discord connection isn't ready yet. Please try again later.</p>
+  {% endif %}
+</main></body></html>""",
+        online=online,
+        guild_count=snapshot["guild_count"],
+        latency_ms=snapshot["latency_ms"],
+        uptime=snapshot["uptime"],
+    )
+    return Response(html, status=200 if online else 503, mimetype="text/html")
 
 
 @app.post("/__spike/setup")
