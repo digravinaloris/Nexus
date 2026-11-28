@@ -91,7 +91,7 @@ def main():
     status, crypto_validation = call("/__spike/crypto-input-validation", "POST", {})
     require(
         status == 200 and crypto_validation.get("all_passed") is True
-        and len(crypto_validation.get("checks", {})) == 9
+        and len(crypto_validation.get("checks", {})) == 11
         and all(crypto_validation["checks"].values()),
         f"Web Crypto accepted invalid input types or valid round-trip failed: {crypto_validation}",
     )
