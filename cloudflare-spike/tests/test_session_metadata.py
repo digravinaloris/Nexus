@@ -27,13 +27,13 @@ workers_stub = types.ModuleType("workers")
 workers_stub.fetch = Mock()
 sys.modules.setdefault("workers", workers_stub)
 
-from bot_service_client import CloudflareBotService, CloudflareBotServiceError
+from bot_service_client import CloudflareFetchBotService
 from d1_session_interface import D1ServerSession, D1SessionInterface
 
 
 class SessionMetadataTests(unittest.TestCase):
     def test_worker_client_rejects_unreviewed_mutations_before_network(self):
-        client = CloudflareBotService(
+        client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
             key_id="test-key",
             secret=b"k" * 32,
