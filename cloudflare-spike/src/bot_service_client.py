@@ -97,12 +97,11 @@ def _valid_public_template_detail(item):
 
 def _read_bounded_response(response) -> bytes:
     content_length = response.headers.get("content-length")
-    if content_length:
-        try:
-            if int(content_length) > MAX_RESPONSE_BYTES:
-                raise CloudflareBotServiceError("BotService response exceeded the size limit")
-        except ValueError:
-            pass
+    if content_length is not None:
+        if not isinstance(content_length, str) or re.fullmatch(r"[0-9]{1,10}", content_length) is None:
+            raise CloudflareBotServiceError("BotService returned an invalid content length")
+        if int(content_length) > MAX_RESPONSE_BYTES:
+            raise CloudflareBotServiceError("BotService response exceeded the size limit")
 
     body = response.body
     if body is None:
