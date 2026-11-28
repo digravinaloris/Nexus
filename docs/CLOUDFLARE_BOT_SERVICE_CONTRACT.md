@@ -198,3 +198,11 @@ The reviewed transport contract preserves these boundaries:
 - Before wiring this operation into a production Worker route, review rate-limit ownership, avoid distinguishable errors that reveal whether a guild or key exists, and verify secret redaction, replay protection, bounded lookup behavior, and master-key precedence end to end.
 
 This transport implementation does not authorize production route cutover. The endpoint remains disabled by default, and no Cloudflare resources, secrets, DNS, production settings, or deployment were changed.
+
+## Opt-in public status route (Worker spike)
+
+The isolated Python Worker now contains a read-only `GET /status` route backed by the existing signed `public_status_snapshot` BotService operation. It renders only the public online state, guild count, latency, and uptime; it does not expose guild identifiers, configuration, sessions, or API keys. The response is a generic `503` when the bot is offline or the signed transport fails, and transport/configuration details are never returned to the visitor.
+
+The route is deliberately unavailable unless `NEXUS_PUBLIC_STATUS_ENABLED=true`. When explicitly enabled, it requires `NEXUS_BOT_SERVICE_URL`, `NEXUS_BOT_SERVICE_KEY_ID`, and `NEXUS_BOT_SERVICE_HMAC_SECRET` (hex-encoded key material supplied as a Worker secret). The BotService origin must use HTTPS. The sole HTTP exception is the isolated local CI smoke test, where `SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP=true` permits the loopback test origin; this flag must not be set in a deployed environment.
+
+This is an isolated Worker-spike implementation and CI coverage, not a production cutover. No production Worker, DNS, Pages routing, secrets, or Flask route was changed. The existing Flask `/status` route remains authoritative until a separately reviewed migration and explicit deployment approval.
