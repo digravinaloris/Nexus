@@ -28,7 +28,12 @@ workers_stub.fetch = Mock()
 sys.modules.setdefault("workers", workers_stub)
 
 from bot_service_client import CloudflareBotServiceError, CloudflareFetchBotService, _read_bounded_response
-from d1_session_interface import D1ServerSession, D1SessionInterface, SessionStorageUnavailable
+from d1_session_interface import (
+    D1ServerSession,
+    D1SessionInterface,
+    SessionStorageUnavailable,
+    _decode_session_payload,
+)
 
 
 class SessionMetadataTests(unittest.TestCase):
@@ -512,6 +517,31 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertIs(interface.nexus_encrypted_session_payloads, True)
         for hook in ("open_session", "save_session", "consume_oauth_state", "rotate_session", "revoke_session"):
             self.assertTrue(callable(getattr(interface, hook)))
+
+    def test_session_payload_rejects_duplicate_json_keys(self):
+        payloads = (
+            b'{"user_id":"123","user_id":"456"}',
+            b'{"profile":{"name":"first","name":"second"}}',
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                with self.assertRaisesRegex(ValueError, "duplicate session JSON key"):
+                    _decode_session_payload(payload)
+
+    def test_session_payload_rejects_nonfinite_json_constants(self):
+        for payload in (b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}'):
+            with self.subTest(payload=payload):
+                with self.assertRaisesRegex(ValueError, "non-finite session JSON constant"):
+                    _decode_session_payload(payload)
+
+    def test_session_encryption_rejects_nonfinite_values(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=Mock(),
+            key_getter=lambda _version: b"k" * 32,
+        )
+        with self.assertRaisesRegex(ValueError, "Out of range float values"):
+            interface._encrypt("S" * 43, {"value": float("nan")})
 
     def test_accepts_canonical_oauth_state(self):
         state = "A" * 43

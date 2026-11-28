@@ -25,6 +25,30 @@ _OAUTH_STATE_FUTURE_SKEW = 30
 _MAX_SESSION_BYTES = 16_384
 
 
+def _reject_duplicate_json_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate session JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_nonfinite_json_constant(value):
+    raise ValueError(f"non-finite session JSON constant: {value}")
+
+
+def _decode_session_payload(plaintext):
+    payload = json.loads(
+        plaintext.decode("utf-8"),
+        object_pairs_hook=_reject_duplicate_json_keys,
+        parse_constant=_reject_nonfinite_json_constant,
+    )
+    if not isinstance(payload, dict):
+        raise ValueError("stored session payload is not an object")
+    return payload
+
+
 class SessionStorageUnavailable(RuntimeError):
     """A durable session operation failed; callers must return HTTP 503."""
 
@@ -186,7 +210,7 @@ class D1SessionInterface(SessionInterface):
         key_version = self.active_key_version
         nonce = secrets.token_bytes(12)
         plaintext = json.dumps(
-            payload, separators=(",", ":"), ensure_ascii=True
+            payload, separators=(",", ":"), ensure_ascii=True, allow_nan=False
         ).encode("utf-8")
         if len(plaintext) > _MAX_SESSION_BYTES:
             raise ValueError("session payload exceeds the configured limit")
@@ -254,9 +278,7 @@ class D1SessionInterface(SessionInterface):
             )
             if len(plaintext) > _MAX_SESSION_BYTES:
                 raise ValueError("stored session payload exceeds the configured limit")
-            payload = json.loads(plaintext.decode("utf-8"))
-            if not isinstance(payload, dict):
-                raise ValueError("stored session payload is not an object")
+            payload = _decode_session_payload(plaintext)
             created_at, expires_at, revision = self._session_metadata(row, now=now)
             return self.session_class(
                 payload,
