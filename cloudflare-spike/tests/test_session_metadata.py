@@ -844,3 +844,31 @@ class SessionMetadataTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_real_d1_session_interface_is_accepted_by_cloudflare_factory(self):
+        # Exercise the actual adapter/factory contract, not a duck-typed fake.
+        repo_root = Path(__file__).resolve().parents[2]
+        if str(repo_root) not in sys.path:
+            sys.path.insert(0, str(repo_root))
+        from web.app_factory import create_cloudflare_web_app
+
+        interface = D1SessionInterface(
+            db_getter=lambda: None,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        app = create_cloudflare_web_app(
+            session_interface=interface,
+            config={"SECRET_KEY": "cloudflare-factory-test-secret"},
+            environ={},
+        )
+
+        self.assertIs(app.session_interface, interface)
+        self.assertEqual(app.config["SESSION_COOKIE_NAME"], "__Host-nexus_session")
+        self.assertIsNone(app.config["SESSION_COOKIE_DOMAIN"])
+        self.assertEqual(app.config["SESSION_COOKIE_PATH"], "/")
+        self.assertTrue(app.config["SESSION_COOKIE_SECURE"])
+        self.assertTrue(app.config["SESSION_COOKIE_HTTPONLY"])
+        self.assertEqual(app.config["SESSION_COOKIE_SAMESITE"], "Lax")
+        self.assertFalse(app.config["SESSION_REFRESH_EACH_REQUEST"])
