@@ -46,6 +46,23 @@ class SessionMetadataTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(D1SessionInterface._valid_oauth_state(value))
 
+    def test_accepts_fresh_oauth_state_timestamps(self):
+        self.assertTrue(
+            D1SessionInterface._fresh_oauth_state_timestamp(950.0, now=1000.0)
+        )
+        self.assertTrue(
+            D1SessionInterface._fresh_oauth_state_timestamp(1020.0, now=1000.0)
+        )
+
+    def test_rejects_stale_or_future_oauth_state_timestamps(self):
+        for value in (399.0, 1031.0, True, False, float("nan"), float("inf"), "950"):
+            with self.subTest(value=value):
+                self.assertFalse(
+                    D1SessionInterface._fresh_oauth_state_timestamp(
+                        value, now=1000.0
+                    )
+                )
+
     def test_accepts_valid_metadata(self):
         row = {"created_at": 100, "expires_at": 200, "revision": 0}
         self.assertEqual(D1SessionInterface._session_metadata(row, now=150), (100, 200, 0))
