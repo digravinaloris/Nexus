@@ -282,6 +282,47 @@ class SessionMetadataTests(unittest.TestCase):
                             ):
                                 client._dispatch("health_snapshot", [], dict)
 
+    def test_worker_client_rejects_boolean_member_warning_count(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        raw_payload = b'{"ok":true,"result":true}'
+
+        class Reader:
+            def __init__(self):
+                self.read_done = False
+
+            def read(self):
+                if self.read_done:
+                    return types.SimpleNamespace(done=True, value=None)
+                self.read_done = True
+                return types.SimpleNamespace(done=False, value=raw_payload)
+
+        class ByteArray:
+            @staticmethod
+            def new(value):
+                return type("Bytes", (), {"to_bytes": lambda _self: bytes(value)})()
+
+        reader = Reader()
+        response = type(
+            "Response",
+            (),
+            {
+                "status": 200,
+                "headers": {"content-length": str(len(raw_payload))},
+                "body": type("Body", (), {"getReader": lambda _self: reader})(),
+            },
+        )()
+        with patch("bot_service_client.fetch", return_value=response):
+            with patch("bot_service_client.run_sync", side_effect=lambda value: value):
+                with patch("bot_service_client.Uint8Array", ByteArray):
+                    with self.assertRaisesRegex(
+                        CloudflareBotServiceError, "invalid response"
+                    ):
+                        client._dispatch("api_member_warnings", ["123", "456"], int)
+
     def test_worker_client_requires_exact_response_envelope(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
