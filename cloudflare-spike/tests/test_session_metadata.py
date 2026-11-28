@@ -520,13 +520,14 @@ class SessionMetadataTests(unittest.TestCase):
 
     def test_session_aad_authenticates_absolute_lifetime_metadata(self):
         session_hash = "a" * 64
-        original = D1SessionInterface._aad(session_hash, 2, 100, 200)
+        original = D1SessionInterface._aad(session_hash, 2, 100, 200, 180)
         self.assertNotEqual(
-            original, D1SessionInterface._aad(session_hash, 2, 101, 200)
+            original, D1SessionInterface._aad(session_hash, 2, 101, 200, 180)
         )
         self.assertNotEqual(
-            original, D1SessionInterface._aad(session_hash, 2, 100, 201)
+            original, D1SessionInterface._aad(session_hash, 2, 100, 201, 180)
         )
+        self.assertNotEqual(original, D1SessionInterface._aad(session_hash, 2, 100, 200, 181))
 
     def test_session_payload_rejects_duplicate_json_keys(self):
         payloads = (
@@ -556,6 +557,7 @@ class SessionMetadataTests(unittest.TestCase):
                 {"value": float("nan")},
                 created_at=100,
                 expires_at=200,
+                idle_expires_at=180,
             )
 
     def test_accepts_canonical_oauth_state(self):
@@ -976,6 +978,7 @@ class SessionMetadataTests(unittest.TestCase):
             new=True,
             created_at=1000,
             expires_at=4600,
+            idle_expires_at=1900,
         )
 
         with patch("d1_session_interface.time.time", return_value=1000):
@@ -991,6 +994,7 @@ class SessionMetadataTests(unittest.TestCase):
             {"user_id": "123", "access_token": "do-not-put-this-in-cookie"},
             created_at=1000,
             expires_at=4600,
+            idle_expires_at=1900,
         )
         cookie = response.headers.get("Set-Cookie", "")
         self.assertIn("__Host-nexus_session=" + "S" * 43, cookie)

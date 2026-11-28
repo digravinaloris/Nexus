@@ -360,8 +360,8 @@ def main():
         f"Missing encryption key did not fail closed: {unknown_key_response}",
     )
 
-    # A legacy Flask session must remain readable and be re-encrypted
-    # with the active key version on its next successful write.
+    # Opening a legacy session authenticates its old key and immediately
+    # re-encrypts the refreshed idle-expiry metadata with the active key.
     status, legacy_flask, set_cookie = call_with_cookie(
         "/__spike/flask-session/create-legacy-key", "POST"
     )
@@ -374,8 +374,8 @@ def main():
         "/__spike/flask-session/key-version", cookie=legacy_flask_cookie
     )
     require(
-        status == 200 and legacy_version_before.get("key_version") == 1,
-        "Legacy Flask session was not stored with key version 1",
+        status == 200 and legacy_version_before.get("key_version") == 2,
+        "Legacy Flask session was not migrated to active key version 2 on read",
     )
     status, legacy_identity, _ = call_with_cookie(
         "/__spike/flask-session/me", cookie=legacy_flask_cookie

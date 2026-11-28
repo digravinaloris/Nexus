@@ -67,6 +67,7 @@ class D1ServerSession(CallbackDict, SessionMixin):
         created_at=None,
         expires_at=None,
         revision=0,
+        idle_expires_at=None,
     ):
         def on_update(_self):
             _self.modified = True
@@ -79,6 +80,7 @@ class D1ServerSession(CallbackDict, SessionMixin):
         self.created_at = created_at
         self.expires_at = expires_at
         self.revision = revision
+        self.idle_expires_at = idle_expires_at
         super().__init__(initial or {}, on_update)
 
 
@@ -131,10 +133,10 @@ class D1SessionInterface(SessionInterface):
         return hashlib.sha256(sid.encode("ascii")).hexdigest()
 
     @staticmethod
-    def _aad(session_hash, key_version, created_at, expires_at):
+    def _aad(session_hash, key_version, created_at, expires_at, idle_expires_at):
         return (
             f"nexus-flask-session:v{key_version}:{session_hash}:"
-            f"{created_at}:{expires_at}"
+            f"{created_at}:{expires_at}:{idle_expires_at}"
         ).encode("ascii")
 
     @staticmethod
@@ -204,6 +206,7 @@ class D1SessionInterface(SessionInterface):
             unavailable=unavailable,
             created_at=now,
             expires_at=now + self.absolute_timeout,
+            idle_expires_at=min(now + self.absolute_timeout, now + self.idle_timeout),
         )
 
     def _key_for_version(self, key_version):
@@ -214,12 +217,15 @@ class D1SessionInterface(SessionInterface):
             raise ValueError("session encryption key must be exactly 32 bytes")
         return raw_key
 
-    def _encrypt(self, sid, payload, *, created_at, expires_at):
+    def _encrypt(self, sid, payload, *, created_at, expires_at, idle_expires_at):
         if (
             type(created_at) is not int
             or created_at < 1
             or type(expires_at) is not int
             or expires_at <= created_at
+            or type(idle_expires_at) is not int
+            or idle_expires_at <= created_at
+            or idle_expires_at > expires_at
         ):
             raise ValueError("session lifetime metadata is invalid")
         session_hash = self._digest(sid)
@@ -234,7 +240,7 @@ class D1SessionInterface(SessionInterface):
             self._key_for_version(key_version),
             nonce,
             plaintext,
-            self._aad(session_hash, key_version, created_at, expires_at),
+            self._aad(session_hash, key_version, created_at, expires_at, idle_expires_at),
         )
         return session_hash, ciphertext.hex(), nonce.hex(), key_version
 
@@ -253,15 +259,15 @@ class D1SessionInterface(SessionInterface):
                 self._db_getter()
                 .prepare(
                     """
-                    UPDATE spike_flask_sessions
-                    SET idle_expires_at = MIN(expires_at, ?)
+                    SELECT ciphertext_hex, nonce_hex, key_version,
+                           created_at, expires_at, idle_expires_at, revision
+                    FROM spike_flask_sessions
                     WHERE session_hash = ? AND revoked_at IS NULL
                       AND expires_at > ? AND idle_expires_at > ?
-                    RETURNING ciphertext_hex, nonce_hex, key_version,
-                              created_at, expires_at, idle_expires_at, revision
+                    LIMIT 1
                     """
                 )
-                .bind(now + self.idle_timeout, session_hash, now, now)
+                .bind(session_hash, now, now)
                 .first()
             )
         except Exception:
@@ -276,8 +282,12 @@ class D1SessionInterface(SessionInterface):
         except Exception:
             return self._new_session(unavailable=True)
 
+        revision = None
         try:
-            created_at, expires_at, _idle_expires_at, revision = self._session_metadata(row, now=now)
+            # Capture a valid revision first so cleanup can never revoke a row
+            # that another request has already replaced.
+            revision = self._row_integer(row, "revision", minimum=0)
+            created_at, expires_at, old_idle_expires_at, _ = self._session_metadata(row, now=now)
             ciphertext = self._row_hex(
                 row,
                 "ciphertext_hex",
@@ -291,33 +301,72 @@ class D1SessionInterface(SessionInterface):
                 key,
                 nonce,
                 ciphertext,
-                self._aad(session_hash, key_version, created_at, expires_at),
+                self._aad(session_hash, key_version, created_at, expires_at, old_idle_expires_at),
             )
             if len(plaintext) > _MAX_SESSION_BYTES:
                 raise ValueError("stored session payload exceeds the configured limit")
             payload = _decode_session_payload(plaintext)
-            return self.session_class(
-                payload,
-                sid=sid,
-                new=False,
-                created_at=created_at,
-                expires_at=expires_at,
-                revision=revision,
-            )
         except Exception:
             # Corrupt or unauthenticated records are never treated as sessions.
+            # Revoke only the exact revision we inspected; a concurrent valid
+            # refresh must not be invalidated by this stale read.
+            if revision is None:
+                return self._new_session(invalid=True)
             try:
                 self._awaiter(
                     self._db_getter()
                     .prepare(
-                        "UPDATE spike_flask_sessions SET revoked_at = ? WHERE session_hash = ? AND revoked_at IS NULL"
+                        """
+                        UPDATE spike_flask_sessions SET revoked_at = ?
+                        WHERE session_hash = ? AND revoked_at IS NULL AND revision = ?
+                        """
                     )
-                    .bind(now, session_hash)
+                    .bind(now, session_hash, revision)
                     .run()
                 )
             except Exception:
                 return self._new_session(unavailable=True)
             return self._new_session(invalid=True)
+
+        # Authenticate the stored idle deadline before extending it. Re-encrypt
+        # with the new deadline, then compare-and-swap the exact row version.
+        next_idle_expires_at = min(expires_at, now + self.idle_timeout)
+        try:
+            _, ciphertext_hex, nonce_hex, next_key_version = self._encrypt(
+                sid, payload, created_at=created_at, expires_at=expires_at,
+                idle_expires_at=next_idle_expires_at,
+            )
+            updated = self._awaiter(
+                self._db_getter()
+                .prepare(
+                    """
+                    UPDATE spike_flask_sessions
+                    SET ciphertext_hex = ?, nonce_hex = ?, key_version = ?,
+                        idle_expires_at = ?, revision = revision + 1
+                    WHERE session_hash = ? AND revoked_at IS NULL
+                      AND revision = ? AND idle_expires_at = ?
+                      AND expires_at > ? AND idle_expires_at > ?
+                    RETURNING revision
+                    """
+                )
+                .bind(
+                    ciphertext_hex, nonce_hex, next_key_version,
+                    next_idle_expires_at, session_hash, revision,
+                    old_idle_expires_at, now, now,
+                )
+                .first()
+            )
+        except Exception:
+            return self._new_session(unavailable=True)
+        if updated is None:
+            # A concurrent request may have refreshed or rotated this session.
+            # Do not silently downgrade that valid cookie to an anonymous one.
+            return self._new_session(unavailable=True)
+        return self.session_class(
+            payload, sid=sid, new=False, created_at=created_at,
+            expires_at=expires_at, revision=self._row_integer(updated, "revision", minimum=1),
+            idle_expires_at=next_idle_expires_at,
+        )
 
     def save_session(self, app, session, response):
         cookie_name = app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
@@ -360,13 +409,14 @@ class D1SessionInterface(SessionInterface):
             return
 
         try:
+            idle_expires_at = min(expires_at, now + self.idle_timeout)
             session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
                 session.sid,
                 dict(session),
                 created_at=created_at,
                 expires_at=expires_at,
+                idle_expires_at=idle_expires_at,
             )
-            idle_expires_at = min(expires_at, now + self.idle_timeout)
             if session.new:
                 self._awaiter(
                     self._db_getter()
@@ -396,9 +446,10 @@ class D1SessionInterface(SessionInterface):
                         """
                         UPDATE spike_flask_sessions
                         SET ciphertext_hex = ?, nonce_hex = ?, key_version = ?,
-                            idle_expires_at = MIN(expires_at, ?), revision = revision + 1
+                            idle_expires_at = ?, revision = revision + 1
                         WHERE session_hash = ? AND revoked_at IS NULL
                           AND expires_at > ? AND idle_expires_at > ? AND revision = ?
+                          AND idle_expires_at = ?
                         RETURNING revision
                         """
                     )
@@ -406,11 +457,12 @@ class D1SessionInterface(SessionInterface):
                         ciphertext_hex,
                         nonce_hex,
                         key_version,
-                        now + self.idle_timeout,
+                        idle_expires_at,
                         session_hash,
                         now,
                         now,
                         session.revision,
+                        session.idle_expires_at,
                     )
                     .first()
                 )
@@ -436,6 +488,7 @@ class D1SessionInterface(SessionInterface):
 
         session.new = False
         session.modified = False
+        session.idle_expires_at = idle_expires_at
         response.set_cookie(
             cookie_name,
             session.sid,
@@ -475,6 +528,7 @@ class D1SessionInterface(SessionInterface):
                 payload,
                 created_at=session.created_at,
                 expires_at=session.expires_at,
+                idle_expires_at=session.idle_expires_at,
             )
             updated = self._awaiter(
                 self._db_getter()
@@ -484,7 +538,7 @@ class D1SessionInterface(SessionInterface):
                     SET ciphertext_hex = ?, nonce_hex = ?, key_version = ?,
                         revision = revision + 1
                     WHERE session_hash = ? AND revision = ? AND revoked_at IS NULL
-                      AND expires_at > ? AND idle_expires_at > ?
+                      AND expires_at > ? AND idle_expires_at > ? AND idle_expires_at = ?
                     RETURNING revision
                     """
                 )
@@ -496,6 +550,7 @@ class D1SessionInterface(SessionInterface):
                     session.revision,
                     now,
                     now,
+                    session.idle_expires_at,
                 )
                 .first()
             )
@@ -521,12 +576,14 @@ class D1SessionInterface(SessionInterface):
         new_hash = self._digest(new_sid)
         now = int(time.time())
         expires_at = now + self.absolute_timeout
+        idle_expires_at = min(expires_at, now + self.idle_timeout)
         try:
             session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
                 new_sid,
                 dict(session),
                 created_at=now,
                 expires_at=expires_at,
+                idle_expires_at=idle_expires_at,
             )
             db = self._db_getter()
             self._awaiter(
@@ -558,7 +615,7 @@ class D1SessionInterface(SessionInterface):
                             key_version,
                             now,
                             expires_at,
-                            now + self.idle_timeout,
+                            idle_expires_at,
                             old_hash,
                             new_hash,
                             session.revision + 1,
@@ -586,6 +643,7 @@ class D1SessionInterface(SessionInterface):
         session.new = False
         session.created_at = now
         session.expires_at = expires_at
+        session.idle_expires_at = idle_expires_at
         session.revision = 0
         session.modified = True
 
