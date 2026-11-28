@@ -258,6 +258,9 @@ class SessionMetadataTests(unittest.TestCase):
         payloads = (
             b'{"ok":false,"ok":true,"result":{}}',
             b'{"ok":true,"result":{"status":"alive","status":"dead"}}',
+            b'{"ok":true,"result":{"value":NaN}}',
+            b'{"ok":true,"result":{"value":Infinity}}',
+            b'{"ok":true,"result":{"value":-Infinity}}',
         )
         for raw_payload in payloads:
             with self.subTest(raw_payload=raw_payload):
