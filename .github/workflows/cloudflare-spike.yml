@@ -25,6 +25,9 @@ jobs:
       - name: Install isolated Worker dependencies
         working-directory: cloudflare-spike
         run: uv sync
+      - name: Test strict D1 session metadata
+        working-directory: cloudflare-spike
+        run: uv run python -m unittest discover -s tests -p 'test_*.py'
       - name: Start local Worker and test D1
         working-directory: cloudflare-spike
         shell: bash
