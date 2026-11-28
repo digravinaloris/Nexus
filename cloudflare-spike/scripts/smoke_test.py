@@ -29,9 +29,19 @@ def call_text(path: str):
     request = Request(f"{BASE_URL}{path}", method="GET")
     try:
         with urlopen(request, timeout=10) as response:
-            return response.status, response.headers.get("Content-Type", ""), response.read().decode("utf-8")
+            return (
+                response.status,
+                response.headers.get("Content-Type", ""),
+                response.read().decode("utf-8"),
+                response.headers,
+            )
     except HTTPError as error:
-        return error.code, error.headers.get("Content-Type", ""), error.read().decode("utf-8")
+        return (
+            error.code,
+            error.headers.get("Content-Type", ""),
+            error.read().decode("utf-8"),
+            error.headers,
+        )
 
 
 def call_with_cookie(
@@ -97,7 +107,7 @@ def main():
         f"Public liveness response contract changed or exposed internal data: root={root_health}, health={health_body}",
     )
 
-    status, status_content_type, status_html = call_text("/status")
+    status, status_content_type, status_html, status_headers = call_text("/status")
     require(
         status == 200
         and status_content_type.startswith("text/html")
@@ -106,6 +116,18 @@ def main():
         and "31ms latency" in status_html
         and "Up 3h 12m" in status_html,
         "Opt-in public status page did not render the signed BotService snapshot",
+    )
+    require(
+        status_headers.get("Cache-Control") == "no-store"
+        and status_headers.get("Pragma") == "no-cache"
+        and status_headers.get("Expires") == "0",
+        f"Public status response can be cached: {dict(status_headers)}",
+    )
+    require(
+        status_headers.get("X-Content-Type-Options") == "nosniff"
+        and status_headers.get("X-Frame-Options") == "DENY"
+        and status_headers.get("Referrer-Policy") == "strict-origin-when-cross-origin",
+        f"Public status response is missing browser security headers: {dict(status_headers)}",
     )
 
     status, setup = call("/__spike/setup", "POST", {})
