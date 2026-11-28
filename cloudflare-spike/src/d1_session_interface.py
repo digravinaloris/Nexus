@@ -131,8 +131,11 @@ class D1SessionInterface(SessionInterface):
         return hashlib.sha256(sid.encode("ascii")).hexdigest()
 
     @staticmethod
-    def _aad(session_hash, key_version):
-        return f"nexus-flask-session:v{key_version}:{session_hash}".encode("ascii")
+    def _aad(session_hash, key_version, created_at, expires_at):
+        return (
+            f"nexus-flask-session:v{key_version}:{session_hash}:"
+            f"{created_at}:{expires_at}"
+        ).encode("ascii")
 
     @staticmethod
     def _valid_oauth_state(value):
@@ -205,7 +208,14 @@ class D1SessionInterface(SessionInterface):
             raise ValueError("session encryption key must be exactly 32 bytes")
         return raw_key
 
-    def _encrypt(self, sid, payload):
+    def _encrypt(self, sid, payload, *, created_at, expires_at):
+        if (
+            type(created_at) is not int
+            or created_at < 1
+            or type(expires_at) is not int
+            or expires_at <= created_at
+        ):
+            raise ValueError("session lifetime metadata is invalid")
         session_hash = self._digest(sid)
         key_version = self.active_key_version
         nonce = secrets.token_bytes(12)
@@ -218,7 +228,7 @@ class D1SessionInterface(SessionInterface):
             self._key_for_version(key_version),
             nonce,
             plaintext,
-            self._aad(session_hash, key_version),
+            self._aad(session_hash, key_version, created_at, expires_at),
         )
         return session_hash, ciphertext.hex(), nonce.hex(), key_version
 
@@ -261,6 +271,7 @@ class D1SessionInterface(SessionInterface):
             return self._new_session(unavailable=True)
 
         try:
+            created_at, expires_at, revision = self._session_metadata(row, now=now)
             ciphertext = self._row_hex(
                 row,
                 "ciphertext_hex",
@@ -274,12 +285,11 @@ class D1SessionInterface(SessionInterface):
                 key,
                 nonce,
                 ciphertext,
-                self._aad(session_hash, key_version),
+                self._aad(session_hash, key_version, created_at, expires_at),
             )
             if len(plaintext) > _MAX_SESSION_BYTES:
                 raise ValueError("stored session payload exceeds the configured limit")
             payload = _decode_session_payload(plaintext)
-            created_at, expires_at, revision = self._session_metadata(row, now=now)
             return self.session_class(
                 payload,
                 sid=sid,
@@ -345,7 +355,10 @@ class D1SessionInterface(SessionInterface):
 
         try:
             session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
-                session.sid, dict(session)
+                session.sid,
+                dict(session),
+                created_at=created_at,
+                expires_at=expires_at,
             )
             idle_expires_at = min(expires_at, now + self.idle_timeout)
             if session.new:
@@ -452,7 +465,10 @@ class D1SessionInterface(SessionInterface):
         now = int(now)
         try:
             session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
-                session.sid, payload
+                session.sid,
+                payload,
+                created_at=session.created_at,
+                expires_at=session.expires_at,
             )
             updated = self._awaiter(
                 self._db_getter()
@@ -501,7 +517,10 @@ class D1SessionInterface(SessionInterface):
         expires_at = now + self.absolute_timeout
         try:
             session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
-                new_sid, dict(session)
+                new_sid,
+                dict(session),
+                created_at=now,
+                expires_at=expires_at,
             )
             db = self._db_getter()
             self._awaiter(
