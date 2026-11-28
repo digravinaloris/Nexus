@@ -55,6 +55,42 @@ class SessionMetadataTests(unittest.TestCase):
             with self.subTest(row=row), self.assertRaises(ValueError):
                 D1SessionInterface._session_metadata(row, now=150)
 
+    def test_accepts_canonical_hex_fields(self):
+        row = {"ciphertext_hex": "ab" * 18, "nonce_hex": "cd" * 12}
+        self.assertEqual(
+            D1SessionInterface._row_hex(
+                row, "ciphertext_hex", minimum_bytes=18, maximum_bytes=16400
+            ),
+            bytes.fromhex("ab" * 18),
+        )
+        self.assertEqual(
+            D1SessionInterface._row_hex(
+                row, "nonce_hex", minimum_bytes=12, maximum_bytes=12
+            ),
+            bytes.fromhex("cd" * 12),
+        )
+
+    def test_rejects_noncanonical_hex_fields(self):
+        invalid_values = ("", "a", "AA" * 12, "aa bb" + "00" * 10, "zz" * 12, None)
+        for value in invalid_values:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                D1SessionInterface._row_hex(
+                    {"nonce_hex": value},
+                    "nonce_hex",
+                    minimum_bytes=12,
+                    maximum_bytes=12,
+                )
+
+    def test_rejects_hex_fields_outside_length_bounds(self):
+        for value in ("ab" * 11, "ab" * 13):
+            with self.subTest(length=len(value)), self.assertRaises(ValueError):
+                D1SessionInterface._row_hex(
+                    {"nonce_hex": value},
+                    "nonce_hex",
+                    minimum_bytes=12,
+                    maximum_bytes=12,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
