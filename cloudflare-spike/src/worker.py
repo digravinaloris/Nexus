@@ -1360,6 +1360,7 @@ def create_legacy_key_flask_session():
     session_hash = app.session_interface._digest(sid)
     now = int(time.time())
     expires_at = now + app.session_interface.absolute_timeout
+    idle_expires_at = min(expires_at, now + app.session_interface.idle_timeout)
     active_version = app.session_interface.active_key_version
     try:
         app.session_interface.active_key_version = 1
@@ -1371,6 +1372,7 @@ def create_legacy_key_flask_session():
             },
             created_at=now,
             expires_at=expires_at,
+            idle_expires_at=idle_expires_at,
         )
     finally:
         app.session_interface.active_key_version = active_version
@@ -1390,7 +1392,7 @@ def create_legacy_key_flask_session():
                 key_version,
                 now,
                 expires_at,
-                now + app.session_interface.idle_timeout,
+                idle_expires_at,
             ).run()
         )
     except Exception:
