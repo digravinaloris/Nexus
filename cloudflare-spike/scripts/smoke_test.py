@@ -73,6 +73,17 @@ def main():
     else:
         raise AssertionError("Worker did not become healthy")
 
+    status, status_content_type, status_html = call_text("/status")
+    require(
+        status == 200
+        and status_content_type.startswith("text/html")
+        and "All systems operational" in status_html
+        and "12 servers" in status_html
+        and "31ms latency" in status_html
+        and "Up 3h 12m" in status_html,
+        "Opt-in public status page did not render the signed BotService snapshot",
+    )
+
     status, setup = call("/__spike/setup", "POST", {})
     require(status == 200 and setup.get("ready"), f"D1 schema setup failed: {setup}")
 
