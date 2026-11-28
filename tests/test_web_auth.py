@@ -605,3 +605,42 @@ def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch):
         assert not sess
         assert "access_token" not in sess
         assert "csrf_token" not in sess
+
+
+def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(env, monkeypatch):
+    from flask.sessions import SecureCookieSessionInterface
+
+    class UnavailableSessionInterface(SecureCookieSessionInterface):
+        def consume_oauth_state(self, session, expected_state):
+            raise RuntimeError("session storage unavailable")
+
+    calls = []
+    monkeypatch.setattr(
+        auth.requests,
+        "post",
+        lambda *args, **kwargs: calls.append("token exchange"),
+    )
+    with env.client.session_transaction() as sess:
+        sess["oauth_state"] = "valid-state"
+        sess["oauth_state_created_at"] = auth.time.time()
+        sess["oauth_code_verifier"] = "A" * 43
+
+    original_interface = env.nexus.api.session_interface
+    env.nexus.api.session_interface = UnavailableSessionInterface()
+    try:
+        response = env.client.get(
+            "/callback?code=authorization-code&state=valid-state"
+        )
+    finally:
+        # The test app is shared by this suite; never leak the injected backend.
+        env.nexus.api.session_interface = original_interface
+
+    assert response.status_code == 503
+    assert response.get_json() == {
+        "error": "OAuth session storage unavailable"
+    }
+    assert calls == []
+    with env.client.session_transaction() as sess:
+        assert "oauth_state" not in sess
+        assert "oauth_code_verifier" not in sess
+        assert "access_token" not in sess
