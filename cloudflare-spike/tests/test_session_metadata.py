@@ -23,10 +23,35 @@ pyodide_stub.ffi = ffi_stub
 sys.modules.setdefault("pyodide", pyodide_stub)
 sys.modules.setdefault("pyodide.ffi", ffi_stub)
 
+workers_stub = types.ModuleType("workers")
+workers_stub.fetch = Mock()
+sys.modules.setdefault("workers", workers_stub)
+
+from bot_service_client import CloudflareFetchBotService
 from d1_session_interface import D1ServerSession, D1SessionInterface
 
 
 class SessionMetadataTests(unittest.TestCase):
+    def test_worker_client_rejects_unreviewed_mutations_before_network(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        unreviewed_mutations = (
+            "api_ban_member",
+            "api_kick_member",
+            "api_warn_member",
+            "api_update_config",
+            "public_set_global_lock",
+            "verify_mark_used",
+        )
+        for method in unreviewed_mutations:
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(ValueError, "Unsupported internal BotService operation"):
+                    client._dispatch(method, [], bool)
+        workers_stub.fetch.assert_not_called()
+
     def test_accepts_canonical_oauth_state(self):
         state = "A" * 43
         self.assertTrue(D1SessionInterface._valid_oauth_state(state))
