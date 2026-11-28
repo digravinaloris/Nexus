@@ -1102,7 +1102,10 @@ class CloudflareFetchBotService:
             or not 1 <= len(provided_key) <= 512
         ):
             return None
-        if guild_id is not None and not self._valid_guild_id(guild_id):
+        if guild_id is not None and (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+        ):
             raise ValueError("Invalid API key guild ID")
         args = [provided_key] if guild_id is None else [provided_key, guild_id]
         return self._dispatch("api_authenticate_key", args, (str, type(None)))
