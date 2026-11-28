@@ -28,7 +28,7 @@ workers_stub.fetch = Mock()
 sys.modules.setdefault("workers", workers_stub)
 
 from bot_service_client import CloudflareBotServiceError, CloudflareFetchBotService, _read_bounded_response
-from d1_session_interface import D1ServerSession, D1SessionInterface
+from d1_session_interface import D1ServerSession, D1SessionInterface, SessionStorageUnavailable
 
 
 class SessionMetadataTests(unittest.TestCase):
@@ -681,7 +681,7 @@ class SessionMetadataTests(unittest.TestCase):
                     interface, "_encrypt", return_value=("b" * 64, "aa" * 18, "bb" * 12, 2)
                 ):
                     with self.assertRaisesRegex(
-                        Exception, "D1 session rotation was not committed"
+                        SessionStorageUnavailable, "D1 session rotation was not committed"
                     ):
                         interface.rotate_session(session)
         self.assertEqual(session.sid, original_sid)
