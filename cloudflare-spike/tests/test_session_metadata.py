@@ -518,6 +518,16 @@ class SessionMetadataTests(unittest.TestCase):
         for hook in ("open_session", "save_session", "consume_oauth_state", "rotate_session", "revoke_session"):
             self.assertTrue(callable(getattr(interface, hook)))
 
+    def test_session_aad_authenticates_absolute_lifetime_metadata(self):
+        session_hash = "a" * 64
+        original = D1SessionInterface._aad(session_hash, 2, 100, 200)
+        self.assertNotEqual(
+            original, D1SessionInterface._aad(session_hash, 2, 101, 200)
+        )
+        self.assertNotEqual(
+            original, D1SessionInterface._aad(session_hash, 2, 100, 201)
+        )
+
     def test_session_payload_rejects_duplicate_json_keys(self):
         payloads = (
             b'{"user_id":"123","user_id":"456"}',
@@ -541,7 +551,12 @@ class SessionMetadataTests(unittest.TestCase):
             key_getter=lambda _version: b"k" * 32,
         )
         with self.assertRaisesRegex(ValueError, "Out of range float values"):
-            interface._encrypt("S" * 43, {"value": float("nan")})
+            interface._encrypt(
+                "S" * 43,
+                {"value": float("nan")},
+                created_at=100,
+                expires_at=200,
+            )
 
     def test_accepts_canonical_oauth_state(self):
         state = "A" * 43
@@ -631,6 +646,8 @@ class SessionMetadataTests(unittest.TestCase):
             },
             sid="S" * 43,
             revision=3,
+            created_at=100,
+            expires_at=2000,
         )
         with patch("d1_session_interface.time.time", return_value=1000.0):
             with patch.object(interface, "_encrypt", side_effect=ValueError("key unavailable")):
@@ -685,6 +702,8 @@ class SessionMetadataTests(unittest.TestCase):
             {"user_id": "123", "role": "member"},
             sid="S" * 43,
             revision=4,
+            created_at=100,
+            expires_at=2000,
         )
         new_hash = "b" * 64
         with patch("d1_session_interface.secrets.token_urlsafe", return_value="N" * 43):
@@ -968,6 +987,8 @@ class SessionMetadataTests(unittest.TestCase):
         encrypt.assert_called_once_with(
             "S" * 43,
             {"user_id": "123", "access_token": "do-not-put-this-in-cookie"},
+            created_at=1000,
+            expires_at=4600,
         )
         cookie = response.headers.get("Set-Cookie", "")
         self.assertIn("__Host-nexus_session=" + "S" * 43, cookie)
