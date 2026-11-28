@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import secrets
 import time
@@ -19,6 +20,8 @@ from crypto import aes_gcm_decrypt, aes_gcm_encrypt
 
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _OAUTH_STATE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+_OAUTH_STATE_MAX_AGE = 600
+_OAUTH_STATE_FUTURE_SKEW = 30
 _MAX_SESSION_BYTES = 16_384
 
 
@@ -106,6 +109,16 @@ class D1SessionInterface(SessionInterface):
     def _valid_oauth_state(value):
         """Accept only the canonical token_urlsafe(32) OAuth state format."""
         return isinstance(value, str) and _OAUTH_STATE_RE.fullmatch(value) is not None
+
+    @staticmethod
+    def _fresh_oauth_state_timestamp(value, *, now):
+        """Match the production OAuth helper's 10-minute state lifetime."""
+        return (
+            not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and math.isfinite(value)
+            and -_OAUTH_STATE_FUTURE_SKEW <= now - value <= _OAUTH_STATE_MAX_AGE
+        )
 
     @staticmethod
     def _row_value(row, name):
@@ -395,9 +408,12 @@ class D1SessionInterface(SessionInterface):
         request can replace the encrypted payload at the revision it observed.
         """
         state = session.get("oauth_state")
+        state_created_at = session.get("oauth_state_created_at")
+        now = time.time()
         if (
             not self._valid_oauth_state(expected_state)
             or not self._valid_oauth_state(state)
+            or not self._fresh_oauth_state_timestamp(state_created_at, now=now)
             or not secrets.compare_digest(state, expected_state)
         ):
             return False
@@ -409,7 +425,7 @@ class D1SessionInterface(SessionInterface):
         session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
             session.sid, payload
         )
-        now = int(time.time())
+        now = int(now)
         try:
             updated = self._awaiter(
                 self._db_getter()
