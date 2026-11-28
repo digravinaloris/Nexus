@@ -294,13 +294,18 @@ def test_killswitch_invalid_expired_used_or_locked_out_tokens_are_410(env):
 
 def test_killswitch_confirm_page_has_no_side_effect(env):
     _token(env)
-    resp = env.client.get("/admin/kill-switch/tok", headers={"X-Forwarded-For": "1.2.3.4, 9.9.9.9"})
+    resp = env.client.get(
+        "/admin/kill-switch/tok",
+        headers={"X-Forwarded-For": "1.2.3.4, 9.9.9.9"},
+        environ_base={"REMOTE_ADDR": "203.0.113.9"},
+    )
     assert resp.status_code == 200 and "Lock the bot down?" in resp.get_data(as_text=True)
     from compat.config_store import get_global_lock
     assert get_global_lock() is False
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["used"] is False
     doc = env.col.audit.find_one({"guild_id": "global"})
-    assert doc["actor_name"] == "Unknown (IP 1.2.3.4)"  # 1re IP de X-Forwarded-For
+    # A forged forwarding header must never replace the actual peer address.
+    assert doc["actor_name"] == "Unknown (IP 203.0.113.9)"
 
 
 def test_killswitch_wrong_code_counts_attempts_then_dies(env, monkeypatch):
