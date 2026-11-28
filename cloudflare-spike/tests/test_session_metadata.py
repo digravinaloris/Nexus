@@ -903,10 +903,6 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertFalse(app.config["SESSION_REFRESH_EACH_REQUEST"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_save_session_sets_secure_opaque_cookie_without_session_payload(self):
         from flask import Flask
 
@@ -953,3 +949,7 @@ if __name__ == "__main__":
         self.assertNotIn("do-not-put-this-in-cookie", cookie)
         self.assertFalse(session.new)
         self.assertFalse(session.modified)
+
+
+if __name__ == "__main__":
+    unittest.main()
