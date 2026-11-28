@@ -1077,3 +1077,57 @@ def test_factory_runtime_session_gate_accepts_complete_secure_backend():
         session_interface=backend,
     )
     assert app.session_interface is backend
+
+
+
+def test_cloudflare_factory_requires_secure_server_side_sessions():
+    from web.app_factory import create_cloudflare_web_app
+
+    with pytest.raises(RuntimeError, match="opaque cookies, encrypted server-side payloads"):
+        create_cloudflare_web_app(
+            config=_config(),
+            session_interface=None,
+        )
+
+
+def test_cloudflare_factory_forces_secure_session_gate():
+    from web.app_factory import create_cloudflare_web_app
+
+    class CompleteSecureSessionInterface:
+        nexus_server_side_sessions = True
+        nexus_opaque_cookie_sessions = True
+        nexus_encrypted_session_payloads = True
+
+        def open_session(self, app, request):
+            return {}
+
+        def save_session(self, app, session, response):
+            return None
+
+        def consume_oauth_state(self, session, expected_state):
+            return True
+
+        def rotate_session(self, session):
+            return None
+
+        def revoke_session(self, session):
+            return None
+
+    backend = CompleteSecureSessionInterface()
+    app = create_cloudflare_web_app(
+        config=_config(),
+        session_interface=backend,
+    )
+
+    assert app.session_interface is backend
+
+
+def test_cloudflare_factory_does_not_allow_disabling_session_gate():
+    from web.app_factory import create_cloudflare_web_app
+
+    with pytest.raises(TypeError, match="always requires server-side sessions"):
+        create_cloudflare_web_app(
+            config=_config(),
+            session_interface=object(),
+            require_server_side_sessions=False,
+        )
