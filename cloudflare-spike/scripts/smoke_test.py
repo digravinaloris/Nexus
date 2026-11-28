@@ -535,12 +535,19 @@ def main():
             for _ in range(2)
         ]
         consume_results = [future.result() for future in futures]
+    # A losing request may encounter the open-session idle-refresh CAS before
+    # reaching OAuth consumption. That path fails closed with 503; otherwise
+    # both requests must complete and the OAuth-state CAS must have one winner.
     require(
-        all(status == 200 for status, _, _ in consume_results),
-        "Concurrent OAuth state consumption request failed",
+        all(
+            status == 200
+            or (status == 503 and result.get("error") == "session storage unavailable")
+            for status, result, _ in consume_results
+        ),
+        f"Concurrent OAuth state consumption returned an unexpected response: {consume_results}",
     )
     require(
-        sum(1 for _, result, _ in consume_results if result.get("consumed") is True) == 1,
+        sum(1 for status, result, _ in consume_results if status == 200 and result.get("consumed") is True) == 1,
         "OAuth state was not consumed exactly once by the D1 session CAS",
     )
 
