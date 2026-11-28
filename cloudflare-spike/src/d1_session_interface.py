@@ -282,8 +282,12 @@ class D1SessionInterface(SessionInterface):
         except Exception:
             return self._new_session(unavailable=True)
 
+        revision = None
         try:
-            created_at, expires_at, old_idle_expires_at, revision = self._session_metadata(row, now=now)
+            # Capture a valid revision first so cleanup can never revoke a row
+            # that another request has already replaced.
+            revision = self._row_integer(row, "revision", minimum=0)
+            created_at, expires_at, old_idle_expires_at, _ = self._session_metadata(row, now=now)
             ciphertext = self._row_hex(
                 row,
                 "ciphertext_hex",
@@ -304,13 +308,20 @@ class D1SessionInterface(SessionInterface):
             payload = _decode_session_payload(plaintext)
         except Exception:
             # Corrupt or unauthenticated records are never treated as sessions.
+            # Revoke only the exact revision we inspected; a concurrent valid
+            # refresh must not be invalidated by this stale read.
+            if revision is None:
+                return self._new_session(invalid=True)
             try:
                 self._awaiter(
                     self._db_getter()
                     .prepare(
-                        "UPDATE spike_flask_sessions SET revoked_at = ? WHERE session_hash = ? AND revoked_at IS NULL"
+                        """
+                        UPDATE spike_flask_sessions SET revoked_at = ?
+                        WHERE session_hash = ? AND revoked_at IS NULL AND revision = ?
+                        """
                     )
-                    .bind(now, session_hash)
+                    .bind(now, session_hash, revision)
                     .run()
                 )
             except Exception:
@@ -348,7 +359,9 @@ class D1SessionInterface(SessionInterface):
         except Exception:
             return self._new_session(unavailable=True)
         if updated is None:
-            return self._new_session(invalid=True)
+            # A concurrent request may have refreshed or rotated this session.
+            # Do not silently downgrade that valid cookie to an anonymous one.
+            return self._new_session(unavailable=True)
         return self.session_class(
             payload, sid=sid, new=False, created_at=created_at,
             expires_at=expires_at, revision=self._row_integer(updated, "revision", minimum=1),
