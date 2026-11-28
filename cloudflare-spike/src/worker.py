@@ -1939,3 +1939,30 @@ def crypto_compatibility():
 
 
 Default = wsgi.entrypoint(app)
+
+@app.post("/__spike/crypto-input-validation")
+def validate_crypto_input_types():
+    """Local-only probe: crypto primitives reject non-bytes inputs before Web Crypto."""
+    key, nonce, aad, plaintext = b"k" * 32, b"n" * 12, b"aad", b"probe"
+    checks = {}
+    for name, value in (("raw_key", bytearray(key)), ("nonce", bytearray(nonce)), ("plaintext", "probe"), ("additional_data", bytearray(aad))):
+        args = {"raw_key": key, "nonce": nonce, "plaintext": plaintext, "additional_data": aad}
+        args[name] = value
+        try:
+            aes_gcm_encrypt(**args)
+        except TypeError:
+            checks[f"encrypt_rejects_{name}"] = True
+        else:
+            checks[f"encrypt_rejects_{name}"] = False
+    encrypted = aes_gcm_encrypt(key, nonce, plaintext, aad)
+    for name, value in (("raw_key", bytearray(key)), ("nonce", bytearray(nonce)), ("ciphertext", "bad"), ("additional_data", bytearray(aad))):
+        args = {"raw_key": key, "nonce": nonce, "ciphertext": encrypted, "additional_data": aad}
+        args[name] = value
+        try:
+            aes_gcm_decrypt(**args)
+        except TypeError:
+            checks[f"decrypt_rejects_{name}"] = True
+        else:
+            checks[f"decrypt_rejects_{name}"] = False
+    checks["valid_roundtrip"] = aes_gcm_decrypt(key, nonce, encrypted, aad) == plaintext
+    return jsonify({"all_passed": all(checks.values()), "checks": checks})
