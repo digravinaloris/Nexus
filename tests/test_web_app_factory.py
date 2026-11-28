@@ -1131,3 +1131,45 @@ def test_cloudflare_factory_does_not_allow_disabling_session_gate():
             session_interface=object(),
             require_server_side_sessions=False,
         )
+
+
+
+@pytest.mark.parametrize(
+    ("setting", "unsafe_value"),
+    [
+        ("SESSION_COOKIE_NAME", "nexus_session"),
+        ("SESSION_COOKIE_DOMAIN", "example.com"),
+        ("SESSION_COOKIE_PATH", "/app"),
+        ("SESSION_COOKIE_SECURE", False),
+        ("SESSION_COOKIE_HTTPONLY", False),
+        ("SESSION_COOKIE_SAMESITE", "None"),
+    ],
+)
+def test_cloudflare_factory_rejects_weakened_session_cookie_policy(setting, unsafe_value):
+    from web.app_factory import create_cloudflare_web_app
+
+    class CompleteSecureSessionInterface:
+        nexus_server_side_sessions = True
+        nexus_opaque_cookie_sessions = True
+        nexus_encrypted_session_payloads = True
+
+        def open_session(self, app, request):
+            return {}
+
+        def save_session(self, app, session, response):
+            return None
+
+        def consume_oauth_state(self, session, expected_state):
+            return True
+
+        def rotate_session(self, session):
+            return None
+
+        def revoke_session(self, session):
+            return None
+
+    with pytest.raises(RuntimeError, match=f"Cloudflare session cookies require {setting}"):
+        create_cloudflare_web_app(
+            config=_config(**{setting: unsafe_value}),
+            session_interface=CompleteSecureSessionInterface(),
+        )
