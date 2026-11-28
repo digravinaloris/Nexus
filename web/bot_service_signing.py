@@ -70,13 +70,23 @@ def _validate_body(body: bytes) -> bytes:
 
 
 
+def _reject_duplicate_json_keys(pairs):
+    """Reject ambiguous keyring JSON instead of silently keeping the last key."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate BotService key ID")
+        result[key] = value
+    return result
+
+
 def parse_hmac_keyring(raw: str) -> dict[str, bytes]:
     """Parse a JSON object of key IDs to hex-encoded 256-bit-or-stronger secrets."""
     if not isinstance(raw, str) or not raw:
         raise ValueError("BotService HMAC keyring is required")
     try:
-        values = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        values = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
+    except (json.JSONDecodeError, ValueError) as exc:
         raise ValueError("BotService HMAC keyring must be valid JSON") from exc
     if not isinstance(values, dict) or not 1 <= len(values) <= 2:
         raise ValueError("BotService HMAC keyring must contain one or two keys")
