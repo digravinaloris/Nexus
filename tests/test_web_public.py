@@ -426,3 +426,19 @@ def test_status_page_renders_transport_neutral_snapshot(env, monkeypatch):
     assert response.status_code == 200
     assert "All systems operational" in body
     assert "42" in body and "2h 4m" in body
+
+
+def test_tokenized_public_pages_are_never_cached(env):
+    # These URLs carry bearer-like tokens and can render private appeal or
+    # verification data. Even error responses must not be stored by browsers
+    # or intermediary caches.
+    for path, expected_status in (
+        ("/appeal/unknown", 404),
+        ("/verify/unknown", 404),
+        ("/admin/kill-switch/unknown", 410),
+    ):
+        response = env.client.get(path)
+        assert response.status_code == expected_status
+        assert response.headers["Cache-Control"] == "no-store"
+        assert response.headers["Pragma"] == "no-cache"
+        assert response.headers["Expires"] == "0"
