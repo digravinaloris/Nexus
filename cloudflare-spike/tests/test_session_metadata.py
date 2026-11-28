@@ -198,6 +198,41 @@ class SessionMetadataTests(unittest.TestCase):
                         ):
                             client._dispatch("health_snapshot", [], dict)
 
+
+    def test_worker_client_disables_redirects_and_cache(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+
+        class UnreadableBody:
+            def getReader(self):
+                raise AssertionError("error response body must not be read")
+
+        response = type(
+            "Response",
+            (),
+            {"status": 503, "body": UnreadableBody()},
+        )()
+        with patch("bot_service_client.fetch", return_value=response) as fetch_mock:
+            with patch("bot_service_client.run_sync", side_effect=lambda value: value):
+                with self.assertRaisesRegex(
+                    CloudflareBotServiceError, "returned an error"
+                ):
+                    client._dispatch("health_snapshot", [], dict)
+
+        fetch_mock.assert_called_once()
+        request_url = fetch_mock.call_args.args[0]
+        request_options = fetch_mock.call_args.kwargs
+        self.assertEqual(
+            request_url,
+            "https://bot.example.com/internal/v1/dispatch",
+        )
+        self.assertEqual(request_options.get("method"), "POST")
+        self.assertEqual(request_options.get("redirect"), "manual")
+        self.assertEqual(request_options.get("cache"), "no-store")
+
     def test_worker_client_rejects_redirect_responses_without_reading_body(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
