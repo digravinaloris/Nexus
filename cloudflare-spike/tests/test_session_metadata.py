@@ -903,5 +903,54 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertFalse(app.config["SESSION_REFRESH_EACH_REQUEST"])
 
 
+    def test_save_session_sets_secure_opaque_cookie_without_session_payload(self):
+        from flask import Flask
+
+        database = Mock()
+        interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        app = Flask(__name__)
+        app.config.update(
+            SESSION_COOKIE_NAME="__Host-nexus_session",
+            SESSION_COOKIE_DOMAIN=None,
+            SESSION_COOKIE_SECURE=True,
+        )
+        response = app.response_class()
+        session = D1ServerSession(
+            {"user_id": "123", "access_token": "do-not-put-this-in-cookie"},
+            sid="S" * 43,
+            new=True,
+            created_at=1000,
+            expires_at=4600,
+        )
+
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch.object(
+                interface,
+                "_encrypt",
+                return_value=("a" * 64, "bb" * 32, "cc" * 12, 2),
+            ) as encrypt:
+                interface.save_session(app, session, response)
+
+        encrypt.assert_called_once_with(
+            "S" * 43,
+            {"user_id": "123", "access_token": "do-not-put-this-in-cookie"},
+        )
+        cookie = response.headers.get("Set-Cookie", "")
+        self.assertIn("__Host-nexus_session=" + "S" * 43, cookie)
+        self.assertIn("Secure", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("Path=/", cookie)
+        self.assertIn("SameSite=Lax", cookie)
+        self.assertNotIn("Domain=", cookie)
+        self.assertNotIn("access_token", cookie)
+        self.assertNotIn("do-not-put-this-in-cookie", cookie)
+        self.assertFalse(session.new)
+        self.assertFalse(session.modified)
+
+
 if __name__ == "__main__":
     unittest.main()
