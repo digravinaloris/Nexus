@@ -585,6 +585,39 @@ class SessionMetadataTests(unittest.TestCase):
                 encrypt.assert_not_called()
                 self.assertEqual(session.get("oauth_code_verifier"), "v" * 86)
 
+    def test_consume_oauth_state_encryption_failure_is_storage_unavailable(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=Mock(),
+            key_getter=lambda _version: b"k" * 32,
+        )
+        state = "A" * 43
+        session = D1ServerSession(
+            {
+                "oauth_state": state,
+                "oauth_state_created_at": 950.0,
+                "oauth_code_verifier": "v" * 86,
+                "user_id": "123",
+            },
+            sid="S" * 43,
+            revision=3,
+        )
+        with patch("d1_session_interface.time.time", return_value=1000.0):
+            with patch.object(interface, "_encrypt", side_effect=ValueError("key unavailable")):
+                with self.assertRaisesRegex(
+                    SessionStorageUnavailable, "D1 OAuth state consumption failed"
+                ):
+                    interface.consume_oauth_state(session, state)
+
+        interface._db_getter.assert_not_called()
+        interface._awaiter.assert_not_called()
+        self.assertEqual(session.get("oauth_state"), state)
+        self.assertEqual(session.get("oauth_code_verifier"), "v" * 86)
+        self.assertEqual(session.get("user_id"), "123")
+        self.assertEqual(session.revision, 3)
+        self.assertFalse(session.modified)
+
+
     def test_rotate_session_atomically_replaces_the_session_id(self):
         class Statement:
             def __init__(self, sql):
