@@ -639,6 +639,28 @@ class SessionMetadataTests(unittest.TestCase):
                 )
 
 
+    def test_worker_client_rejects_invalid_api_key_auth_arguments_before_fetch(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+
+        with patch("bot_service_client.fetch") as fetch_mock:
+            self.assertIsNone(client.api_authenticate_key("é", "123"))
+            self.assertIsNone(client.api_authenticate_key("x" * 513, "123"))
+            with self.assertRaisesRegex(ValueError, "Invalid API key guild ID"):
+                client.api_authenticate_key("valid-key", "not-decimal")
+            with self.assertRaisesRegex(ValueError, "Invalid API key authentication arguments"):
+                client._dispatch(
+                    "api_authenticate_key",
+                    ["valid-key", "not-decimal"],
+                    (str, type(None)),
+                )
+
+        fetch_mock.assert_not_called()
+
+
     def test_worker_client_rejects_unreviewed_operations_before_fetch(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",

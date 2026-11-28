@@ -197,6 +197,16 @@ class CloudflareFetchBotService:
             expected = dict if method == "guild_presence" else str
             if expected_type != expected or len(args) != 1 or not valid_id(args[0]):
                 raise ValueError("Invalid guild read arguments")
+        elif method == "api_authenticate_key":
+            if (
+                expected_type != (str, type(None))
+                or len(args) not in {1, 2}
+                or not isinstance(args[0], str)
+                or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 512
+                or (len(args) == 2 and not valid_id(args[1]))
+            ):
+                raise ValueError("Invalid API key authentication arguments")
         elif method in {"api_health_snapshot", "api_guild_list_snapshot"}:
             expected = dict if method == "api_health_snapshot" else (list, type(None))
             if expected_type != expected or len(args) > 1 or (args and not valid_id(args[0])):
@@ -430,6 +440,12 @@ class CloudflareFetchBotService:
         ):
             raise CloudflareBotServiceError("Internal BotService returned an invalid response")
         result = payload["result"]
+        if method == "api_authenticate_key" and result is not None and (
+            not valid_id(result) or (len(args) == 2 and result != args[1])
+        ):
+            raise CloudflareBotServiceError(
+                "Internal BotService returned an invalid API key authentication result"
+            )
         if method == "health_snapshot" and (
             not isinstance(result, dict)
             or set(result) != {"status", "discord_gateway", "mongodb", "guild_count"}
@@ -1078,6 +1094,21 @@ class CloudflareFetchBotService:
     def api_health_snapshot(self, guild_id: str | None = None) -> dict:
         args = [] if guild_id is None else [guild_id]
         return self._dispatch("api_health_snapshot", args, dict)
+
+    def api_authenticate_key(self, provided_key: str, guild_id: str | None = None):
+        if (
+            not isinstance(provided_key, str)
+            or not provided_key.isascii()
+            or not 1 <= len(provided_key) <= 512
+        ):
+            return None
+        if guild_id is not None and (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+        ):
+            raise ValueError("Invalid API key guild ID")
+        args = [provided_key] if guild_id is None else [provided_key, guild_id]
+        return self._dispatch("api_authenticate_key", args, (str, type(None)))
 
     def api_guild_list_snapshot(self, guild_id: str | None = None):
         args = [] if guild_id is None else [guild_id]

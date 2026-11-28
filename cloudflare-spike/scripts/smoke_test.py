@@ -668,6 +668,33 @@ def main():
         status == 200 and fetch_name.get("result") == "Spike Test Server",
         f"Signed guild name read failed: {fetch_name}",
     )
+    status, api_key_auth = call("/__spike/fetch-client/api_authenticate_key", "POST", {})
+    require(
+        status == 200 and api_key_auth.get("result") == "123",
+        f"Signed per-guild API key authentication failed: {api_key_auth}",
+    )
+    status, api_key_auth_unscoped = call("/__spike/fetch-client/api_authenticate_key_unscoped", "POST", {})
+    require(
+        status == 200 and api_key_auth_unscoped.get("result") == "123",
+        f"Signed unscoped API key authentication failed: {api_key_auth_unscoped}",
+    )
+    status, api_key_denied = call("/__spike/fetch-client/api_authenticate_key_denied", "POST", {})
+    require(
+        status == 200 and api_key_denied.get("result") is None,
+        f"Invalid API key was not rejected cleanly: {api_key_denied}",
+    )
+    status, invalid_api_key_auth = call("/__spike/fetch-client/api_authenticate_key_invalid", "POST", {})
+    require(
+        status == 503
+        and invalid_api_key_auth.get("error") == "local Worker Fetch transport unavailable",
+        f"Worker accepted malformed API key authentication result: {invalid_api_key_auth}",
+    )
+    status, invalid_api_key_args = call("/__spike/fetch-client/api_authenticate_key_invalid_args", "POST", {})
+    require(
+        status == 200 and invalid_api_key_args.get("result") == {"rejected": True},
+        f"Worker did not reject malformed API key scope before transport: {invalid_api_key_args}",
+    )
+
     status, fetch_api_health = call("/__spike/fetch-client/api_health_snapshot", "POST", {})
     require(
         status == 200

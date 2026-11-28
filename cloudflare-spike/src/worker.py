@@ -180,6 +180,7 @@ def mock_internal_bot_service():
             "spike-dashboard-roles-duplicate",
             "spike-dashboard-settings-duplicate",
             "spike-config-nonfinite",
+            "spike-api-auth-malformed",
         }
         or not re.fullmatch(r"0|[1-9][0-9]{0,11}", timestamp_text)
         or not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce)
@@ -375,6 +376,15 @@ def mock_internal_bot_service():
     }
     method = payload.get("method")
     args = payload["args"]
+    if method == "api_authenticate_key":
+        if key_id == "spike-api-auth-malformed":
+            return jsonify({"ok": True, "result": True})
+        matched = (
+            len(args) in {1, 2}
+            and args[0] == "spike-api-key"
+            and (len(args) == 1 or args[1] == "123")
+        )
+        return jsonify({"ok": True, "result": "123" if matched else None})
     if method == "health_snapshot" and args == [] and key_id == "spike-health-malformed":
         malformed = dict(results["health_snapshot"])
         malformed["guild_count"] = True
@@ -663,6 +673,27 @@ def exercise_fetch_bot_service_client(method):
             invalid_client.guild_presence("123")
         elif method == "guild_name":
             result = client.guild_name("123")
+        elif method == "api_authenticate_key":
+            result = client.api_authenticate_key("spike-api-key", "123")
+        elif method == "api_authenticate_key_denied":
+            result = client.api_authenticate_key("wrong-key", "123")
+        elif method == "api_authenticate_key_unscoped":
+            result = client.api_authenticate_key("spike-api-key")
+        elif method == "api_authenticate_key_invalid":
+            invalid_client = CloudflareFetchBotService(
+                base_url="http://127.0.0.1:8787",
+                key_id="spike-api-auth-malformed",
+                secret=_test_bot_service_secret(),
+                allow_local_http=True,
+            )
+            invalid_client.api_authenticate_key("spike-api-key", "123")
+        elif method == "api_authenticate_key_invalid_args":
+            try:
+                client.api_authenticate_key("spike-api-key", "not-decimal")
+            except ValueError:
+                result = {"rejected": True}
+            else:
+                result = {"rejected": False}
         elif method == "api_health_snapshot":
             result = client.api_health_snapshot("123")
         elif method == "api_health_snapshot_invalid":
