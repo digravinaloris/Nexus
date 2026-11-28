@@ -927,12 +927,13 @@ class SessionMetadataTests(unittest.TestCase):
             expires_at=4600,
         )
 
-        with patch.object(
-            interface,
-            "_encrypt",
-            return_value=("a" * 64, "bb" * 32, "cc" * 12, 2),
-        ) as encrypt:
-            interface.save_session(app, session, response)
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch.object(
+                interface,
+                "_encrypt",
+                return_value=("a" * 64, "bb" * 32, "cc" * 12, 2),
+            ) as encrypt:
+                interface.save_session(app, session, response)
 
         encrypt.assert_called_once_with(
             "S" * 43,
