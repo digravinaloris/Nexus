@@ -108,6 +108,23 @@ class D1SessionInterface(SessionInterface):
         except (KeyError, TypeError):
             return getattr(row, name)
 
+    @classmethod
+    def _row_integer(cls, row, name, *, minimum):
+        """Read a SQLite integer without accepting strings, floats, or booleans."""
+        value = cls._row_value(row, name)
+        if type(value) is not int or value < minimum:
+            raise ValueError(f"stored session {name} must be an integer >= {minimum}")
+        return value
+
+    @classmethod
+    def _session_metadata(cls, row, *, now):
+        created_at = cls._row_integer(row, "created_at", minimum=1)
+        expires_at = cls._row_integer(row, "expires_at", minimum=1)
+        revision = cls._row_integer(row, "revision", minimum=0)
+        if expires_at <= created_at or expires_at <= now:
+            raise ValueError("stored session timestamps are inconsistent or expired")
+        return created_at, expires_at, revision
+
     def _new_session(self, *, invalid=False, unavailable=False):
         now = int(time.time())
         return self.session_class(
@@ -196,13 +213,14 @@ class D1SessionInterface(SessionInterface):
             payload = json.loads(plaintext.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("stored session payload is not an object")
+            created_at, expires_at, revision = self._session_metadata(row, now=now)
             return self.session_class(
                 payload,
                 sid=sid,
                 new=False,
-                created_at=int(self._row_value(row, "created_at")),
-                expires_at=int(self._row_value(row, "expires_at")),
-                revision=int(self._row_value(row, "revision")),
+                created_at=created_at,
+                expires_at=expires_at,
+                revision=revision,
             )
         except Exception:
             # Corrupt or unauthenticated records are never treated as sessions.
@@ -324,7 +342,7 @@ class D1SessionInterface(SessionInterface):
                         samesite="Lax",
                     )
                     return
-                session.revision = int(self._row_value(updated, "revision"))
+                session.revision = self._row_integer(updated, "revision", minimum=1)
         except Exception:
             response.status_code = 503
             response.set_data(b'{"error":"session storage unavailable"}')
