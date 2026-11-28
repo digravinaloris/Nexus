@@ -197,7 +197,8 @@ class CloudflareFetchBotService:
             ):
                 raise ValueError("Invalid available guild ID arguments")
         elif method in {"api_text_channels_snapshot", "api_roles_snapshot"}:
-            if (                expected_type != (list, type(None))
+            if (
+                expected_type != (list, type(None))
                 or len(args) != 1
                 or not valid_id(args[0])
             ):
@@ -402,7 +403,8 @@ class CloudflareFetchBotService:
         if (
             not isinstance(payload, dict)
             or payload.get("ok") is not True
-            or not isinstance(payload.get("result"), expected_type)        ):
+            or not isinstance(payload.get("result"), expected_type)
+        ):
             raise CloudflareBotServiceError("Internal BotService returned an invalid response")
         result = payload["result"]
         if method == "health_snapshot" and (
@@ -601,7 +603,8 @@ class CloudflareFetchBotService:
         if method == "dashboard_public_templates_snapshot":
             required = {"code", "name", "created_guild_name", "created_at", "feature_toggle_count", "command_role_count"}
             def valid_public_template(item):
-                if (                    not isinstance(item, dict)
+                if (
+                    not isinstance(item, dict)
                     or set(item) != required
                     or not isinstance(item["code"], str)
                     or re.fullmatch(r"[A-Za-z0-9_-]{1,32}", item["code"]) is None
@@ -800,7 +803,8 @@ class CloudflareFetchBotService:
                     or not 1 <= len(item["timezone"]) <= 64
                     or type(item["time_set"]) is not bool
                 ):
-                    return False                try:
+                    return False
+                try:
                     stamp = datetime.datetime.fromisoformat(item["starts_at"].replace("Z", "+00:00"))
                 except ValueError:
                     return False
@@ -999,7 +1003,8 @@ class CloudflareFetchBotService:
                 or not isinstance(result.get("name"), str)
                 or not 1 <= len(result["name"]) <= 100
                 or (
-                    result.get("member_count") is not None                    and (
+                    result.get("member_count") is not None
+                    and (
                         type(result["member_count"]) is not int
                         or not 0 <= result["member_count"] <= 10_000_000
                     )
