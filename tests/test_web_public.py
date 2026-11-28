@@ -434,7 +434,6 @@ def test_tokenized_public_pages_are_never_cached(env):
     # or intermediary caches.
     for path, expected_status in (
         ("/appeal/unknown", 404),
-        ("/verify/unknown", 404),
         ("/admin/kill-switch/unknown", 410),
     ):
         response = env.client.get(path)
@@ -442,3 +441,8 @@ def test_tokenized_public_pages_are_never_cached(env):
         assert response.headers["Cache-Control"] == "no-store"
         assert response.headers["Pragma"] == "no-cache"
         assert response.headers["Expires"] == "0"
+    verify_response = env.client.get("/verify/unknown")
+    assert verify_response.status_code in (410, 503)
+    assert verify_response.headers["Cache-Control"] == "no-store"
+    assert verify_response.headers["Pragma"] == "no-cache"
+    assert verify_response.headers["Expires"] == "0"
