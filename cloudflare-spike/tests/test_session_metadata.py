@@ -132,7 +132,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {},
+                "headers": {"content-length": "65536"},
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
