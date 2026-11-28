@@ -126,7 +126,9 @@ def main():
     require(
         status_headers.get("X-Content-Type-Options") == "nosniff"
         and status_headers.get("X-Frame-Options") == "DENY"
-        and status_headers.get("Referrer-Policy") == "strict-origin-when-cross-origin",
+        and status_headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+        and status_headers.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
+        and status_headers.get("Content-Security-Policy") == "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         f"Public status response is missing browser security headers: {dict(status_headers)}",
     )
 
