@@ -4,6 +4,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -22,7 +23,7 @@ pyodide_stub.ffi = ffi_stub
 sys.modules.setdefault("pyodide", pyodide_stub)
 sys.modules.setdefault("pyodide.ffi", ffi_stub)
 
-from d1_session_interface import D1SessionInterface
+from d1_session_interface import D1ServerSession, D1SessionInterface
 
 
 class SessionMetadataTests(unittest.TestCase):
@@ -62,6 +63,41 @@ class SessionMetadataTests(unittest.TestCase):
                         value, now=1000.0
                     )
                 )
+
+    def test_consume_oauth_state_rejects_invalid_values_before_d1_access(self):
+        cases = (
+            ("malformed state", "!" * 43, 950.0),
+            ("expired timestamp", "A" * 43, 399.0),
+            ("future timestamp", "A" * 43, 1031.0),
+            ("boolean timestamp", "A" * 43, True),
+        )
+        for label, state, created_at in cases:
+            with self.subTest(case=label):
+                db_getter = Mock()
+                awaiter = Mock()
+                interface = D1SessionInterface(
+                    db_getter=db_getter,
+                    awaiter=awaiter,
+                    key_getter=lambda _version: b"k" * 32,
+                )
+                session = D1ServerSession(
+                    {
+                        "oauth_state": state,
+                        "oauth_state_created_at": created_at,
+                        "oauth_code_verifier": "v" * 86,
+                    },
+                    sid="S" * 43,
+                    revision=0,
+                )
+                with patch("d1_session_interface.time.time", return_value=1000.0):
+                    with patch.object(interface, "_encrypt") as encrypt:
+                        self.assertFalse(
+                            interface.consume_oauth_state(session, "A" * 43)
+                        )
+                db_getter.assert_not_called()
+                awaiter.assert_not_called()
+                encrypt.assert_not_called()
+                self.assertEqual(session.get("oauth_code_verifier"), "v" * 86)
 
     def test_accepts_valid_metadata(self):
         row = {"created_at": 100, "expires_at": 200, "revision": 0}
