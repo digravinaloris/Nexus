@@ -159,3 +159,22 @@ def create_web_app(
     app.jinja_env.globals["lang"] = current_lang
     app.jinja_env.globals["theme"] = current_theme
     return app
+
+
+
+def create_cloudflare_web_app(*, session_interface, **kwargs) -> Flask:
+    """Build the web app for a Worker only with the approved server-side session backend.
+
+    This explicit entry point prevents a future Cloudflare runtime from silently
+    inheriting Flask's readable client-side cookie session implementation.
+    It does not provision bindings or make the isolated Worker spike production-ready.
+    """
+    if "require_server_side_sessions" in kwargs:
+        raise TypeError(
+            "create_cloudflare_web_app always requires server-side sessions"
+        )
+    return create_web_app(
+        session_interface=session_interface,
+        require_server_side_sessions=True,
+        **kwargs,
+    )
