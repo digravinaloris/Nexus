@@ -15,6 +15,7 @@ from workers import wsgi
 
 from crypto import aes_gcm_decrypt, aes_gcm_encrypt, sha256 as webcrypto_sha256
 from d1_session_interface import D1SessionInterface, SessionStorageUnavailable
+from local_only import local_test_route_allowed
 from bot_service_client import (
     CloudflareBotServiceError,
     CloudflareFetchBotService,
@@ -100,6 +101,13 @@ def validate_session_configuration():
             key_checks[name] = name == "valid_key"
     checks.update({f"key_{name}": passed for name, passed in key_checks.items()})
     return jsonify({"all_passed": all(checks.values()), "checks": checks})
+
+
+@app.before_request
+def reject_nonlocal_spike_routes():
+    env = request.environ.get("workers.env")
+    if not local_test_route_allowed(request.path, env):
+        return jsonify({"error": "not found"}), 404
 
 
 @app.before_request
