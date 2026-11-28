@@ -9,6 +9,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "PyYAML",
+    "pyotp",
     "workers-py",
     "workers-runtime-sdk",
 ]
