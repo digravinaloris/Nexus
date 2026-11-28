@@ -31,6 +31,16 @@ _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
 class CloudflareBotServiceError(RuntimeError):
     """Raised when a signed Worker-to-BotService request fails closed."""
 
+def _reject_duplicate_json_keys(pairs):
+    """Reject ambiguous JSON objects instead of silently keeping the last key."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
 def _valid_public_template_detail(item):
     required = {"code", "name", "created_guild_name", "created_at", "snapshot"}
     if (
@@ -394,7 +404,9 @@ class CloudflareFetchBotService:
             ):
                 raise CloudflareBotServiceError("Internal BotService returned an error")
             raw_payload = _read_bounded_response(response)
-            payload = json.loads(raw_payload.decode("utf-8"))
+            payload = json.loads(
+                raw_payload.decode("utf-8"), object_pairs_hook=_reject_duplicate_json_keys
+            )
         except CloudflareBotServiceError:
             raise
         except Exception as exc:
