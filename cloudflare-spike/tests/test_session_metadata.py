@@ -113,6 +113,46 @@ class SessionMetadataTests(unittest.TestCase):
                 _read_bounded_response(response)
         self.assertTrue(reader.cancelled)
 
+
+    def test_streaming_limit_is_enforced_when_content_length_underreports(self):
+        class Reader:
+            def __init__(self):
+                self.parts = iter(
+                    (
+                        types.SimpleNamespace(done=False, value=b"a" * 65536),
+                        types.SimpleNamespace(done=False, value=b"b"),
+                    )
+                )
+                self.cancelled = False
+
+            def read(self):
+                return next(self.parts)
+
+            def cancel(self):
+                self.cancelled = True
+
+        reader = Reader()
+        response = type(
+            "Response",
+            (),
+            {
+                "headers": {"content-length": "1"},
+                "body": type("Body", (), {"getReader": lambda _self: reader})(),
+            },
+        )()
+
+        class ByteArray:
+            @staticmethod
+            def new(value):
+                return type("Bytes", (), {"to_bytes": lambda _self: bytes(value)})()
+
+        with patch("bot_service_client.Uint8Array", ByteArray):
+            with self.assertRaisesRegex(
+                CloudflareBotServiceError, "exceeded the size limit"
+            ):
+                _read_bounded_response(response)
+        self.assertTrue(reader.cancelled)
+
     def test_streaming_response_accepts_body_at_exact_limit(self):
         class Reader:
             def __init__(self):
