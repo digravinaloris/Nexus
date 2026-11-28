@@ -67,6 +67,13 @@ class SessionMetadataTests(unittest.TestCase):
         ):
             _read_bounded_response(response)
 
+    def test_rejects_missing_response_body(self):
+        response = type("Response", (), {"headers": {}, "body": None})()
+        with self.assertRaisesRegex(
+            CloudflareBotServiceError, "empty response"
+        ):
+            _read_bounded_response(response)
+
     def test_streaming_response_limit_cancels_oversized_body(self):
         class Reader:
             def __init__(self):
