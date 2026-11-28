@@ -63,6 +63,11 @@ class D1SessionInterface(SessionInterface):
 
     session_class = D1ServerSession
 
+    # Contract consumed by web.app_factory.create_cloudflare_web_app.
+    nexus_server_side_sessions = True
+    nexus_opaque_cookie_sessions = True
+    nexus_encrypted_session_payloads = True
+
     def __init__(
         self,
         *,
