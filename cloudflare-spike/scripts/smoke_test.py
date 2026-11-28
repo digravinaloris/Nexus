@@ -25,6 +25,15 @@ def call(path: str, method: str = "GET", payload: dict | None = None):
 
 
 
+def call_text(path: str):
+    request = Request(f"{BASE_URL}{path}", method="GET")
+    try:
+        with urlopen(request, timeout=10) as response:
+            return response.status, response.headers.get("Content-Type", ""), response.read().decode("utf-8")
+    except HTTPError as error:
+        return error.code, error.headers.get("Content-Type", ""), error.read().decode("utf-8")
+
+
 def call_with_cookie(
     path: str,
     method: str = "GET",
