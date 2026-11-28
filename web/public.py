@@ -52,11 +52,12 @@ def _killswitch_token_doc(token):
 
 
 def get_client_ip():
-    """Render est derrière un proxy : la vraie IP du visiteur est dans
-    X-Forwarded-For, pas request.remote_addr (qui donnerait l'IP du proxy)."""
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """Return the peer address until a trusted-proxy policy is configured.
+
+    X-Forwarded-For is client-controlled unless the app is behind an explicitly
+    configured trusted proxy (for example, Werkzeug ProxyFix with a known hop
+    count). Never use that header directly for security audit or alerting.
+    """
     return request.remote_addr or "unknown"
 
 
