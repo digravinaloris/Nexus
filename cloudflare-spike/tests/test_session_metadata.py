@@ -211,7 +211,7 @@ class SessionMetadataTests(unittest.TestCase):
             def new(value):
                 return type("Bytes", (), {"to_bytes": lambda _self: bytes(value)})()
 
-        for raw_payload in (b"{not-json", bytes((255,)):
+        for raw_payload in (b"{not-json", bytes((255,))):
             with self.subTest(raw_payload=raw_payload):
                 reader = Reader(raw_payload)
                 response = type(
