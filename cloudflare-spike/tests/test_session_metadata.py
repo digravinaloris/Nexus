@@ -172,6 +172,32 @@ class SessionMetadataTests(unittest.TestCase):
                         ):
                             client._dispatch("health_snapshot", [], dict)
 
+
+    def test_worker_client_rejects_noncanonical_http_status_values(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+
+        class UnreadableBody:
+            def getReader(self):
+                raise AssertionError("invalid status response body must not be read")
+
+        for status in (200.5, "200", True, float("nan"), float("inf")):
+            with self.subTest(status=status):
+                response = type(
+                    "Response",
+                    (),
+                    {"status": status, "body": UnreadableBody()},
+                )()
+                with patch("bot_service_client.fetch", return_value=response):
+                    with patch("bot_service_client.run_sync", side_effect=lambda value: value):
+                        with self.assertRaisesRegex(
+                            CloudflareBotServiceError, "returned an error"
+                        ):
+                            client._dispatch("health_snapshot", [], dict)
+
     def test_worker_client_rejects_redirect_responses_without_reading_body(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
