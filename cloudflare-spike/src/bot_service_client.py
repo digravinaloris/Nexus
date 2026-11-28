@@ -385,7 +385,13 @@ class CloudflareFetchBotService:
                     cache="no-store",
                 )
             )
-            if int(response.status) != 200:
+            status = response.status
+            if (
+                isinstance(status, bool)
+                or not isinstance(status, (int, float))
+                or not math.isfinite(status)
+                or status != 200
+            ):
                 raise CloudflareBotServiceError("Internal BotService returned an error")
             raw_payload = _read_bounded_response(response)
             payload = json.loads(raw_payload.decode("utf-8"))
