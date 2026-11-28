@@ -125,6 +125,19 @@ class D1SessionInterface(SessionInterface):
             raise ValueError("stored session timestamps are inconsistent or expired")
         return created_at, expires_at, revision
 
+    @classmethod
+    def _row_hex(cls, row, name, *, minimum_bytes, maximum_bytes):
+        """Read canonical lowercase hexadecimal data within its byte bounds."""
+        value = cls._row_value(row, name)
+        if not isinstance(value, str) or len(value) % 2:
+            raise ValueError(f"stored session {name} must be an even-length hex string")
+        if value != value.lower() or re.fullmatch(r"[0-9a-f]*", value) is None:
+            raise ValueError(f"stored session {name} must use lowercase hexadecimal")
+        byte_length = len(value) // 2
+        if not minimum_bytes <= byte_length <= maximum_bytes:
+            raise ValueError(f"stored session {name} has an invalid length")
+        return bytes.fromhex(value)
+
     def _new_session(self, *, invalid=False, unavailable=False):
         now = int(time.time())
         return self.session_class(
@@ -200,8 +213,15 @@ class D1SessionInterface(SessionInterface):
             return self._new_session(unavailable=True)
 
         try:
-            ciphertext = bytes.fromhex(self._row_value(row, "ciphertext_hex"))
-            nonce = bytes.fromhex(self._row_value(row, "nonce_hex"))
+            ciphertext = self._row_hex(
+                row,
+                "ciphertext_hex",
+                minimum_bytes=18,
+                maximum_bytes=_MAX_SESSION_BYTES + 16,
+            )
+            nonce = self._row_hex(
+                row, "nonce_hex", minimum_bytes=12, maximum_bytes=12
+            )
             plaintext = aes_gcm_decrypt(
                 key,
                 nonce,
