@@ -625,10 +625,15 @@ def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(en
         sess["oauth_state_created_at"] = auth.time.time()
         sess["oauth_code_verifier"] = "A" * 43
 
+    original_interface = env.nexus.api.session_interface
     env.nexus.api.session_interface = UnavailableSessionInterface()
-    response = env.client.get(
-        "/callback?code=authorization-code&state=valid-state"
-    )
+    try:
+        response = env.client.get(
+            "/callback?code=authorization-code&state=valid-state"
+        )
+    finally:
+        # The test app is shared by this suite; never leak the injected backend.
+        env.nexus.api.session_interface = original_interface
 
     assert response.status_code == 503
     assert response.get_json() == {
