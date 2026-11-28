@@ -402,6 +402,7 @@ class CloudflareFetchBotService:
 
         if (
             not isinstance(payload, dict)
+            or set(payload) != {"ok", "result"}
             or payload.get("ok") is not True
             or not isinstance(payload.get("result"), expected_type)
         ):
