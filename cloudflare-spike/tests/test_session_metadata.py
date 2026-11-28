@@ -585,6 +585,144 @@ class SessionMetadataTests(unittest.TestCase):
                 encrypt.assert_not_called()
                 self.assertEqual(session.get("oauth_code_verifier"), "v" * 86)
 
+    def test_rotate_session_atomically_replaces_the_session_id(self):
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+                self.params = ()
+
+            def bind(self, *params):
+                self.params = params
+                return self
+
+            def first(self):
+                return {"session_hash": new_hash}
+
+        class Database:
+            def __init__(self):
+                self.statements = []
+                self.batches = []
+
+            def prepare(self, sql):
+                statement = Statement(sql)
+                self.statements.append(statement)
+                return statement
+
+            def batch(self, statements):
+                self.batches.append(statements)
+                return []
+
+        database = Database()
+        interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        session = D1ServerSession(
+            {"user_id": "123", "role": "member"},
+            sid="S" * 43,
+            revision=4,
+        )
+        new_hash = "b" * 64
+        with patch("d1_session_interface.secrets.token_urlsafe", return_value="N" * 43):
+            with patch("d1_session_interface.time.time", return_value=1000):
+                with patch.object(
+                    interface, "_encrypt", return_value=(new_hash, "aa" * 18, "bb" * 12, 2)
+                ):
+                    interface.rotate_session(session)
+
+        self.assertEqual(len(database.batches), 1)
+        self.assertEqual(len(database.batches[0]), 2)
+        revoke, insert = database.batches[0]
+        self.assertIn("UPDATE spike_flask_sessions", revoke.sql)
+        self.assertIn("rotated_to = ?", revoke.sql)
+        self.assertIn("revision = ?", revoke.sql)
+        self.assertIn("INSERT INTO spike_flask_sessions", insert.sql)
+        self.assertIn("WHERE EXISTS", insert.sql)
+        self.assertEqual(revoke.params[0], 1000)
+        self.assertEqual(revoke.params[2], interface._digest("S" * 43))
+        self.assertEqual(revoke.params[-1], 4)
+        self.assertEqual(session.sid, "N" * 43)
+        self.assertEqual(session.revision, 0)
+        self.assertEqual(session.created_at, 1000)
+        self.assertEqual(session.expires_at, 87400)
+        self.assertTrue(session.modified)
+
+    def test_rotate_session_fails_closed_when_replacement_is_not_committed(self):
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+
+            def bind(self, *params):
+                return self
+
+            def first(self):
+                return None
+
+        class Database:
+            def prepare(self, sql):
+                return Statement(sql)
+
+            def batch(self, statements):
+                self.statements = statements
+                return []
+
+        database = Database()
+        interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        session = D1ServerSession({"user_id": "123"}, sid="S" * 43, revision=2)
+        original_sid = session.sid
+        with patch("d1_session_interface.secrets.token_urlsafe", return_value="N" * 43):
+            with patch("d1_session_interface.time.time", return_value=1000):
+                with patch.object(
+                    interface, "_encrypt", return_value=("b" * 64, "aa" * 18, "bb" * 12, 2)
+                ):
+                    with self.assertRaisesRegex(
+                        Exception, "D1 session rotation was not committed"
+                    ):
+                        interface.rotate_session(session)
+        self.assertEqual(session.sid, original_sid)
+        self.assertEqual(session.revision, 2)
+
+    def test_revoke_session_uses_only_the_hashed_session_identifier(self):
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+                self.params = ()
+
+            def bind(self, *params):
+                self.params = params
+                return self
+
+            def run(self):
+                return None
+
+        class Database:
+            def prepare(self, sql):
+                self.statement = Statement(sql)
+                return self.statement
+
+        database = Database()
+        interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        session = D1ServerSession({}, sid="S" * 43)
+        with patch("d1_session_interface.time.time", return_value=1234):
+            interface.revoke_session(session)
+
+        self.assertIn("UPDATE spike_flask_sessions", database.statement.sql)
+        self.assertIn("session_hash = ?", database.statement.sql)
+        self.assertNotIn("sid", database.statement.sql.lower())
+        self.assertEqual(
+            database.statement.params,
+            (1234, interface._digest("S" * 43)),
+        )
+
     def test_accepts_valid_metadata(self):
         row = {"created_at": 100, "expires_at": 200, "revision": 0}
         self.assertEqual(D1SessionInterface._session_metadata(row, now=150), (100, 200, 0))
