@@ -148,6 +148,12 @@ def main():
         and invalid_health.get("error") == "local Worker Fetch transport unavailable",
         f"Workers Fetch accepted malformed health snapshot: {invalid_health}",
     )
+    status, bad_signature = call("/__spike/fetch-client/health_snapshot_bad_signature", "POST", {})
+    require(
+        status == 503
+        and bad_signature.get("error") == "local Worker Fetch transport unavailable",
+        f"BotService accepted a request signed with the wrong HMAC secret: {bad_signature}",
+    )
 
     status, public_status = call("/__spike/fetch-client/public_status_snapshot", "POST", {})
     require(
