@@ -501,6 +501,18 @@ class SessionMetadataTests(unittest.TestCase):
                     client._dispatch(method, [], bool)
         workers_stub.fetch.assert_not_called()
 
+    def test_session_interface_advertises_cloudflare_factory_security_contract(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=Mock(),
+            key_getter=lambda _version: b"k" * 32,
+        )
+        self.assertIs(interface.nexus_server_side_sessions, True)
+        self.assertIs(interface.nexus_opaque_cookie_sessions, True)
+        self.assertIs(interface.nexus_encrypted_session_payloads, True)
+        for hook in ("open_session", "save_session", "consume_oauth_state", "rotate_session", "revoke_session"):
+            self.assertTrue(callable(getattr(interface, hook)))
+
     def test_accepts_canonical_oauth_state(self):
         state = "A" * 43
         self.assertTrue(D1SessionInterface._valid_oauth_state(state))
