@@ -171,10 +171,16 @@ class D1SessionInterface(SessionInterface):
     def _session_metadata(cls, row, *, now):
         created_at = cls._row_integer(row, "created_at", minimum=1)
         expires_at = cls._row_integer(row, "expires_at", minimum=1)
+        idle_expires_at = cls._row_integer(row, "idle_expires_at", minimum=1)
         revision = cls._row_integer(row, "revision", minimum=0)
-        if expires_at <= created_at or expires_at <= now:
+        if (
+            expires_at <= created_at
+            or expires_at <= now
+            or idle_expires_at <= now
+            or idle_expires_at > expires_at
+        ):
             raise ValueError("stored session timestamps are inconsistent or expired")
-        return created_at, expires_at, revision
+        return created_at, expires_at, idle_expires_at, revision
 
     @classmethod
     def _row_hex(cls, row, name, *, minimum_bytes, maximum_bytes):
@@ -252,7 +258,7 @@ class D1SessionInterface(SessionInterface):
                     WHERE session_hash = ? AND revoked_at IS NULL
                       AND expires_at > ? AND idle_expires_at > ?
                     RETURNING ciphertext_hex, nonce_hex, key_version,
-                              created_at, expires_at, revision
+                              created_at, expires_at, idle_expires_at, revision
                     """
                 )
                 .bind(now + self.idle_timeout, session_hash, now, now)
@@ -271,7 +277,7 @@ class D1SessionInterface(SessionInterface):
             return self._new_session(unavailable=True)
 
         try:
-            created_at, expires_at, revision = self._session_metadata(row, now=now)
+            created_at, expires_at, _idle_expires_at, revision = self._session_metadata(row, now=now)
             ciphertext = self._row_hex(
                 row,
                 "ciphertext_hex",
