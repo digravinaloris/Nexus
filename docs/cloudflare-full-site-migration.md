@@ -198,3 +198,29 @@ No Cloudflare account resources, secrets, DNS, OAuth redirect settings, producti
 ### Deployment-safety note: current Worker spike is intentionally non-deployable
 
 The checked-in `cloudflare-spike/wrangler.jsonc` still uses the all-zero placeholder D1 database ID, and the spike Worker sets its test session cookie with `SESSION_COOKIE_SECURE=False`. It also exposes local-only smoke-test routes and test fixtures. These are deliberate local-development settings, not production defaults. Do not publish this Worker or reuse its config for production. A production Worker needs a real provisioned D1 binding, secure opaque-cookie settings, production-only routes/fixtures, secret bindings, and an independent security review. This reinforces that the spike is not the site migration itself.
+
+
+## Progress checkpoint (2026-11-28 — after PR #450)
+
+### Additional Worker transport hardening completed
+
+- [x] PRs #429–#434 hardened the D1 session proof: strict metadata and canonical ciphertext/nonce validation, OAuth state token format and lifetime checks, and regression coverage for malformed, expired, future, boolean, and non-finite timestamps.
+- [x] PRs #435 and #450 added regression coverage proving that unreviewed mutation/security operations are rejected by the Worker Fetch client before any network request. The guarded set includes moderation, configuration writes, global-lock mutation, verification consumption, appeal retrieval, calendar insertion, role changes, and GitHub release handling.
+- [x] PRs #436–#441 hardened the signed BotService response boundary with bounded response reads, strict Content-Length handling, empty-body rejection, redirect rejection, and exact successful-status requirements.
+- [x] PRs #442–#443 hardened Worker response status handling and verified POST, manual redirect handling, no-store caching, and that non-OK response bodies are not consumed.
+- [x] PRs #444–#448 added regression coverage for under-reported response sizes, malformed/invalid-UTF-8 JSON, exact response envelopes, duplicate JSON keys, and non-standard JSON numeric constants.
+- [x] PR #449 requires exact integer response types, rejecting booleans where an integer is expected.
+- [x] PR #450 was merged after moving its guard test inside the unittest class; both PR checks and post-merge main workflows passed.
+
+### Current implementation boundary
+
+These changes harden the isolated Worker-to-BotService transport and D1 session proof. They do **not** make the Worker production-ready or close route parity. The Worker Fetch adapter remains a deliberately partial, explicit allowlist; unreviewed operations must continue to fail closed. The production Flask app still uses the in-process adapter, and the production OAuth session still requires a server-side confidential session store.
+
+### Next work
+
+1. Refresh the route-to-service inventory from the current `main` source rather than relying on historical method counts.
+2. Select the next read-only route gap only after reviewing its DTO, guild scope, privacy sensitivity, and bot-side authorization; do not bulk-forward mutations or secret-bearing appeal flows.
+3. Build a separately testable Worker application boundary and prove template/static asset and route parity before attempting adapter injection.
+4. Keep production OAuth session integration as a release blocker until its cookie, key lifecycle, D1 consistency, revocation, outage, and full OAuth regression gates are met.
+
+No Cloudflare resources, secrets, DNS, production settings, deployment, or traffic cutover were changed. The existing production hosting path remains untouched.
