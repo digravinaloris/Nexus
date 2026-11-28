@@ -148,7 +148,7 @@ def create_web_app(
         if (
             request.path in {"/login", "/callback", "/logout"}
             or request.path == "/dashboard"
-            or request.path.startswith("/dashboard/")
+            or request.path.startswith(("/dashboard/", "/appeal/", "/verify/", "/admin/kill-switch/"))
         ):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
