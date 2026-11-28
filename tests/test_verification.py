@@ -276,7 +276,7 @@ def test_submit_uses_app_injected_turnstile_http_client(vguild, keys, monkeypatc
     )
     assert resp.status_code == 200 and "verified" in resp.get_data(as_text=True)
     assert len(calls) == 1
-    assert calls[0]["data"] == {"secret": SECRET, "response": "worker-token", "remoteip": "127.0.0.1"}
+    assert calls[0]["data"] == {"secret": SECRET, "response": "worker-token"}
 
 
 def test_cloudflare_outage_is_not_the_members_fault(vguild, keys, monkeypatch):
@@ -307,7 +307,8 @@ def test_successful_check_grants_roles_audits_and_burns_the_link(vguild, keys, m
     guild = vguild.vguild
     assert guild.member.calls == [("remove", 901), ("add", 900)]
     assert guild.verified in guild.member.roles and guild.unverified not in guild.member.roles
-    assert calls[0]["data"]["remoteip"] == "9.9.9.9"  # vraie IP du visiteur (derrière le proxy Render)
+    # Never forward a client-controlled X-Forwarded-For value to Turnstile.
+    assert "remoteip" not in calls[0]["data"]
     doc = vguild.col.audit.find_one({"guild_id": str(GID), "action": "Verified via Cloudflare Turnstile"})
     assert doc["actor_id"] == "7" and doc["actor_name"] == "Member (web verification)"
     # usage unique : le même lien ne sert plus, même avec un token Cloudflare valide
@@ -431,5 +432,4 @@ def test_web_verification_uses_app_injected_turnstile_settings(vguild, monkeypat
     assert calls[0]["data"] == {
         "secret": SECRET,
         "response": "worker-token",
-        "remoteip": "127.0.0.1",
     }
