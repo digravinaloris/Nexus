@@ -28,7 +28,12 @@ workers_stub.fetch = Mock()
 sys.modules.setdefault("workers", workers_stub)
 
 from bot_service_client import CloudflareBotServiceError, CloudflareFetchBotService, _read_bounded_response
-from d1_session_interface import D1ServerSession, D1SessionInterface, SessionStorageUnavailable
+from d1_session_interface import (
+    D1ServerSession,
+    D1SessionInterface,
+    SessionStorageUnavailable,
+    _decode_session_payload,
+)
 
 
 class SessionMetadataTests(unittest.TestCase):
@@ -521,15 +526,13 @@ class SessionMetadataTests(unittest.TestCase):
         for payload in payloads:
             with self.subTest(payload=payload):
                 with self.assertRaisesRegex(ValueError, "duplicate session JSON key"):
-                    D1SessionInterface.__module__ and __import__(
-                        "d1_session_interface"
-                    )._decode_session_payload(payload)
+                    _decode_session_payload(payload)
 
     def test_session_payload_rejects_nonfinite_json_constants(self):
         for payload in (b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}'):
             with self.subTest(payload=payload):
                 with self.assertRaisesRegex(ValueError, "non-finite session JSON constant"):
-                    __import__("d1_session_interface")._decode_session_payload(payload)
+                    _decode_session_payload(payload)
 
     def test_session_encryption_rejects_nonfinite_values(self):
         interface = D1SessionInterface(
