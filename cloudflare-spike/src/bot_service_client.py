@@ -422,7 +422,11 @@ class CloudflareFetchBotService:
             not isinstance(payload, dict)
             or set(payload) != {"ok", "result"}
             or payload.get("ok") is not True
-            or not isinstance(payload.get("result"), expected_type)
+            or (
+                type(payload.get("result")) is not int
+                if expected_type is int
+                else not isinstance(payload.get("result"), expected_type)
+            )
         ):
             raise CloudflareBotServiceError("Internal BotService returned an invalid response")
         result = payload["result"]
