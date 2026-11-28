@@ -147,6 +147,30 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertEqual(len(result), 65536)
         self.assertEqual(result, b"a" * 32768 + b"b" * 32768)
 
+    def test_worker_client_rejects_redirect_responses_without_reading_body(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+
+        class UnreadableBody:
+            def getReader(self):
+                raise AssertionError("redirect response body must not be read")
+
+        response = type(
+            "Response",
+            (),
+            {"status": 302, "body": UnreadableBody()},
+        )()
+
+        with patch("bot_service_client.fetch", return_value=response):
+            with patch("bot_service_client.run_sync", side_effect=lambda value: value):
+                with self.assertRaisesRegex(
+                    CloudflareBotServiceError, "returned an error"
+                ):
+                    client._dispatch("health_snapshot", [], dict)
+
     def test_worker_client_rejects_unreviewed_mutations_before_network(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
