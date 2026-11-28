@@ -173,8 +173,22 @@ def create_cloudflare_web_app(*, session_interface, **kwargs) -> Flask:
         raise TypeError(
             "create_cloudflare_web_app always requires server-side sessions"
         )
-    return create_web_app(
+    app = create_web_app(
         session_interface=session_interface,
         require_server_side_sessions=True,
         **kwargs,
     )
+    required_cookie_config = {
+        "SESSION_COOKIE_NAME": "__Host-nexus_session",
+        "SESSION_COOKIE_DOMAIN": None,
+        "SESSION_COOKIE_PATH": "/",
+        "SESSION_COOKIE_SECURE": True,
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SAMESITE": "Lax",
+    }
+    for setting, required_value in required_cookie_config.items():
+        if app.config.get(setting) != required_value:
+            raise RuntimeError(
+                f"Cloudflare session cookies require {setting}={required_value!r}"
+            )
+    return app
