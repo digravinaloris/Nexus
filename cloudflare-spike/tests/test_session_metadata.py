@@ -639,5 +639,36 @@ class SessionMetadataTests(unittest.TestCase):
                 )
 
 
+    def test_worker_client_rejects_unreviewed_operations_before_fetch(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        unreviewed_operations = (
+            "api_ban_member",
+            "api_kick_member",
+            "api_mute_member",
+            "api_warn_member",
+            "api_update_config",
+            "public_set_global_lock",
+            "verify_mark_used",
+            "api_get_appeal",
+            "dashboard_calendar_insert_event",
+            "dashboard_add_command_role",
+            "api_handle_github_release",
+        )
+
+        with patch("bot_service_client.fetch") as fetch_mock:
+            for method in unreviewed_operations:
+                with self.subTest(method=method):
+                    with self.assertRaisesRegex(
+                        ValueError, "Unsupported internal BotService operation"
+                    ):
+                        client._dispatch(method, [], dict)
+
+        fetch_mock.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
