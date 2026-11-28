@@ -7,7 +7,6 @@ or browser session is required.
 from flask import current_app, make_response, render_template, request
 
 from security.turnstile import MAX_ATTEMPTS, check_turnstile, turnstile_configured
-from web.public import get_client_ip
 from web.bot_service import get_bot_service
 from web.routing import Routes
 
@@ -73,7 +72,7 @@ def verify_submit(token):
     _, secret, _ = _turnstile_settings()
     ok, reason = check_turnstile(
         response_token,
-        get_client_ip(),
+        None,  # Forwarded IPs are untrusted until a proxy hop policy is configured.
         http_client=current_app.config.get("TURNSTILE_HTTP_CLIENT"),
         secret_key=secret,
     )
