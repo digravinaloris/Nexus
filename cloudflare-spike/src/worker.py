@@ -121,6 +121,21 @@ def handle_session_storage_unavailable(_error):
     return jsonify({"error": "session storage unavailable"}), 503
 
 
+@app.after_request
+def add_browser_security_headers(response):
+    """Apply the production web app's baseline headers to Worker responses."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.path == "/status":
+        # Status data changes with the bot's live connection and must not be
+        # retained by browsers or intermediary caches.
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
