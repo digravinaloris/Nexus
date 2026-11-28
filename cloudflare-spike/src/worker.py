@@ -648,6 +648,14 @@ def exercise_fetch_bot_service_client(method):
         )
         if method == "health_snapshot":
             result = client.health_snapshot()
+        elif method == "health_snapshot_bad_signature":
+            invalid_client = CloudflareFetchBotService(
+                base_url="http://127.0.0.1:8787",
+                key_id="spike-test",
+                secret=b"x" * 32,
+                allow_local_http=True,
+            )
+            invalid_client.health_snapshot()
         elif method == "health_snapshot_invalid":
             invalid_client = CloudflareFetchBotService(base_url="http://127.0.0.1:8787", key_id="spike-health-malformed", secret=_test_bot_service_secret(), allow_local_http=True)
             invalid_client.health_snapshot()
