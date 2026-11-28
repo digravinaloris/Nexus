@@ -40,6 +40,10 @@ def _reject_duplicate_json_keys(pairs):
         result[key] = value
     return result
 
+def _reject_nonstandard_json_constant(value):
+    """Reject JavaScript-style numeric constants that are not valid JSON."""
+    raise ValueError("Non-standard JSON numeric constant")
+
 
 def _valid_public_template_detail(item):
     required = {"code", "name", "created_guild_name", "created_at", "snapshot"}
@@ -405,7 +409,9 @@ class CloudflareFetchBotService:
                 raise CloudflareBotServiceError("Internal BotService returned an error")
             raw_payload = _read_bounded_response(response)
             payload = json.loads(
-                raw_payload.decode("utf-8"), object_pairs_hook=_reject_duplicate_json_keys
+                raw_payload.decode("utf-8"),
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonstandard_json_constant,
             )
         except CloudflareBotServiceError:
             raise
