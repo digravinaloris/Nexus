@@ -639,10 +639,6 @@ class SessionMetadataTests(unittest.TestCase):
                 )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_worker_client_rejects_unreviewed_operations_before_fetch(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
@@ -672,3 +668,7 @@ if __name__ == "__main__":
                         client._dispatch(method, [], dict)
 
         fetch_mock.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
