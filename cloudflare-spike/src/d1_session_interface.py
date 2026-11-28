@@ -427,11 +427,11 @@ class D1SessionInterface(SessionInterface):
         payload.pop("oauth_state", None)
         payload.pop("oauth_state_created_at", None)
         payload.pop("oauth_code_verifier", None)
-        session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
-            session.sid, payload
-        )
         now = int(now)
         try:
+            session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
+                session.sid, payload
+            )
             updated = self._awaiter(
                 self._db_getter()
                 .prepare(
