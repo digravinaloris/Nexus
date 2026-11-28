@@ -418,7 +418,7 @@ class D1SessionInterface(SessionInterface):
         session.pop("oauth_state", None)
         session.pop("oauth_state_created_at", None)
         session.pop("oauth_code_verifier", None)
-        session.revision = int(self._row_value(updated, "revision"))
+        session.revision = self._row_integer(updated, "revision", minimum=1)
         # The encrypted payload was already committed by the CAS above.
         session.modified = False
         return True
