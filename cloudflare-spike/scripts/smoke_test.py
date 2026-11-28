@@ -82,6 +82,21 @@ def main():
     else:
         raise AssertionError("Worker did not become healthy")
 
+    # The Worker root and /health endpoints are deliberately minimal public
+    # liveness probes. Keep their response contract identical and prevent
+    # internal BotService diagnostics from leaking through either route.
+    expected_liveness = {"status": "ok", "service": "nexus-cloudflare-spike"}
+    root_status, root_health = call("/")
+    health_status, health_body = call("/health")
+    require(
+        root_status == 200
+        and health_status == 200
+        and root_health == expected_liveness
+        and health_body == expected_liveness
+        and root_health == health_body,
+        f"Public liveness response contract changed or exposed internal data: root={root_health}, health={health_body}",
+    )
+
     status, status_content_type, status_html = call_text("/status")
     require(
         status == 200
