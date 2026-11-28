@@ -187,6 +187,50 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertEqual(len(result), 65536)
         self.assertEqual(result, b"a" * 32768 + b"b" * 32768)
 
+
+    def test_worker_client_rejects_malformed_response_payloads(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+
+        class Reader:
+            def __init__(self, value):
+                self.value = value
+                self.read_done = False
+
+            def read(self):
+                if self.read_done:
+                    return types.SimpleNamespace(done=True, value=None)
+                self.read_done = True
+                return types.SimpleNamespace(done=False, value=self.value)
+
+        class ByteArray:
+            @staticmethod
+            def new(value):
+                return type("Bytes", (), {"to_bytes": lambda _self: bytes(value)})()
+
+        for raw_payload in (b"{not-json", b"\\xff"):
+            with self.subTest(raw_payload=raw_payload):
+                reader = Reader(raw_payload)
+                response = type(
+                    "Response",
+                    (),
+                    {
+                        "status": 200,
+                        "headers": {"content-length": str(len(raw_payload))},
+                        "body": type("Body", (), {"getReader": lambda _self: reader})(),
+                    },
+                )()
+                with patch("bot_service_client.fetch", return_value=response):
+                    with patch("bot_service_client.run_sync", side_effect=lambda value: value):
+                        with patch("bot_service_client.Uint8Array", ByteArray):
+                            with self.assertRaisesRegex(
+                                CloudflareBotServiceError, "request failed"
+                            ):
+                                client._dispatch("health_snapshot", [], dict)
+
     def test_worker_client_rejects_non_ok_status_without_reading_body(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
