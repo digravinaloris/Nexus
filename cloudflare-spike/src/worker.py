@@ -1176,7 +1176,12 @@ def _public_status_bot_service():
         secret = bytes.fromhex(secret_hex)
     except ValueError as exc:
         raise RuntimeError("public status BotService key is malformed") from exc
-    return CloudflareFetchBotService(\n        base_url=base_url,\n        key_id=key_id,\n        secret=secret,\n        allow_local_http=getattr(env, "SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP", "") == "true",\n    )
+    return CloudflareFetchBotService(
+        base_url=base_url,
+        key_id=key_id,
+        secret=secret,
+        allow_local_http=getattr(env, "SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP", "") == "true",
+    )
 
 
 @app.get("/status")
