@@ -1965,4 +1965,11 @@ def validate_crypto_input_types():
         else:
             checks[f"decrypt_rejects_{name}"] = False
     checks["valid_roundtrip"] = aes_gcm_decrypt(key, nonce, encrypted, aad) == plaintext
+    try:
+        webcrypto_sha256("probe")
+    except TypeError:
+        checks["sha256_rejects_string"] = True
+    else:
+        checks["sha256_rejects_string"] = False
+    checks["sha256_valid_digest_length"] = len(webcrypto_sha256(plaintext)) == 32
     return jsonify({"all_passed": all(checks.values()), "checks": checks})
