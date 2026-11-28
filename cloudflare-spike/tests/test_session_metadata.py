@@ -842,10 +842,6 @@ class SessionMetadataTests(unittest.TestCase):
         fetch_mock.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_real_d1_session_interface_is_accepted_by_cloudflare_factory(self):
         # Exercise the actual adapter/factory contract, not a duck-typed fake.
         repo_root = Path(__file__).resolve().parents[2]
@@ -872,3 +868,7 @@ if __name__ == "__main__":
         self.assertTrue(app.config["SESSION_COOKIE_HTTPONLY"])
         self.assertEqual(app.config["SESSION_COOKIE_SAMESITE"], "Lax")
         self.assertFalse(app.config["SESSION_REFRESH_EACH_REQUEST"])
+
+
+if __name__ == "__main__":
+    unittest.main()
