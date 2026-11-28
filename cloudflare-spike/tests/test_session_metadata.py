@@ -67,6 +67,79 @@ class SessionMetadataTests(unittest.TestCase):
         ):
             _read_bounded_response(response)
 
+    def test_streaming_response_limit_cancels_oversized_body(self):
+        class Reader:
+            def __init__(self):
+                self.parts = iter(
+                    (
+                        types.SimpleNamespace(done=False, value=b"a" * 65536),
+                        types.SimpleNamespace(done=False, value=b"b"),
+                    )
+                )
+                self.cancelled = False
+
+            def read(self):
+                return next(self.parts)
+
+            def cancel(self):
+                self.cancelled = True
+
+        reader = Reader()
+        response = type(
+            "Response",
+            (),
+            {
+                "headers": {},
+                "body": type("Body", (), {"getReader": lambda _self: reader})(),
+            },
+        )()
+
+        class ByteArray:
+            @staticmethod
+            def new(value):
+                return type("Bytes", (), {"to_bytes": lambda _self: bytes(value)})()
+
+        with patch("bot_service_client.Uint8Array", ByteArray):
+            with self.assertRaisesRegex(
+                CloudflareBotServiceError, "exceeded the size limit"
+            ):
+                _read_bounded_response(response)
+        self.assertTrue(reader.cancelled)
+
+    def test_streaming_response_accepts_body_at_exact_limit(self):
+        class Reader:
+            def __init__(self):
+                self.parts = iter(
+                    (
+                        types.SimpleNamespace(done=False, value=b"a" * 32768),
+                        types.SimpleNamespace(done=False, value=b"b" * 32768),
+                        types.SimpleNamespace(done=True, value=None),
+                    )
+                )
+
+            def read(self):
+                return next(self.parts)
+
+        reader = Reader()
+        response = type(
+            "Response",
+            (),
+            {
+                "headers": {},
+                "body": type("Body", (), {"getReader": lambda _self: reader})(),
+            },
+        )()
+
+        class ByteArray:
+            @staticmethod
+            def new(value):
+                return type("Bytes", (), {"to_bytes": lambda _self: bytes(value)})()
+
+        with patch("bot_service_client.Uint8Array", ByteArray):
+            result = _read_bounded_response(response)
+        self.assertEqual(len(result), 65536)
+        self.assertEqual(result, b"a" * 32768 + b"b" * 32768)
+
     def test_worker_client_rejects_unreviewed_mutations_before_network(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
