@@ -1367,6 +1367,14 @@ def main():
     require(crypto.get("wrong_key_rejected") is True, "AES-GCM accepted the wrong key")
     require(crypto.get("wrong_aad_rejected") is True, "AES-GCM accepted the wrong AAD")
 
+    status, crypto_input_validation = call("/__spike/crypto-input-validation", "POST", {})
+    require(
+        status == 200 and crypto_input_validation.get("all_passed") is True
+        and len(crypto_input_validation.get("checks", {})) == 11
+        and all(crypto_input_validation["checks"].values()),
+        f"Web Crypto rejected-input validation failed: {crypto_input_validation}",
+    )
+
     print("Cloudflare Python Worker smoke tests passed")
 
 
