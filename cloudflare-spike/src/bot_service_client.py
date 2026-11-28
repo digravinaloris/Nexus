@@ -404,7 +404,9 @@ class CloudflareFetchBotService:
             ):
                 raise CloudflareBotServiceError("Internal BotService returned an error")
             raw_payload = _read_bounded_response(response)
-            payload = json.loads(\n                raw_payload.decode("utf-8"), object_pairs_hook=_reject_duplicate_json_keys\n            )
+            payload = json.loads(
+                raw_payload.decode("utf-8"), object_pairs_hook=_reject_duplicate_json_keys
+            )
         except CloudflareBotServiceError:
             raise
         except Exception as exc:
