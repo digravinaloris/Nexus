@@ -26,6 +26,26 @@ from d1_session_interface import D1SessionInterface
 
 
 class SessionMetadataTests(unittest.TestCase):
+    def test_accepts_canonical_oauth_state(self):
+        state = "A" * 43
+        self.assertTrue(D1SessionInterface._valid_oauth_state(state))
+
+    def test_rejects_malformed_oauth_state(self):
+        invalid_values = (
+            None,
+            "",
+            "A" * 42,
+            "A" * 44,
+            "é" * 43,
+            "A" * 42 + "!",
+            "A" * 21 + " " + "A" * 21,
+            123,
+            True,
+        )
+        for value in invalid_values:
+            with self.subTest(value=value):
+                self.assertFalse(D1SessionInterface._valid_oauth_state(value))
+
     def test_accepts_valid_metadata(self):
         row = {"created_at": 100, "expires_at": 200, "revision": 0}
         self.assertEqual(D1SessionInterface._session_metadata(row, now=150), (100, 200, 0))

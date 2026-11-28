@@ -18,6 +18,7 @@ from crypto import aes_gcm_decrypt, aes_gcm_encrypt
 
 
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+_OAUTH_STATE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _MAX_SESSION_BYTES = 16_384
 
 
@@ -100,6 +101,11 @@ class D1SessionInterface(SessionInterface):
     @staticmethod
     def _aad(session_hash, key_version):
         return f"nexus-flask-session:v{key_version}:{session_hash}".encode("ascii")
+
+    @staticmethod
+    def _valid_oauth_state(value):
+        """Accept only the canonical token_urlsafe(32) OAuth state format."""
+        return isinstance(value, str) and _OAUTH_STATE_RE.fullmatch(value) is not None
 
     @staticmethod
     def _row_value(row, name):
@@ -390,9 +396,8 @@ class D1SessionInterface(SessionInterface):
         """
         state = session.get("oauth_state")
         if (
-            not isinstance(expected_state, str)
-            or not expected_state
-            or not isinstance(state, str)
+            not self._valid_oauth_state(expected_state)
+            or not self._valid_oauth_state(state)
             or not secrets.compare_digest(state, expected_state)
         ):
             return False
