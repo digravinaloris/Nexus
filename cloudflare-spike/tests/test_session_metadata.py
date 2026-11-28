@@ -27,11 +27,46 @@ workers_stub = types.ModuleType("workers")
 workers_stub.fetch = Mock()
 sys.modules.setdefault("workers", workers_stub)
 
-from bot_service_client import CloudflareFetchBotService
+from bot_service_client import CloudflareBotServiceError, CloudflareFetchBotService, _read_bounded_response
 from d1_session_interface import D1ServerSession, D1SessionInterface
 
 
 class SessionMetadataTests(unittest.TestCase):
+    def test_rejects_malformed_content_length_before_reading_body(self):
+        class UnreadableBody:
+            def getReader(self):
+                raise AssertionError("response body must not be read")
+
+        class Response:
+            def __init__(self, value):
+                self.headers = {"content-length": value}
+                self.body = UnreadableBody()
+
+        for value in ("-1", "+1", "1.5", " 12", "12 ", "not-a-number", "9" * 11):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(
+                    CloudflareBotServiceError, "invalid content length"
+                ):
+                    _read_bounded_response(Response(value))
+
+    def test_rejects_oversized_content_length_before_reading_body(self):
+        class UnreadableBody:
+            def getReader(self):
+                raise AssertionError("response body must not be read")
+
+        response = type(
+            "Response",
+            (),
+            {
+                "headers": {"content-length": "65537"},
+                "body": UnreadableBody(),
+            },
+        )()
+        with self.assertRaisesRegex(
+            CloudflareBotServiceError, "exceeded the size limit"
+        ):
+            _read_bounded_response(response)
+
     def test_worker_client_rejects_unreviewed_mutations_before_network(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
