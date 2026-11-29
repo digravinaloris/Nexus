@@ -351,15 +351,16 @@ class D1SessionInterface(SessionInterface):
                 )
                 .first()
             )
+            if updated is None:
+                # A concurrent request may have refreshed or rotated this session.
+                # Do not silently downgrade that valid cookie to an anonymous one.
+                return self._new_session(unavailable=True)
+            updated_revision = self._row_integer(updated, "revision", minimum=1)
         except Exception:
-            return self._new_session(unavailable=True)
-        if updated is None:
-            # A concurrent request may have refreshed or rotated this session.
-            # Do not silently downgrade that valid cookie to an anonymous one.
             return self._new_session(unavailable=True)
         return self.session_class(
             payload, sid=sid, new=False, created_at=created_at,
-            expires_at=expires_at, revision=self._row_integer(updated, "revision", minimum=1),
+            expires_at=expires_at, revision=updated_revision,
             idle_expires_at=next_idle_expires_at,
         )
 
@@ -562,6 +563,10 @@ class D1SessionInterface(SessionInterface):
                 )
                 .first()
             )
+            updated_revision = (
+                None if updated is None
+                else self._row_integer(updated, "revision", minimum=1)
+            )
         except Exception as exc:
             raise SessionStorageUnavailable("D1 OAuth state consumption failed") from exc
 
@@ -571,7 +576,7 @@ class D1SessionInterface(SessionInterface):
         session.pop("oauth_state", None)
         session.pop("oauth_state_created_at", None)
         session.pop("oauth_code_verifier", None)
-        session.revision = self._row_integer(updated, "revision", minimum=1)
+        session.revision = updated_revision
         # The encrypted payload was already committed by the CAS above.
         session.modified = False
         return True
