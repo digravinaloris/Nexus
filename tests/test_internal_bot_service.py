@@ -1392,7 +1392,7 @@ def test_signed_dispatch_projects_private_appeal_fields_out_of_public_dto():
 def test_signed_dispatch_returns_allowlisted_public_appeal_form_snapshot():
     client, service = _client()
     service.public_appeal_form_snapshot = lambda token: {
-        "guild_id": "123", "case_id": 9, "status": "pending", "ban_reason": "reason",
+        "guild_id": "123456789012345678", "case_id": 9, "status": "pending", "ban_reason": "reason",
         "user_id": "private-user", "token": "secret-token", "appeal_text": "private appeal",
         "_id": "mongo-private",
     }
@@ -1405,7 +1405,7 @@ def test_signed_dispatch_returns_allowlisted_public_appeal_form_snapshot():
     assert all(value not in response.get_data(as_text=True) for value in ("private-user", "secret-token", "private appeal", "mongo-private"))
 
 
-@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\\nvalue"], ["x" * 257], [123], ["token", "extra"]])
+@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\nvalue"], ["x" * 257], [123], ["token", "extra"]])
 def test_signed_dispatch_rejects_invalid_public_appeal_form_tokens(args):
     client, service = _client()
     body = _request_body({"method": "public_appeal_form_snapshot", "args": args, "kwargs": {}})
