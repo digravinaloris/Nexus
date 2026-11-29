@@ -253,7 +253,7 @@ def mock_internal_bot_service():
 
     try:
         payload = strict_json_loads(body)
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, ValueError):
         return jsonify({"error": "invalid request"}), 400
     if (
         not isinstance(payload, dict)
