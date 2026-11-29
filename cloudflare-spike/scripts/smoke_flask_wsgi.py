@@ -54,6 +54,15 @@ def main():
         },
         f"Nexus Flask root returned an unexpected BotService health DTO: {health}",
     )
+    # Inspect the actual Workers Python runtime after importing and serving
+    # the production Flask factory. This catches accidental bot-host imports.
+    status, _, import_body = call("/__spike/runtime/import-boundary")
+    import_report = json.loads(import_body.decode("utf-8"))
+    require(
+        status == 200 and import_report == {"forbidden_modules_loaded": []},
+        f"Worker runtime imported bot-host or CPython-only modules: {import_report}",
+    )
+
     require(
         headers.get("X-Content-Type-Options") == "nosniff"
         and headers.get("X-Frame-Options") == "DENY"
