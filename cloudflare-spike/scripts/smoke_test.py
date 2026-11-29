@@ -182,6 +182,11 @@ def main():
         f"HEAD public status response is not cache-safe: status={status_head}, body={head_body!r}, headers={dict(head_headers)}",
     )
 
+    appeal_flag_status, appeal_flag = call("/__spike/public-appeal-flag")
+    require(
+        appeal_flag_status == 200 and appeal_flag == {"enabled": True},
+        f"Public appeal read flag is not enabled in the local Worker test: {appeal_flag}",
+    )
     appeal_status, appeal_dto = call("/api/public/appeal/spike-public-appeal-token")
     require(
         appeal_status == 200
