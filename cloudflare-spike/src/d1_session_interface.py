@@ -356,6 +356,8 @@ class D1SessionInterface(SessionInterface):
                 # Do not silently downgrade that valid cookie to an anonymous one.
                 return self._new_session(unavailable=True)
             updated_revision = self._row_integer(updated, "revision", minimum=1)
+            if updated_revision != revision + 1:
+                raise ValueError("D1 session update returned an unexpected revision")
         except Exception:
             return self._new_session(unavailable=True)
         return self.session_class(
@@ -488,7 +490,10 @@ class D1SessionInterface(SessionInterface):
                         samesite="Lax",
                     )
                     return
-                session.revision = self._row_integer(updated, "revision", minimum=1)
+                updated_revision = self._row_integer(updated, "revision", minimum=1)
+                if updated_revision != session.revision + 1:
+                    raise ValueError("D1 session save returned an unexpected revision")
+                session.revision = updated_revision
         except Exception:
             response.status_code = 503
             response.set_data(b'{"error":"session storage unavailable"}')
@@ -567,6 +572,8 @@ class D1SessionInterface(SessionInterface):
                 None if updated is None
                 else self._row_integer(updated, "revision", minimum=1)
             )
+            if updated_revision is not None and updated_revision != session.revision + 1:
+                raise ValueError("D1 OAuth state update returned an unexpected revision")
         except Exception as exc:
             raise SessionStorageUnavailable("D1 OAuth state consumption failed") from exc
 
