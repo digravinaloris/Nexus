@@ -232,6 +232,9 @@ class _LazyFlaskWSGI:
             local_test_mode=(
                 _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true"
             ),
+            public_status_enabled=(
+                _string_setting(worker_env, "NEXUS_PUBLIC_STATUS_ENABLED") == "true"
+            ),
         )
         return app
 
