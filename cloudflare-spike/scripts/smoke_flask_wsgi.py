@@ -117,6 +117,65 @@ def main():
             {"value": "persisted-in-d1", "persisted": True},
             "Real Flask WSGI did not recover session state from D1 on a subsequent request")
 
+    # Consume a persisted one-time OAuth state through the real D1-backed session adapter.
+    oauth_write = Request(f"{BASE_URL}/__spike/wsgi-session/oauth-state/write", method="POST")
+    try:
+        with urlopen(oauth_write, timeout=15) as response:
+            oauth_write_status, oauth_write_headers, oauth_write_body = (
+                response.status, response.headers, response.read()
+            )
+    except HTTPError as error:
+        oauth_write_status, oauth_write_headers, oauth_write_body = (
+            error.code, error.headers, error.read()
+        )
+    require(oauth_write_status == 200, "Could not persist an OAuth state in D1")
+    oauth_state = json.loads(oauth_write_body.decode("utf-8")).get("state")
+    require(
+        isinstance(oauth_state, str) and len(oauth_state) == 43,
+        "OAuth state probe did not issue a canonical token",
+    )
+    oauth_cookie = SimpleCookie()
+    oauth_cookie.load(oauth_write_headers.get("Set-Cookie", ""))
+    require(len(oauth_cookie) == 1, "OAuth state probe did not issue one session cookie")
+    oauth_morsel = next(iter(oauth_cookie.values()))
+    oauth_cookie_header = f"{oauth_morsel.key}={oauth_morsel.value}"
+
+    oauth_consume = Request(
+        f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
+        headers={"Cookie": oauth_cookie_header},
+        method="POST",
+    )
+    try:
+        with urlopen(oauth_consume, timeout=15) as response:
+            oauth_consume_status, oauth_consume_body = response.status, response.read()
+    except HTTPError as error:
+        oauth_consume_status, oauth_consume_body = error.code, error.read()
+    require(
+        oauth_consume_status == 200
+        and json.loads(oauth_consume_body.decode("utf-8")) == {
+            "consumed": True, "state_present": False, "verifier_present": False
+        },
+        "Persisted OAuth state was not atomically consumed from D1",
+    )
+
+    oauth_replay = Request(
+        f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
+        headers={"Cookie": oauth_cookie_header},
+        method="POST",
+    )
+    try:
+        with urlopen(oauth_replay, timeout=15) as response:
+            oauth_replay_status, oauth_replay_body = response.status, response.read()
+    except HTTPError as error:
+        oauth_replay_status, oauth_replay_body = error.code, error.read()
+    require(
+        oauth_replay_status == 200
+        and json.loads(oauth_replay_body.decode("utf-8")) == {
+            "consumed": False, "state_present": False, "verifier_present": False
+        },
+        "Consumed OAuth state could be replayed from the persisted D1 session",
+    )
+
     # Rotate the real D1-backed session and prove the old opaque ID is no longer usable.
     old_cookie_header = f"{morsel.key}={morsel.value}"
     rotate_request = Request(
