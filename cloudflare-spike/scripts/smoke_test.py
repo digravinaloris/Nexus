@@ -25,8 +25,8 @@ def call(path: str, method: str = "GET", payload: dict | None = None):
 
 
 
-def call_text(path: str):
-    request = Request(f"{BASE_URL}{path}", method="GET")
+def call_text(path: str, method: str = "GET"):
+    request = Request(f"{BASE_URL}{path}", method=method)
     try:
         with urlopen(request, timeout=10) as response:
             return (
@@ -146,6 +146,16 @@ def main():
         and status_headers.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
         and status_headers.get("Content-Security-Policy") == "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         f"Public status response is missing browser security headers: {dict(status_headers)}",
+    )
+
+    status_head, _, head_body, head_headers = call_text("/status", method="HEAD")
+    require(
+        status_head == 200
+        and not head_body
+        and head_headers.get("Cache-Control") == "no-store"
+        and head_headers.get("Pragma") == "no-cache"
+        and head_headers.get("Expires") == "0",
+        f"HEAD public status response is not cache-safe: status={status_head}, body={head_body!r}, headers={dict(head_headers)}",
     )
 
     # Security headers must also cover Flask-generated error responses, not
