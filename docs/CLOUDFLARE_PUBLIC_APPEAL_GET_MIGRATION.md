@@ -1,6 +1,6 @@
 # Public appeal GET route migration
 
-Status: implemented on `cloudflare/public-appeal-get-snapshot-2026-11-29`; pending CI and review.
+Status: implemented; CI passed (1,332 tests); awaiting code review.
 
 ## Scope
 
