@@ -384,6 +384,19 @@ def create_internal_bot_service_blueprint(
                     or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
                 ):
                     return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "api_appeal_snapshot":
+                required = {"guild_id", "case_id", "sanction_type", "user_id", "status"}
+                if result is not None and (
+                    not isinstance(result, dict) or set(result) != required
+                    or not valid_guild_id(result.get("guild_id"))
+                    or type(result.get("case_id")) is not int
+                    or not 1 <= result["case_id"] <= (2**63 - 1)
+                    or not isinstance(result.get("sanction_type"), str)
+                    or not 1 <= len(result["sanction_type"]) <= 32
+                    or not valid_guild_id(result.get("user_id"))
+                    or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
+                ):
+                    return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_template_snapshot" and result is not None:
                 try:
                     result = project_public_template(result)
