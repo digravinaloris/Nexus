@@ -481,7 +481,7 @@ class InProcessBotService(BotService):
         return calendar_store.list_upcoming_events(guild_id, now, limit=limit)
 
     def dashboard_audit_export_records(self, guild_id: str) -> List[Dict[str, object]]:
-        return _get_audit_records(guild_id)
+        return _get_audit_records(guild_id, limit=500)
 
     def public_get_killswitch_token(self, token: str) -> Optional[Dict[str, object]]:
         return get_killswitch_token(token)

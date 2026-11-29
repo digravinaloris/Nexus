@@ -108,6 +108,7 @@ class SignedHttpBotService(BotService):
             "dashboard_presence_viewers": 1,
             "dashboard_presence_ping": 3,
             "dashboard_calendar_upcoming_events": 3,
+            "dashboard_audit_export_records": 1,
             "is_guild_owner": 2,
             "is_guild_admin": 2,
             "available_guild_ids": 1,
@@ -128,6 +129,8 @@ class SignedHttpBotService(BotService):
         )
         if not valid_count:
             raise ValueError("Invalid internal BotService arguments")
+        if method == "dashboard_audit_export_records" and not self._valid_guild_id(args[0]):
+            raise ValueError("Invalid dashboard audit export arguments")
         if method == "dashboard_template_snapshot" and (
             not isinstance(args[0], str) or re.fullmatch(r"[A-Za-z0-9_-]{1,32}", args[0]) is None
         ):
@@ -971,6 +974,39 @@ class SignedHttpBotService(BotService):
             raise ValueError("Invalid calendar snapshot limit")
         timestamp = now.astimezone(datetime.timezone.utc).isoformat()
         return self._dispatch_snapshot("dashboard_calendar_upcoming_events", (guild_id, timestamp, limit))
+
+    def dashboard_audit_export_records(self, guild_id: str):
+        if not self._valid_guild_id(guild_id):
+            raise ValueError("Invalid guild ID")
+        result = self._dispatch_snapshot("dashboard_audit_export_records", (guild_id,))
+        required = {"actor_name", "action", "details", "timestamp"}
+        if (
+            not isinstance(result, list) or len(result) > 500
+            or any(
+                not isinstance(item, dict) or set(item) != required
+                or not isinstance(item["actor_name"], str) or not 1 <= len(item["actor_name"]) <= 128
+                or not isinstance(item["action"], str) or not 1 <= len(item["action"]) <= 200
+                or not isinstance(item["details"], str) or len(item["details"]) > 1000
+                or not isinstance(item["timestamp"], str)
+                for item in result
+            )
+        ):
+            raise BotServiceTransportError("BotService returned an invalid response")
+        normalized = []
+        for item in result:
+            try:
+                stamp = datetime.datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise BotServiceTransportError("BotService returned an invalid response") from exc
+            if stamp.tzinfo is None or stamp.utcoffset() != datetime.timedelta(0):
+                raise BotServiceTransportError("BotService returned an invalid response")
+            normalized.append(dict(item, timestamp=stamp))
+        if any(
+            normalized[i]["timestamp"] < normalized[i + 1]["timestamp"]
+            for i in range(len(normalized) - 1)
+        ):
+            raise BotServiceTransportError("BotService returned an invalid response")
+        return normalized
 
     def api_authenticate_key(self, provided_key: str, guild_id: str = None):
         if not isinstance(provided_key, str) or not provided_key.isascii() or not 1 <= len(provided_key) <= 512:

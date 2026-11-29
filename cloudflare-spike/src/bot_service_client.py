@@ -255,6 +255,9 @@ class CloudflareFetchBotService:
                 or re.fullmatch(r"[A-Za-z0-9_-]{1,32}", args[0]) is None
             ):
                 raise ValueError("Invalid public template detail arguments")
+        elif method == "dashboard_audit_export_records":
+            if expected_type is not list or len(args) != 1 or not valid_id(args[0]):
+                raise ValueError("Invalid dashboard audit export arguments")
         elif method == "dashboard_presence_ping":
             if (
                 expected_type is not type(None)
@@ -1208,6 +1211,34 @@ class CloudflareFetchBotService:
             dict(item, timestamp=datetime.datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00")))
             for item in result
         ]
+
+    def dashboard_audit_export_records(self, guild_id: str) -> list:
+        if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:
+            raise ValueError("Invalid guild ID")
+        result = self._dispatch("dashboard_audit_export_records", [guild_id], list)
+        required = {"actor_name", "action", "details", "timestamp"}
+        if (
+            not isinstance(result, list) or len(result) > 500
+            or any(not isinstance(item, dict) or set(item) != required
+                or not isinstance(item["actor_name"], str) or not 1 <= len(item["actor_name"]) <= 128
+                or not isinstance(item["action"], str) or not 1 <= len(item["action"]) <= 200
+                or not isinstance(item["details"], str) or len(item["details"]) > 1000
+                or not isinstance(item["timestamp"], str)
+                for item in result)
+        ):
+            raise CloudflareBotServiceError("BotService returned an invalid response")
+        normalized = []
+        for item in result:
+            try:
+                stamp = datetime.datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise CloudflareBotServiceError("BotService returned an invalid response") from exc
+            if stamp.tzinfo is None or stamp.utcoffset() != datetime.timedelta(0):
+                raise CloudflareBotServiceError("BotService returned an invalid response")
+            normalized.append(dict(item, timestamp=stamp))
+        if any(normalized[i]["timestamp"] < normalized[i + 1]["timestamp"] for i in range(len(normalized) - 1)):
+            raise CloudflareBotServiceError("BotService returned an invalid response")
+        return normalized
 
     def dashboard_calendar_has_duplicate_event(self, guild_id: str, title: str, starts_at) -> bool:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:

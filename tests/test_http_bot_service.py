@@ -989,6 +989,32 @@ def test_dashboard_config_snapshot_dispatches_and_rejects_unsafe_dto_fields():
             _client(bad).dashboard_config_snapshot("345678901234567890")
 
 
+def test_dashboard_audit_export_records_dispatches_and_normalizes_timestamp():
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": [{
+        "actor_name": "Moderator",
+        "action": "Changed settings",
+        "details": "Updated welcome channel",
+        "timestamp": "2026-11-28T09:30:00Z",
+    }]}))
+    client = _client(session)
+    result = client.dashboard_audit_export_records("345678901234567890")
+    assert result[0]["timestamp"] == datetime.datetime(2026, 11, 28, 9, 30, tzinfo=datetime.timezone.utc)
+    assert json.loads(session.calls[0][1]["data"]) == {
+        "method": "dashboard_audit_export_records",
+        "args": ["345678901234567890"],
+        "kwargs": {},
+    }
+
+
+def test_dashboard_audit_export_records_rejects_invalid_arguments_before_transport():
+    session = FakeSession()
+    client = _client(session)
+    for guild_id in ("bad", "0", "1" * 21):
+        with pytest.raises(ValueError):
+            client.dashboard_audit_export_records(guild_id)
+    assert session.calls == []
+
+
 def test_dashboard_calendar_upcoming_events_dispatches_and_validates_dto():
     now = datetime.datetime(2026, 11, 28, 12, 0, tzinfo=datetime.timezone.utc)
     dto = [{
