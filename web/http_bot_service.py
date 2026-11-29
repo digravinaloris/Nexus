@@ -112,6 +112,7 @@ class SignedHttpBotService(BotService):
             "is_guild_owner": 2,
             "is_guild_admin": 2,
             "available_guild_ids": 1,
+            "api_guild_id_candidates": 0,
             "dashboard_submitted_appeals_snapshot": 2,
             "api_claim_appeal_by_case": 2,
             "api_release_appeal_claim_by_case": 2,
