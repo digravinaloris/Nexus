@@ -140,11 +140,13 @@ def add_browser_security_headers(response):
         "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
     )
     if request.path == "/status" or request.path.startswith("/api/public/appeal/") or request.path.startswith("/api/public/verify/"):
-        # Public status and token-scoped appeal data must not be retained by
-        # browsers or intermediary caches.
+        # Public status and token-scoped appeal/verification data must not be
+        # retained by browsers or intermediary caches.
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    if request.path.startswith("/api/public/verify/"):
+        response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
