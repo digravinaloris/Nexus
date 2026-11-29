@@ -968,6 +968,9 @@ class SessionMetadataTests(unittest.TestCase):
 
         with patch("bot_service_client.fetch") as fetch_mock:
             self.assertIsNone(client.api_authenticate_key("é", "123"))
+            self.assertIsNone(client.api_authenticate_key("bad key", "123"))
+            self.assertIsNone(client.api_authenticate_key("bad\nkey", "123"))
+            self.assertIsNone(client.api_authenticate_key("bad\x00key", "123"))
             self.assertIsNone(client.api_authenticate_key("x" * 513, "123"))
             with self.assertRaisesRegex(ValueError, "Invalid API key guild ID"):
                 client.api_authenticate_key("valid-key", "not-decimal")
