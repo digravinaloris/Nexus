@@ -120,18 +120,25 @@ APPEAL_STATUS_COPY = {
 
 @routes.route("/appeal/<token>", methods=["GET"])
 def appeal_form_page(token):
-    appeal = get_bot_service().api_get_appeal(token)
-    if not appeal:
-        return render_template("appeal_invalid.html"), 404
-    if appeal["status"] != "pending":
-        title, message = APPEAL_STATUS_COPY.get(appeal["status"], ("Status", "This appeal has already been processed."))
-        return render_template("appeal_status.html", title=title, message=message)
-    guild_name = get_bot_service().guild_name(appeal["guild_id"])
-    return render_template("appeal_form.html",
-        guild_name=guild_name,
-        case_id=appeal["case_id"],
-        ban_reason=appeal["ban_reason"] or "No reason provided",
-    )
+    # The read-only public page needs only the allowlisted form DTO. Keep the
+    # full appeal record on the trusted bot path for POST/review notification.
+    try:
+        service = get_bot_service()
+        appeal = service.public_appeal_form_snapshot(token)
+        if not appeal:
+            return render_template("appeal_invalid.html"), 404
+        if appeal["status"] != "pending":
+            title, message = APPEAL_STATUS_COPY.get(appeal["status"], ("Status", "This appeal has already been processed."))
+            return render_template("appeal_status.html", title=title, message=message)
+        guild_name = service.guild_name(appeal["guild_id"])
+        return render_template("appeal_form.html",
+            guild_name=guild_name,
+            case_id=appeal["case_id"],
+            ban_reason=appeal["ban_reason"] or "No reason provided",
+        )
+    except Exception:
+        current_app.logger.exception("Public appeal form snapshot unavailable")
+        return "Service temporarily unavailable", 503
 
 
 @routes.route("/appeal/<token>", methods=["POST"])
