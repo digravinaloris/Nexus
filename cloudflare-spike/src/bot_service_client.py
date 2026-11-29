@@ -21,6 +21,8 @@ from js import Uint8Array
 from pyodide.ffi import run_sync
 from workers import fetch
 
+from strict_json import strict_json_loads
+
 
 INTERNAL_DISPATCH_PATH = "/internal/v1/dispatch"
 MAX_RESPONSE_BYTES = 65_536
@@ -30,20 +32,6 @@ _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
 
 class CloudflareBotServiceError(RuntimeError):
     """Raised when a signed Worker-to-BotService request fails closed."""
-
-def _reject_duplicate_json_keys(pairs):
-    """Reject ambiguous JSON objects instead of silently keeping the last key."""
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("Duplicate JSON object key")
-        result[key] = value
-    return result
-
-def _reject_nonstandard_json_constant(value):
-    """Reject JavaScript-style numeric constants that are not valid JSON."""
-    raise ValueError("Non-standard JSON numeric constant")
-
 
 def _valid_public_template_detail(item):
     required = {"code", "name", "created_guild_name", "created_at", "snapshot"}
@@ -421,11 +409,7 @@ class CloudflareFetchBotService:
             ):
                 raise CloudflareBotServiceError("Internal BotService returned an error")
             raw_payload = _read_bounded_response(response)
-            payload = json.loads(
-                raw_payload.decode("utf-8"),
-                object_pairs_hook=_reject_duplicate_json_keys,
-                parse_constant=_reject_nonstandard_json_constant,
-            )
+            payload = strict_json_loads(raw_payload.decode("utf-8"))
         except CloudflareBotServiceError:
             raise
         except Exception as exc:
