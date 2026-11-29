@@ -224,6 +224,7 @@ def mock_internal_bot_service():
             "spike-dashboard-settings-duplicate",
             "spike-config-nonfinite",
             "spike-api-auth-malformed",
+            "spike-appeal-snapshot",
         }
         or not re.fullmatch(r"0|[1-9][0-9]{0,11}", timestamp_text)
         or not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce)
