@@ -139,9 +139,9 @@ def add_browser_security_headers(response):
         "Content-Security-Policy",
         "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
     )
-    if request.path == "/status":
-        # Status data changes with the bot's live connection and must not be
-        # retained by browsers or intermediary caches.
+    if request.path == "/status" or request.path.startswith("/api/public/appeal/"):
+        # Public status and token-scoped appeal data must not be retained by
+        # browsers or intermediary caches.
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
@@ -283,6 +283,12 @@ def mock_internal_bot_service():
             "guild_count": 12,
             "latency_ms": 31,
             "uptime": "3h 12m",
+        },
+        "public_appeal_form_snapshot": {
+            "guild_id": "123",
+            "case_id": 42,
+            "status": "pending",
+            "ban_reason": "spam",
         },
         "api_health_snapshot": {"online": True, "locked": False, "guild_count": 1},
         "api_guild_list_snapshot": [{
@@ -426,6 +432,13 @@ def mock_internal_bot_service():
     }
     method = payload.get("method")
     args = payload["args"]
+    if method == "public_appeal_form_snapshot":
+        token_arg = args[0] if args else ""
+        if token_arg == "spike-public-appeal-missing-token":
+            return jsonify({"ok": True, "result": None})
+        if token_arg == "spike-public-appeal-unavailable-token":
+            return jsonify({"error": "unavailable"}), 503
+        return jsonify({"ok": True, "result": results[method]})
     if method == "api_appeal_snapshot" and args == ["spike-private-appeal-token"]:
         return jsonify({"ok": True, "result": results[method]})
     if method == "api_authenticate_key":
@@ -1231,26 +1244,62 @@ def health():
     return jsonify({"status": "ok", "service": "nexus-cloudflare-spike"})
 
 
-def _public_status_bot_service():
-    """Build the signed remote BotService client only when the public route is opted in."""
-    env = request.environ["workers.env"]
-    if getattr(env, "NEXUS_PUBLIC_STATUS_ENABLED", "") != "true":
+def _build_public_bot_service(enabled: bool, purpose: str):
+    """Build the signed remote BotService client only when a public route is opted in."""
+    if not enabled:
         return None
+    env = request.environ["workers.env"]
     base_url = getattr(env, "NEXUS_BOT_SERVICE_URL", "")
     key_id = getattr(env, "NEXUS_BOT_SERVICE_KEY_ID", "")
     secret_hex = getattr(env, "NEXUS_BOT_SERVICE_HMAC_SECRET", "")
     if not all(isinstance(value, str) and value for value in (base_url, key_id, secret_hex)):
-        raise RuntimeError("public status BotService configuration is incomplete")
+        raise RuntimeError(f"{purpose} BotService configuration is incomplete")
     try:
         secret = bytes.fromhex(secret_hex)
     except ValueError as exc:
-        raise RuntimeError("public status BotService key is malformed") from exc
+        raise RuntimeError(f"{purpose} BotService key is malformed") from exc
     return CloudflareFetchBotService(
         base_url=base_url,
         key_id=key_id,
         secret=secret,
         allow_local_http=getattr(env, "SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP", "") == "true",
     )
+
+
+def _public_status_bot_service():
+    env = request.environ["workers.env"]
+    return _build_public_bot_service(
+        getattr(env, "NEXUS_PUBLIC_STATUS_ENABLED", "") == "true",
+        "public status",
+    )
+
+
+def _public_appeal_bot_service():
+    env = request.environ["workers.env"]
+    return _build_public_bot_service(
+        getattr(env, "NEXUS_PUBLIC_APPEAL_READ_ENABLED", "") == "true",
+        "public appeal",
+    )
+
+
+@app.get("/api/public/appeal/<token>")
+def public_appeal_form_snapshot(token):
+    """Return only the public appeal-form DTO through the signed bot transport."""
+    try:
+        client = _public_appeal_bot_service()
+        if client is None:
+            return jsonify({"error": "not found"}), 404
+        snapshot = client.public_appeal_form_snapshot(token)
+    except ValueError:
+        # Invalid and unknown tokens deliberately share the same public response.
+        return jsonify({"error": "not found"}), 404
+    except Exception:
+        # Never disclose transport details, origin configuration, or key material.
+        return jsonify({"error": "public appeal temporarily unavailable"}), 503
+
+    if snapshot is None:
+        return jsonify({"error": "not found"}), 404
+    return jsonify(snapshot)
 
 
 @app.get("/status")

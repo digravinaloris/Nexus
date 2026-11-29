@@ -182,6 +182,42 @@ def main():
         f"HEAD public status response is not cache-safe: status={status_head}, body={head_body!r}, headers={dict(head_headers)}",
     )
 
+    appeal_status, appeal_dto = call("/api/public/appeal/spike-public-appeal-token")
+    require(
+        appeal_status == 200
+        and appeal_dto == {
+            "guild_id": "123",
+            "case_id": 42,
+            "status": "pending",
+            "ban_reason": "spam",
+        },
+        f"Public appeal endpoint returned an unexpected DTO: {appeal_dto}",
+    )
+    appeal_headers_status, _, _, appeal_headers = call_text(
+        "/api/public/appeal/spike-public-appeal-token"
+    )
+    require(
+        appeal_headers_status == 200
+        and appeal_headers.get("Cache-Control") == "no-store",
+        f"Public appeal DTO can be cached: {dict(appeal_headers)}",
+    )
+    missing_appeal_status, missing_appeal = call(
+        "/api/public/appeal/spike-public-appeal-missing-token"
+    )
+    require(
+        missing_appeal_status == 404
+        and missing_appeal == {"error": "not found"},
+        f"Unknown public appeal token was not handled generically: {missing_appeal}",
+    )
+    unavailable_appeal_status, unavailable_appeal = call(
+        "/api/public/appeal/spike-public-appeal-unavailable-token"
+    )
+    require(
+        unavailable_appeal_status == 503
+        and unavailable_appeal == {"error": "public appeal temporarily unavailable"},
+        f"Public appeal transport failure leaked details or returned the wrong status: {unavailable_appeal}",
+    )
+
     # Security headers must also cover Flask-generated error responses, not
     # only successful public pages.
     error_status, _, _, error_headers = call_text("/__missing_security_header_probe__")
