@@ -16,6 +16,7 @@ from workers import wsgi
 from crypto import aes_gcm_decrypt, aes_gcm_encrypt, sha256 as webcrypto_sha256
 from d1_session_interface import D1SessionInterface, SessionStorageUnavailable
 from local_only import local_test_route_allowed
+from strict_json import strict_json_loads
 from bot_service_client import (
     CloudflareBotServiceError,
     CloudflareFetchBotService,
@@ -251,7 +252,7 @@ def mock_internal_bot_service():
         return Response(oversized, status=200, mimetype="application/json")
 
     try:
-        payload = json.loads(body)
+        payload = strict_json_loads(body)
     except (UnicodeDecodeError, json.JSONDecodeError):
         return jsonify({"error": "invalid request"}), 400
     if (
