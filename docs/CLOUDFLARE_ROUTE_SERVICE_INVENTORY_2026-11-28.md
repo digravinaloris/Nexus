@@ -1,6 +1,6 @@
 # Cloudflare route-to-service inventory (refreshed 2026-11-29)
 
-Audit baseline: `main` commit `b0d3a9b32e1285592fd6fc86d8869c0053ef0152`. This inventory is regenerated from the current source declarations and route call sites. It is a method-name comparison only, not behavioral parity or cutover certification.
+Audit baseline: `main` commit `bab42e7170ec4ad63087585308bbadbc1115881b`. This inventory is regenerated from the current source declarations and route call sites. It is a method-name comparison only, not behavioral parity or cutover certification.
 
 ## Executive summary
 
@@ -85,6 +85,6 @@ Verification POST, failed-attempt writes, challenge consumption, Turnstile secre
 
 ## Scope and reproducibility
 
-Generated from source at PR branch commit `276c3710dc7381bd2a2763a6e98f171a6d41af1f` (based on main `b0d3a9b32e1285592fd6fc86d8869c0053ef0152`). Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`.
+Generated from source at `bab42e7170ec4ad63087585308bbadbc1115881b`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`.
 
 The scan matches calls to declared BotService method names in each route module. It intentionally counts method names, not runtime execution paths or behavioral parity. The signed internal dispatch allowlist is a separate security boundary and must be reviewed independently for every new operation. Regenerate after route or service contract changes.

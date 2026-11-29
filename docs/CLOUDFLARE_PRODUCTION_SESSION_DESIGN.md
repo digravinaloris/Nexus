@@ -1,8 +1,8 @@
 # Production OAuth session design for Cloudflare
 
 Status: proposed implementation contract; not deployed or wired into production  
-Date: 2026-11-28  
-Baseline: `main` at `39fc54e2f3274514176a8482b5991c8ec7cb271d`
+Date: 2026-11-29  
+Baseline: `main` at `bab42e7170ec4ad63087585308bbadbc1115881b`
 
 ## Decision summary
 
@@ -19,6 +19,12 @@ The intended production model is:
 - Storage, key, decryption, or replay-protection failures fail closed; authenticated routes must not continue with a partially loaded session.
 
 This document defines the target contract. It does not select production bindings, provision D1, change cookie settings, or activate a Worker.
+
+## Current implementation boundary (2026-11-29)
+
+`web.app_factory.create_cloudflare_web_app()` now enforces the required session-interface capabilities and cookie settings, but it is only a guarded app-factory entry point. Production `main.py` still uses `create_web_app()` with the default Flask session interface. The isolated `cloudflare-spike/src/worker.py` uses its own Flask app and a test-key-backed D1 prototype; it does not wire the production route modules or production OAuth flow.
+
+The public status, appeal snapshot, and verification snapshot endpoints added to the Worker spike are read-only and do not close this OAuth/session gap. The next step is a separate, testable Worker application entry point that supplies production D1 and secret bindings to a production session adapter, injects the signed remote BotService client, and calls `create_cloudflare_web_app()`. Keep that entry point un-deployed until all acceptance tests and a separate cutover approval are complete.
 
 ## Cookie contract
 
@@ -112,7 +118,7 @@ A storage outage must never silently fall back to Flask's signed-cookie session 
 
 ## Production integration gates
 
-Before wiring this into `create_web_app()`:
+Before wiring this into a production Worker entry point through `create_cloudflare_web_app()`:
 
 1. Implement a production session adapter against the chosen Cloudflare runtime bindings; do not import the spike's Worker-specific adapter blindly.
 2. Add schema migrations and verify D1 constraints/indexes, atomic update semantics, backup/restore, and cleanup.
