@@ -602,6 +602,58 @@ class SessionMetadataTests(unittest.TestCase):
         for hook in ("open_session", "save_session", "consume_oauth_state", "rotate_session", "revoke_session"):
             self.assertTrue(callable(getattr(interface, hook)))
 
+    def test_open_session_fails_closed_when_returned_revision_is_malformed(self):
+        from flask import Flask, request
+
+        sid = "S" * 43
+        row = {
+            "ciphertext_hex": "aa" * 18,
+            "nonce_hex": "bb" * 12,
+            "key_version": 1,
+            "created_at": 1000,
+            "expires_at": 5000,
+            "idle_expires_at": 2000,
+            "revision": 4,
+        }
+
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+
+            def bind(self, *params):
+                return self
+
+            def first(self):
+                if self.sql.lstrip().startswith("SELECT ciphertext_hex"):
+                    return dict(row)
+                return {"revision": "5"}
+
+        class Database:
+            def prepare(self, sql):
+                return Statement(sql)
+
+        interface = D1SessionInterface(
+            db_getter=Database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        app = Flask(__name__)
+        with app.test_request_context(
+            "/", headers={"Cookie": f"__Host-nexus_session={sid}"}
+        ):
+            with patch("d1_session_interface.time.time", return_value=1000):
+                with patch("d1_session_interface.aes_gcm_decrypt", return_value=b'{"user_id":"123"}'):
+                    with patch.object(
+                        interface, "_encrypt",
+                        return_value=(interface._digest(sid), "cc" * 18, "dd" * 12, 2),
+                    ):
+                        opened = interface.open_session(app, request)
+
+        self.assertTrue(opened.unavailable)
+        self.assertFalse(opened.invalid)
+        self.assertFalse(opened)
+
+
     def test_open_session_reencrypts_old_key_with_active_key(self):
         from flask import Flask, request
 
@@ -922,6 +974,54 @@ class SessionMetadataTests(unittest.TestCase):
                         value, now=1000.0
                     )
                 )
+
+    def test_consume_oauth_state_fails_closed_when_returned_revision_is_malformed(self):
+        class Statement:
+            def bind(self, *params):
+                return self
+
+            def first(self):
+                return {"revision": "4"}
+
+        class Database:
+            def prepare(self, _sql):
+                return Statement()
+
+        interface = D1SessionInterface(
+            db_getter=Database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        state = "A" * 43
+        session = D1ServerSession(
+            {
+                "oauth_state": state,
+                "oauth_state_created_at": 950.0,
+                "oauth_code_verifier": "v" * 86,
+                "user_id": "123",
+            },
+            sid="S" * 43,
+            revision=3,
+            created_at=100,
+            expires_at=2000,
+            idle_expires_at=1900,
+        )
+        with patch("d1_session_interface.time.time", return_value=1000.0):
+            with patch.object(
+                interface, "_encrypt",
+                return_value=(interface._digest(session.sid), "aa" * 32, "bb" * 12, 2),
+            ):
+                with self.assertRaisesRegex(
+                    SessionStorageUnavailable, "D1 OAuth state consumption failed"
+                ):
+                    interface.consume_oauth_state(session, state)
+
+        self.assertEqual(session.get("oauth_state"), state)
+        self.assertEqual(session.get("oauth_code_verifier"), "v" * 86)
+        self.assertEqual(session.get("user_id"), "123")
+        self.assertEqual(session.revision, 3)
+        self.assertFalse(session.modified)
+
 
     def test_consume_oauth_state_rejects_invalid_values_before_d1_access(self):
         cases = (
