@@ -14,6 +14,10 @@ sys.path.insert(0, str(SOURCE_ROOT))
 
 from flask.sessions import SecureCookieSession, SessionInterface
 from web.app_factory import create_cloudflare_web_app
+from worker_routes import (
+    WORKER_ENABLED_FLASK_ENDPOINTS,
+    WORKER_OPTIONAL_PUBLIC_ENDPOINTS,
+)
 
 
 class SmokeSessionInterface(SessionInterface):
@@ -70,6 +74,21 @@ class StagedFlaskApplicationSmokeTests(unittest.TestCase):
             response.get_json(),
             {"status": "alive", "service": "nexus-flask-smoke"},
         )
+
+    def test_worker_route_allowlist_matches_real_flask_registration(self):
+        registered = self.app.view_functions
+        self.assertTrue(WORKER_ENABLED_FLASK_ENDPOINTS.issubset(registered))
+        self.assertTrue(WORKER_OPTIONAL_PUBLIC_ENDPOINTS.issubset(registered))
+        self.assertEqual(WORKER_ENABLED_FLASK_ENDPOINTS, {"home", "favicon"})
+        self.assertEqual(WORKER_OPTIONAL_PUBLIC_ENDPOINTS, {"public_status_page"})
+        for endpoint in WORKER_ENABLED_FLASK_ENDPOINTS | WORKER_OPTIONAL_PUBLIC_ENDPOINTS:
+            with self.subTest(endpoint=endpoint):
+                rule_methods = set()
+                for rule in self.app.url_map.iter_rules():
+                    if rule.endpoint == endpoint:
+                        rule_methods.update(rule.methods or ())
+                self.assertTrue(rule_methods)
+                self.assertLessEqual(rule_methods, {"GET", "HEAD", "OPTIONS"})
 
     def test_real_status_template_renders_staged_assets(self):
         response = self.client.get("/status")
