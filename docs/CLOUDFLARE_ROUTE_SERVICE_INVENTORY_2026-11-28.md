@@ -1,6 +1,6 @@
 # Cloudflare route-to-service inventory (refreshed 2026-11-29)
 
-Audit baseline: `main` commit `bab42e7170ec4ad63087585308bbadbc1115881b`. This inventory is regenerated from the current source declarations and route call sites. It is a method-name comparison only, not behavioral parity or cutover certification.
+Audit baseline: `main` commit `d1bc6c3b49b12b1c58abdfd8053acb9c20b67ed2` (2026-11-29). The original route inventory below is retained for continuity; the latest verified counts and missing-operation list are recorded in the current-baseline checkpoint at the end of this document. It is a method-name comparison only, not behavioral parity or cutover certification.
 
 ## Executive summary
 
@@ -88,3 +88,34 @@ Verification POST, failed-attempt writes, challenge consumption, Turnstile secre
 Generated from source at `bab42e7170ec4ad63087585308bbadbc1115881b`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`.
 
 The scan matches calls to declared BotService method names in each route module. It intentionally counts method names, not runtime execution paths or behavioral parity. The signed internal dispatch allowlist is a separate security boundary and must be reviewed independently for every new operation. Regenerate after route or service contract changes.
+
+
+## Current-baseline verification (2026-11-29 — main `d1bc6c3b49b12b1c58abdfd8053acb9c20b67ed2`)
+
+The route call-site scan was rerun against the current `main` source. The scan recognizes both direct `get_bot_service().operation(...)` calls and local aliases assigned from `get_bot_service()` (for example, `service = get_bot_service()`). It intersects route call sites with the current `BotService` interface so unrelated object methods are excluded.
+
+| Surface | Current public method count |
+|---|---:|
+| `BotService` interface | 83 |
+| `InProcessBotService` | 83 |
+| Flask route-used operations (six route modules) | 78 |
+| `SignedHttpBotService` | 40 |
+| `CloudflareFetchBotService` | 39 |
+| Route-used names present in Worker Fetch client | 35 / 78 |
+| Route-used names absent from Worker Fetch client | 43 / 78 |
+
+**Worker Fetch name coverage: 44.9% of route-used operation names.** This is only a static method-name comparison. It does not establish equivalent behavior, DTO validation, authorization, error mapping, durability, idempotency, or successful operation in the Cloudflare runtime.
+
+### Route-used operations still absent from Worker Fetch
+
+`api_accept_appeal`, `api_announce_calendar_event`, `api_ban_member`, `api_broadcast`, `api_claim_appeal`, `api_claim_appeal_by_case`, `api_faq_add_entry`, `api_faq_remove_entry`, `api_faq_set_enabled`, `api_get_appeal`, `api_grant_verified`, `api_handle_github_release`, `api_kick_member`, `api_log_dashboard_action`, `api_mute_member`, `api_notify_appeal_result`, `api_post_appeal_for_review`, `api_record_audit`, `api_release_appeal_claim`, `api_release_appeal_claim_by_case`, `api_resolve_appeal`, `api_resolve_appeal_by_case`, `api_submitted_appeals`, `api_unmute_member`, `api_unwarn_member`, `api_update_config`, `api_warn_member`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_calendar_delete_event`, `dashboard_calendar_insert_event`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `public_submit_ban_appeal`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
+
+### Interpretation and next implementation slices
+
+- The in-process adapter implements the complete interface by name, but remains coupled to the persistent bot process and MongoDB.
+- The signed HTTP adapter has a larger method surface than Worker Fetch, but its existence alone does not mean every operation is safely exposed by the internal dispatch endpoint.
+- Prioritize **read-only, bounded DTO snapshots** that are already allowlisted and tested on the signed endpoint. Do not port privileged mutations merely to improve the percentage.
+- Before adding any operation, verify its server-side dispatch allowlist, actor/permission checks, argument schema, response schema and size limits, timeout/error semantics, and tests. Mutations additionally need idempotency and audit behavior where applicable.
+- Production OAuth server-side sessions, remote adapter injection, full template/static asset parity, and route-level end-to-end parity remain separate release blockers.
+
+This checkpoint updates the baseline and method-name counts only; it does not claim that the 35 overlapping operations are production-ready on Workers.
