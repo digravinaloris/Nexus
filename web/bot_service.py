@@ -152,6 +152,10 @@ class BotService:
         """Return a live, unused verification challenge."""
         raise NotImplementedError
 
+    def verify_challenge_form_snapshot(self, token: str) -> Optional[Dict[str, object]]:
+        """Return only the guild ID and remaining attempts needed by the public verification form."""
+        raise NotImplementedError
+
     def verify_record_failed_attempt(self, token: str) -> int:
         """Atomically count one failed Turnstile verification."""
         raise NotImplementedError
