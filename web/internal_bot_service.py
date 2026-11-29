@@ -246,6 +246,12 @@ def create_internal_bot_service_blueprint(
                 or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "verify_challenge_form_snapshot":
+            if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_appeal_snapshot":
             if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
                 or not 1 <= len(args[0]) <= 256
@@ -407,6 +413,19 @@ def create_internal_bot_service_blueprint(
                     or not isinstance(result.get("ban_reason"), str)
                     or len(result["ban_reason"]) > 1000
                     or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
+                ):
+                    return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "verify_challenge_form_snapshot" and result is not None:
+                required = {"guild_id", "attempts_left"}
+                if not isinstance(result, dict):
+                    return jsonify({"error": "internal service unavailable"}), 503
+                # Only expose the form fields; never return the bearer token or user ID.
+                result = {key: result.get(key) for key in required}
+                if (
+                    not valid_guild_id(result.get("guild_id"))
+                    or int(result["guild_id"]) > (2**64 - 1)
+                    or type(result.get("attempts_left")) is not int
+                    or not 0 <= result["attempts_left"] <= 10
                 ):
                     return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "api_appeal_snapshot" and result is not None:
