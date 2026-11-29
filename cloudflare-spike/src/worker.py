@@ -541,7 +541,7 @@ def mock_internal_bot_service():
             duplicate = dict(results[method][0])
             return jsonify({"ok": True, "result": [duplicate, duplicate]})
         return jsonify({"ok": True, "result": results[method]})
-    if method == "dashboard_overview_snapshot" and args in (["123"], ["123", "789"]):
+    if method == "dashboard_overview_snapshot" and args in (["123"], ["123", "789"], ["123", None]):
         if key_id == "spike-dashboard-overview-malformed":
             malformed = dict(results[method])
             malformed["roles"] = [{
@@ -961,6 +961,8 @@ def exercise_fetch_bot_service_client(method):
             else: result = {"rejected": False}
         elif method == "dashboard_overview_snapshot":
             result = client.dashboard_overview_snapshot("123", "789")
+        elif method == "dashboard_overview_snapshot_without_ticket_category":
+            result = client.dashboard_overview_snapshot("123", None)
         elif method == "dashboard_overview_snapshot_invalid":
             invalid_client = CloudflareFetchBotService(base_url="http://127.0.0.1:8787", key_id="spike-dashboard-overview-malformed", secret=_test_bot_service_secret(), allow_local_http=True)
             invalid_client.dashboard_overview_snapshot("123", "789")
