@@ -1400,7 +1400,7 @@ def test_signed_dispatch_returns_allowlisted_public_appeal_form_snapshot():
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "result": {
-        "guild_id": "123", "case_id": 9, "status": "pending", "ban_reason": "reason",
+        "guild_id": "123456789012345678", "case_id": 9, "status": "pending", "ban_reason": "reason",
     }}
     assert all(value not in response.get_data(as_text=True) for value in ("private-user", "secret-token", "private appeal", "mongo-private"))
 
@@ -1418,7 +1418,7 @@ def test_signed_dispatch_rejects_invalid_public_appeal_form_tokens(args):
     {"guild_id": "bad", "case_id": 9, "status": "pending", "ban_reason": "reason"},
     {"guild_id": "123", "case_id": True, "status": "pending", "ban_reason": "reason"},
     {"guild_id": "123", "case_id": 9, "status": "bogus", "ban_reason": "reason"},
-    {"guild_id": "123", "case_id": 9, "status": "pending", "ban_reason": "reason", "token": "leak"},
+    {"guild_id": "123", "case_id": 9, "status": "pending", "ban_reason": 42},
 ])
 def test_signed_dispatch_fails_closed_for_invalid_public_appeal_form_snapshot(result):
     client, service = _client()
