@@ -1141,7 +1141,7 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertFalse(session.modified)
 
 
-    def test_session_cookie_is_secure_except_for_explicit_local_http_smoke_tests(self):
+    def test_session_cookie_is_always_secure_even_in_local_http_smoke_tests(self):
         from flask import Flask, request
 
         interface = D1SessionInterface(
@@ -1150,30 +1150,19 @@ class SessionMetadataTests(unittest.TestCase):
             key_getter=lambda _version: b"k" * 32,
         )
         app = Flask(__name__)
-        app.config["SESSION_COOKIE_SECURE"] = True
 
-        with app.test_request_context("/", base_url="http://localhost"):
-            request.environ["workers.env"] = types.SimpleNamespace(
-                SPIKE_LOCAL_TEST_MODE="true"
-            )
-            self.assertFalse(interface._cookie_secure(app))
+        for scheme in ("http://localhost", "https://nexus.example"):
+            for local_mode in ("true", "false"):
+                with self.subTest(scheme=scheme, local_mode=local_mode):
+                    with app.test_request_context("/", base_url=scheme):
+                        request.environ["workers.env"] = types.SimpleNamespace(
+                            SPIKE_LOCAL_TEST_MODE=local_mode
+                        )
+                        self.assertTrue(interface._cookie_secure(app))
 
-        with app.test_request_context("/", base_url="https://nexus.example"):
-            request.environ["workers.env"] = types.SimpleNamespace(
-                SPIKE_LOCAL_TEST_MODE="true"
-            )
-            self.assertTrue(interface._cookie_secure(app))
-
-        with app.test_request_context("/", base_url="http://localhost"):
-            request.environ["workers.env"] = types.SimpleNamespace(
-                SPIKE_LOCAL_TEST_MODE="false"
-            )
-            self.assertTrue(interface._cookie_secure(app))
-
-        # Even an accidental false config cannot weaken cookies outside the
-        # exact local-HTTP smoke-test environment.
+        # A false app setting must never weaken session cookies.
         app.config["SESSION_COOKIE_SECURE"] = False
-        with app.test_request_context("/", base_url="https://nexus.example"):
+        with app.test_request_context("/", base_url="http://localhost"):
             request.environ["workers.env"] = types.SimpleNamespace(
                 SPIKE_LOCAL_TEST_MODE="true"
             )
