@@ -879,6 +879,20 @@ class SignedHttpBotService(BotService):
     def available_guild_ids(self, candidate_ids):
         return self._dispatch_snapshot("available_guild_ids", (candidate_ids,))
 
+    def api_guild_id_candidates(self):
+        result = self._dispatch_snapshot("api_guild_id_candidates")
+        if (
+            not isinstance(result, list)
+            or len(result) > 2000
+            or not all(
+                isinstance(value, str) and re.fullmatch(r"[0-9]{1,20}", value)
+                for value in result
+            )
+            or len(result) != len(set(result))
+        ):
+            raise BotServiceTransportError("Internal BotService returned invalid guild IDs")
+        return result
+
     def is_guild_owner(self, guild_id: str, user_id: str) -> bool:
         return self._dispatch_snapshot("is_guild_owner", (guild_id, user_id))
 
