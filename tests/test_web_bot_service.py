@@ -174,7 +174,8 @@ def test_public_appeal_form_snapshot_rejects_malformed_records(monkeypatch, over
     record = {"guild_id": "123", "case_id": 42, "status": "pending", "ban_reason": "ok"}
     record.update(overrides)
     monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: record)
-    assert InProcessBotService().public_appeal_form_snapshot("token-ok") is None
+    with pytest.raises(ValueError, match="Malformed public appeal form record"):
+        InProcessBotService().public_appeal_form_snapshot("token-ok")
 
 
 @pytest.mark.parametrize("token", ["", "contains space", "line\nbreak", "x" * 257, 99])
