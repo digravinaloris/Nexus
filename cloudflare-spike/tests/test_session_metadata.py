@@ -759,6 +759,91 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertEqual(database.row["key_version"], 2)
         self.assertEqual(database.row["revision"], 9)
 
+    def test_open_session_fails_closed_without_overwriting_concurrent_revision(self):
+        from flask import Flask, request
+
+        sid = "S" * 43
+        concurrent_row = {
+            "session_hash": D1SessionInterface._digest(sid),
+            "ciphertext_hex": "aa" * 18,
+            "nonce_hex": "bb" * 12,
+            "key_version": 1,
+            "created_at": 1000,
+            "expires_at": 5000,
+            "idle_expires_at": 2000,
+            "revision": 4,
+        }
+
+        class Statement:
+            def __init__(self, database, sql):
+                self.database = database
+                self.sql = sql
+
+            def bind(self, *params):
+                self.params = params
+                return self
+
+            def first(self):
+                if self.sql.lstrip().startswith("SELECT ciphertext_hex"):
+                    return dict(self.database.row)
+                if "UPDATE spike_flask_sessions" not in self.sql:
+                    raise AssertionError(f"Unexpected D1 query: {self.sql}")
+
+                # Another request commits first after this request's SELECT.
+                # The stale compare-and-swap must not replace its ciphertext.
+                self.database.row.update(
+                    ciphertext_hex="cc" * 18,
+                    nonce_hex="dd" * 12,
+                    key_version=2,
+                    idle_expires_at=2500,
+                    revision=5,
+                )
+                return None
+
+        class Database:
+            def __init__(self, row):
+                self.row = dict(row)
+
+            def prepare(self, sql):
+                return Statement(self, sql)
+
+        database = Database(concurrent_row)
+        interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+            active_key_version=2,
+            idle_timeout=900,
+            absolute_timeout=4000,
+        )
+        app = Flask(__name__)
+        app.config["SESSION_COOKIE_NAME"] = "nexus_session"
+
+        with patch("d1_session_interface.time.time", return_value=1500):
+            with patch(
+                "d1_session_interface.aes_gcm_decrypt",
+                return_value=b'{"user_id":"123","role":"member"}',
+            ):
+                with patch.object(
+                    interface,
+                    "_encrypt",
+                    return_value=("a" * 64, "ee" * 18, "ff" * 12, 2),
+                ) as encrypt:
+                    with app.test_request_context(
+                        "/",
+                        headers={"Cookie": f"nexus_session={sid}"},
+                    ):
+                        opened = interface.open_session(app, request)
+
+        self.assertTrue(opened.unavailable)
+        self.assertFalse(opened.invalid)
+        self.assertEqual(database.row["ciphertext_hex"], "cc" * 18)
+        self.assertEqual(database.row["nonce_hex"], "dd" * 12)
+        self.assertEqual(database.row["key_version"], 2)
+        self.assertEqual(database.row["idle_expires_at"], 2500)
+        self.assertEqual(database.row["revision"], 5)
+        encrypt.assert_called_once()
+
     def test_session_aad_authenticates_absolute_lifetime_metadata(self):
         session_hash = "a" * 64
         original = D1SessionInterface._aad(session_hash, 2, 100, 200, 180)
