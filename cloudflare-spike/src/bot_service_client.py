@@ -165,7 +165,7 @@ class CloudflareFetchBotService:
         allow_local_http: bool = False,
     ):
         if isinstance(base_url, str) and any(
-            character == "\\\\" or ord(character) <= 0x20 or ord(character) == 0x7F
+            character == "\\" or ord(character) <= 0x20 or ord(character) == 0x7F
             for character in base_url
         ):
             raise ValueError("BotService URL must be an HTTPS origin")
