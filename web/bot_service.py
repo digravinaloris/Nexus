@@ -115,6 +115,9 @@ class BotService:
     def api_get_appeal(self, token: str) -> Optional[Dict[str, object]]:
         """Return one appeal by its token."""
         raise NotImplementedError
+    def api_appeal_snapshot(self, token: str) -> Optional[Dict[str, object]]:
+        """Return a minimal, token-free appeal DTO for internal transport."""
+        raise NotImplementedError
 
     def public_get_killswitch_token(self, token: str) -> Optional[Dict[str, object]]:
         """Look up one global kill-switch token."""
