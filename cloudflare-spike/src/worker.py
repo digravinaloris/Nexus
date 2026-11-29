@@ -432,13 +432,12 @@ def mock_internal_bot_service():
     }
     method = payload.get("method")
     args = payload["args"]
-    if method == "public_appeal_form_snapshot":
-        if args == ["spike-public-appeal-token"]:
-            return jsonify({"ok": True, "result": results[method]})
-        if args == ["spike-public-appeal-missing-token"]:
+    if method == "public_appeal_form_snapshot" and len(args) == 1 and isinstance(args[0], str):
+        if args[0] == "spike-public-appeal-missing-token":
             return jsonify({"ok": True, "result": None})
-        if args == ["spike-public-appeal-unavailable-token"]:
+        if args[0] == "spike-public-appeal-unavailable-token":
             return jsonify({"error": "unavailable"}), 503
+        return jsonify({"ok": True, "result": results[method]})
     if method == "api_appeal_snapshot" and args == ["spike-private-appeal-token"]:
         return jsonify({"ok": True, "result": results[method]})
     if method == "api_authenticate_key":
