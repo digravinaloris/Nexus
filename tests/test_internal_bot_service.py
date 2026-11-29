@@ -1389,6 +1389,45 @@ def test_signed_dispatch_projects_private_appeal_fields_out_of_public_dto():
 
 
 
+def test_signed_dispatch_returns_allowlisted_verification_form_snapshot():
+    client, service = _client()
+    service.verify_challenge_form_snapshot = lambda token: {
+        "guild_id": "123456789012345678", "attempts_left": 2,
+        "user_id": "private-user", "token": "secret-token", "_id": "mongo-private",
+    }
+    body = _request_body({"method": "verify_challenge_form_snapshot", "args": ["valid-token"], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": {
+        "guild_id": "123456789012345678", "attempts_left": 2,
+    }}
+    assert all(value not in response.get_data(as_text=True) for value in ("private-user", "secret-token", "mongo-private"))
+
+
+@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\\nvalue"], ["x" * 257], [123], ["token", "extra"]])
+def test_signed_dispatch_rejects_invalid_verification_form_tokens(args):
+    client, service = _client()
+    body = _request_body({"method": "verify_challenge_form_snapshot", "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"guild_id": "bad", "attempts_left": 2},
+    {"guild_id": "123", "attempts_left": True},
+    {"guild_id": "123", "attempts_left": -1},
+    {"guild_id": "123", "attempts_left": 11},
+])
+def test_signed_dispatch_fails_closed_for_invalid_verification_form_snapshot(result):
+    client, service = _client()
+    service.verify_challenge_form_snapshot = lambda token: result
+    body = _request_body({"method": "verify_challenge_form_snapshot", "args": ["valid-token"], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "internal service unavailable"}
+
+
 def test_signed_dispatch_returns_allowlisted_public_appeal_form_snapshot():
     client, service = _client()
     service.public_appeal_form_snapshot = lambda token: {
