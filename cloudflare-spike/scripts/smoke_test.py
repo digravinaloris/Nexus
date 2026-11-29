@@ -648,6 +648,27 @@ def main():
         "OAuth state was not consumed exactly once by the D1 session CAS",
     )
 
+    # These routes must reject malformed, ambiguous, or non-object JSON
+    # instead of silently treating it as an empty object.
+    invalid_route_bodies = (
+        b'{"state":',
+        b'{"state":"first","state":"second"}',
+        b'{"state":"\\xff"}',
+        b'[]',
+        b'null',
+    )
+    for route in (
+        "/__spike/flask-session/oauth-consume",
+        "/__spike/state/consume",
+        "/__spike/session/rotate",
+    ):
+        for raw_body in invalid_route_bodies:
+            status = call_raw(route, raw_body)
+            require(
+                status == 400,
+                f"Strict JSON route accepted invalid body on {route}: {raw_body!r} (status {status})",
+            )
+
     status, state = call("/__spike/state", "POST", {})
     require(status == 200 and isinstance(state.get("state"), str), "State creation failed")
     with ThreadPoolExecutor(max_workers=2) as pool:
