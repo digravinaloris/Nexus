@@ -28,6 +28,17 @@ class StrictJsonTests(unittest.TestCase):
                 with self.assertRaises(UnicodeDecodeError):
                     strict_json_loads(payload.encode(encoding))
 
+    def test_rejects_malformed_utf8_byte_sequences(self):
+        for raw in (
+            b'{"value":"\xff"}',
+            b'{"value":"\xc3("}',
+            b'{"value":"\xe2\x82"}',
+            b'{"value":"\xc0\xaf"}',
+        ):
+            with self.subTest(raw=raw):
+                with self.assertRaises(UnicodeDecodeError):
+                    strict_json_loads(raw)
+
     def test_rejects_non_bytes_and_non_text_inputs(self):
         with self.assertRaises(TypeError):
             strict_json_loads(bytearray(b'{"ok":true}'))
