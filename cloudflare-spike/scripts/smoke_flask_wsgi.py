@@ -8,6 +8,7 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from http.cookies import SimpleCookie
+from concurrent.futures import ThreadPoolExecutor
 
 
 BASE_URL = os.environ.get("NEXUS_FLASK_SPIKE_URL", "http://127.0.0.1:8788")
@@ -140,22 +141,29 @@ def main():
     oauth_morsel = next(iter(oauth_cookie.values()))
     oauth_cookie_header = f"{oauth_morsel.key}={oauth_morsel.value}"
 
-    oauth_consume = Request(
-        f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
-        headers={"Cookie": oauth_cookie_header},
-        method="POST",
-    )
-    try:
-        with urlopen(oauth_consume, timeout=15) as response:
-            oauth_consume_status, oauth_consume_body = response.status, response.read()
-    except HTTPError as error:
-        oauth_consume_status, oauth_consume_body = error.code, error.read()
+    # Submit two callback-consume requests simultaneously using copies of the same
+    # opaque cookie. D1 revision CAS must allow exactly one to consume the state.
+    def consume_once():
+        request = Request(
+            f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
+            headers={"Cookie": oauth_cookie_header},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=15) as response:
+                status, body = response.status, response.read()
+        except HTTPError as error:
+            status, body = error.code, error.read()
+        require(status == 200, f"Concurrent OAuth callback returned HTTP {status}")
+        return json.loads(body.decode("utf-8"))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        callbacks = list(pool.map(lambda _index: consume_once(), range(2)))
     require(
-        oauth_consume_status == 200
-        and json.loads(oauth_consume_body.decode("utf-8")) == {
-            "consumed": True, "state_present": False, "verifier_present": False
-        },
-        "Persisted OAuth state was not atomically consumed from D1",
+        sorted(item.get("consumed") is True for item in callbacks) == [False, True]
+        and all(item.get("state_present") is False and item.get("verifier_present") is False
+                for item in callbacks),
+        f"Concurrent real WSGI callbacks did not produce exactly one consume: {callbacks}",
     )
 
     oauth_replay = Request(
