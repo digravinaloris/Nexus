@@ -98,6 +98,10 @@ def _valid_public_template_detail(item):
 
 
 def _read_bounded_response(response) -> bytes:
+    content_type = response.headers.get("content-type")
+    if not isinstance(content_type, str) or content_type.split(";", 1)[0].strip().lower() != "application/json":
+        raise CloudflareBotServiceError("BotService returned a non-JSON content type")
+
     content_length = response.headers.get("content-length")
     if content_length is not None:
         if not isinstance(content_length, str) or re.fullmatch(r"[0-9]{1,10}", content_length) is None:
