@@ -1,24 +1,52 @@
 """Fail-closed route boundary for the isolated Cloudflare Flask Worker.
 
-Only the existing JSON health endpoint and favicon are exposed by default.
-The public status page is separately opt-in and read-only. OAuth, dashboard,
-REST, webhook, verification, appeal, and administrative routes remain disabled
-until their complete security and behavior contracts pass. Test-only session
-probes are enabled only by the explicit local spike test flag.
+Every exposed route has an explicit security contract: HTTP methods, auth
+classification, direct BotService operations, and response-data classification.
+These contracts are a prerequisite for enabling routes, not proof of full
+behavioral or transitive-helper parity.
 """
 
 from flask import jsonify, request
 from werkzeug.exceptions import ServiceUnavailable
 
 
-WORKER_ENABLED_FLASK_ENDPOINTS = frozenset({
-    "home",
-    "favicon",
-})
+_PUBLIC_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
-WORKER_OPTIONAL_PUBLIC_ENDPOINTS = frozenset({
-    "public_status_page",
-})
+WORKER_ROUTE_CONTRACTS = {
+    "home": {
+        "enabled_by_default": True,
+        "methods": _PUBLIC_METHODS,
+        "auth": "public",
+        "operations": frozenset({"health_snapshot"}),
+        "data_classification": "public-health",
+    },
+    "favicon": {
+        "enabled_by_default": True,
+        "methods": _PUBLIC_METHODS,
+        "auth": "public",
+        "operations": frozenset(),
+        "data_classification": "public-static-asset",
+    },
+    "public_status_page": {
+        "enabled_by_default": False,
+        "methods": _PUBLIC_METHODS,
+        "auth": "public",
+        "operations": frozenset({"public_status_snapshot"}),
+        "data_classification": "public-operational-status",
+    },
+}
+
+WORKER_ENABLED_FLASK_ENDPOINTS = frozenset(
+    endpoint
+    for endpoint, contract in WORKER_ROUTE_CONTRACTS.items()
+    if contract["enabled_by_default"]
+)
+
+WORKER_OPTIONAL_PUBLIC_ENDPOINTS = frozenset(
+    endpoint
+    for endpoint, contract in WORKER_ROUTE_CONTRACTS.items()
+    if not contract["enabled_by_default"]
+)
 
 WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
     "runtime_import_boundary_probe",
