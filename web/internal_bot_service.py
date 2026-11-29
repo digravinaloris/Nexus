@@ -398,7 +398,8 @@ def create_internal_bot_service_blueprint(
                     or int(result["guild_id"]) > (2**64 - 1)
                     or type(result.get("case_id")) is not int
                     or not 1 <= result["case_id"] <= (2**63 - 1)
-                    or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
+                    or not isinstance(result.get("status"), str)
+                or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
                     or not isinstance(result.get("ban_reason"), str)
                     or len(result["ban_reason"]) > 1000
                     or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
