@@ -877,6 +877,7 @@ class SignedHttpBotService(BotService):
                 or not self._valid_guild_id(result.get("guild_id"))
                 or type(result.get("case_id")) is not int
                 or not 1 <= result["case_id"] <= (2**63 - 1)
+                or not isinstance(result.get("status"), str)
                 or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
                 or not isinstance(result.get("ban_reason"), str)
                 or len(result["ban_reason"]) > 1000
