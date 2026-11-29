@@ -1,9 +1,12 @@
 """Tests for the deterministic real-Flask Worker source staging allowlist."""
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from stage_flask_app import ASSET_DIRECTORIES, ASSET_FILES, SOURCE_FILES, stage_flask_source
 
