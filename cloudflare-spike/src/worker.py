@@ -153,8 +153,15 @@ def _digest(value: str) -> str:
 
 
 def _json_body():
-    value = request.get_json(silent=True)
-    return value if isinstance(value, dict) else {}
+    """Return an object body, {} for an absent body, or None for invalid JSON."""
+    body = request.get_data(cache=True)
+    if not body:
+        return {}
+    try:
+        value = strict_json_loads(body)
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _test_bot_service_secret() -> bytes:
@@ -1494,7 +1501,10 @@ def create_oauth_state_session():
 
 @app.post("/__spike/flask-session/oauth-consume")
 def consume_oauth_state_session():
-    state = _json_body().get("state")
+    body = _json_body()
+    if body is None:
+        return jsonify({"error": "invalid JSON body"}), 400
+    state = body.get("state")
     consumed = app.session_interface.consume_oauth_state(session, state)
     return jsonify({"consumed": consumed})
 
@@ -1630,7 +1640,10 @@ def create_state():
 
 @app.post("/__spike/state/consume")
 def consume_state():
-    raw_state = _json_body().get("state")
+    body = _json_body()
+    if body is None:
+        return jsonify({"error": "invalid JSON body"}), 400
+    raw_state = body.get("state")
     if not isinstance(raw_state, str) or not raw_state or len(raw_state) > 256:
         return jsonify({"error": "invalid state"}), 400
 
@@ -1677,7 +1690,10 @@ def create_session():
 
 @app.post("/__spike/session/rotate")
 def rotate_session():
-    old_id = _json_body().get("session_id")
+    body = _json_body()
+    if body is None:
+        return jsonify({"error": "invalid JSON body"}), 400
+    old_id = body.get("session_id")
     if not isinstance(old_id, str) or not old_id or len(old_id) > 256:
         return jsonify({"error": "invalid session"}), 400
 
