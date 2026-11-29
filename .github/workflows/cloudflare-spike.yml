@@ -88,6 +88,9 @@ jobs:
             exit 1
           fi
 
+          mkdir -p public
+          cp ../Nexus.png public/Nexus.png
+
           uv run pywrangler dev --config wrangler.flask.jsonc --ip 127.0.0.1 --port 8788 > /tmp/nexus-flask-wsgi-spike.log 2>&1 &
           flask_worker_pid=$!
 
