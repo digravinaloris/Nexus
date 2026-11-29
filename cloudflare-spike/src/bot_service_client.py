@@ -309,6 +309,16 @@ class CloudflareFetchBotService:
                 or (len(args) == 2 and args[1] is not None and not valid_id(args[1]))
             ):
                 raise ValueError("Invalid dashboard overview arguments")
+        elif method == "api_appeal_snapshot":
+            if (
+                expected_type != (dict, type(None))
+                or len(args) != 1
+                or not isinstance(args[0], str)
+                or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
+            ):
+                raise ValueError("Invalid appeal snapshot arguments")
         elif method == "api_member_warnings":
             if expected_type is not int or len(args) != 2 or not all(valid_id(value) for value in args):
                 raise ValueError("Invalid member warning count arguments")
@@ -730,6 +740,19 @@ class CloudflareFetchBotService:
             or len(set(result)) != len(result)
         ):
             raise CloudflareBotServiceError("Internal BotService returned invalid dashboard sanction types")
+        if method == "api_appeal_snapshot" and result is not None:
+            required = {"guild_id", "case_id", "sanction_type", "user_id", "status"}
+            if (
+                not isinstance(result, dict) or set(result) != required
+                or not valid_id(result.get("guild_id"))
+                or type(result.get("case_id")) is not int
+                or not 1 <= result["case_id"] <= (2**63 - 1)
+                or not isinstance(result.get("sanction_type"), str)
+                or not 1 <= len(result["sanction_type"]) <= 32
+                or not valid_id(result.get("user_id"))
+                or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
+            ):
+                raise CloudflareBotServiceError("Internal BotService returned invalid appeal snapshot")
         if method == "api_member_warnings" and (type(result) is not int or not 0 <= result <= 1000000):
             raise CloudflareBotServiceError("Internal BotService returned invalid member warning count")
         if method == "dashboard_submitted_appeals_snapshot":
@@ -1199,6 +1222,15 @@ class CloudflareFetchBotService:
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("Invalid submitted appeals limit")
         return self._dispatch("dashboard_submitted_appeals_snapshot", [guild_id, limit], list)
+
+    def api_appeal_snapshot(self, token: str) -> dict | None:
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid appeal snapshot token")
+        return self._dispatch("api_appeal_snapshot", [token], (dict, type(None)))
 
     def api_member_warnings(self, guild_id: str, user_id: str) -> int:
         for value in (guild_id, user_id):

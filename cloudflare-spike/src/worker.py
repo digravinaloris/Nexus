@@ -224,6 +224,7 @@ def mock_internal_bot_service():
             "spike-dashboard-settings-duplicate",
             "spike-config-nonfinite",
             "spike-api-auth-malformed",
+            "spike-appeal-snapshot",
         }
         or not re.fullmatch(r"0|[1-9][0-9]{0,11}", timestamp_text)
         or not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce)
@@ -332,6 +333,10 @@ def mock_internal_bot_service():
             "appeal_text": "Please review this ban.",
             "submitted_at": "2026-11-28T09:30:00Z",
         }],
+        "api_appeal_snapshot": {
+            "guild_id": "123", "case_id": 12, "sanction_type": "ban",
+            "user_id": "456", "status": "submitted",
+        },
         "api_member_warnings": 2,
         "api_audit_snapshot": [{
             "actor_name": "Moderator",
@@ -421,6 +426,8 @@ def mock_internal_bot_service():
     }
     method = payload.get("method")
     args = payload["args"]
+    if method == "api_appeal_snapshot" and args == ["spike-private-appeal-token"]:
+        return jsonify({"ok": True, "result": results[method]})
     if method == "api_authenticate_key":
         if key_id == "spike-api-auth-malformed":
             return jsonify({"ok": True, "result": True})
@@ -901,6 +908,12 @@ def exercise_fetch_bot_service_client(method):
             invalid_client.dashboard_submitted_appeals_snapshot("123", limit=10)
         elif method == "dashboard_submitted_appeals_snapshot_invalid_args":
             try: client.dashboard_submitted_appeals_snapshot("not-decimal", limit=10)
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "api_appeal_snapshot":
+            result = client.api_appeal_snapshot("spike-private-appeal-token")
+        elif method == "api_appeal_snapshot_invalid_args":
+            try: client.api_appeal_snapshot("bad token")
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "api_member_warnings":

@@ -199,6 +199,12 @@ The reviewed transport contract preserves these boundaries:
 
 This transport implementation does not authorize production route cutover. The endpoint remains disabled by default, and no Cloudflare resources, secrets, DNS, production settings, or deployment were changed.
 
+## Token-free individual appeal snapshot transport
+
+The signed internal dispatch allowlist and Cloudflare Worker Fetch client expose `api_appeal_snapshot(token)` as a read-only operation. The bot host projects the stored appeal to exactly five fields: `guild_id`, `case_id`, `sanction_type`, `user_id`, and `status`. The submitted token is used only as the lookup argument and is never echoed; Mongo identifiers, appeal text, reasons, and other source-document fields are rejected at the transport boundary. A missing or malformed appeal returns a generic unavailable response at the HTTP boundary.
+
+The Worker client validates the token shape before signing and independently validates the exact response schema. Local Worker smoke coverage exercises a successful response and rejects an invalid token argument. This adds transport capability only: no production route calls this operation, no appeal decision workflow moved to Cloudflare, and no deployment or secret changes were made.
+
 ## Opt-in public status route (Worker spike)
 
 The isolated Python Worker now contains a read-only `GET /status` route backed by the existing signed `public_status_snapshot` BotService operation. It renders only the public online state, guild count, latency, and uptime; it does not expose guild identifiers, configuration, sessions, or API keys. The response is a generic `503` when the bot is offline or the signed transport fails, and transport/configuration details are never returned to the visitor.

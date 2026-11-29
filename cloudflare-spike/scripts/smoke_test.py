@@ -1096,6 +1096,20 @@ def main():
         f"Workers Fetch accepted invalid submitted appeals arguments: {invalid_appeal_args}",
     )
 
+    status, appeal_snapshot = call("/__spike/fetch-client/api_appeal_snapshot", "POST", {})
+    require(
+        status == 200 and appeal_snapshot.get("result") == {
+            "guild_id": "123", "case_id": 12, "sanction_type": "ban",
+            "user_id": "456", "status": "submitted",
+        },
+        f"Signed token-free appeal snapshot failed: {appeal_snapshot}",
+    )
+    status, invalid_appeal_snapshot_args = call("/__spike/fetch-client/api_appeal_snapshot_invalid_args", "POST", {})
+    require(
+        status == 200 and invalid_appeal_snapshot_args.get("result") == {"rejected": True},
+        f"Workers Fetch accepted invalid appeal snapshot token: {invalid_appeal_snapshot_args}",
+    )
+
     status, member_warnings = call("/__spike/fetch-client/api_member_warnings", "POST", {})
     require(
         status == 200 and member_warnings.get("result") == 2,

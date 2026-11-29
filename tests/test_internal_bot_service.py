@@ -1324,3 +1324,66 @@ def test_signed_dispatch_fails_closed_for_private_or_malformed_template_detail()
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 503
     assert response.get_json() == {"error": "internal service unavailable"}
+
+
+def test_signed_dispatch_returns_minimal_token_free_appeal_snapshot():
+    client, service = _client()
+    service.api_appeal_snapshot = lambda token: {
+        "guild_id": "123", "case_id": 12, "sanction_type": "ban",
+        "user_id": "456", "status": "submitted",
+        "token": "must-not-leak", "_id": "mongo-secret",
+        "appeal_text": "private text",
+    }
+    body = _request_body({"method": "api_appeal_snapshot", "args": ["private-token"], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": {
+        "guild_id": "123", "case_id": 12, "sanction_type": "ban",
+        "user_id": "456", "status": "submitted",
+    }}
+    assert "private-token" not in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("args", [
+    [], [""], ["contains space"], ["x" * 257], ["bad\nvalue"], [123], ["token", "extra"],
+])
+def test_signed_dispatch_rejects_invalid_appeal_snapshot_arguments(args):
+    client, service = _client()
+    body = _request_body({"method": "api_appeal_snapshot", "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"guild_id": "123", "case_id": True, "sanction_type": "ban", "user_id": "456", "status": "submitted"},
+    {"guild_id": "123", "case_id": 12, "sanction_type": "ban", "user_id": "456", "status": "unknown"},
+    {"guild_id": "not-decimal", "case_id": 12, "sanction_type": "ban", "user_id": "456", "status": "submitted"},
+])
+def test_signed_dispatch_fails_closed_for_invalid_appeal_snapshot(result):
+    client, service = _client()
+    service.api_appeal_snapshot = lambda token: result
+    body = _request_body({"method": "api_appeal_snapshot", "args": ["private-token"], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "internal service unavailable"}
+
+
+def test_signed_dispatch_projects_private_appeal_fields_out_of_public_dto():
+    client, service = _client()
+    service.api_appeal_snapshot = lambda token: {
+        "guild_id": "123", "case_id": 12, "sanction_type": "ban",
+        "user_id": "456", "status": "submitted", "token": "must-not-leak",
+        "appeal_text": "private text",
+    }
+    body = _request_body({"method": "api_appeal_snapshot", "args": ["private-token"], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": {
+        "guild_id": "123", "case_id": 12, "sanction_type": "ban",
+        "user_id": "456", "status": "submitted",
+    }}
+    response_text = response.get_data(as_text=True)
+    assert "must-not-leak" not in response_text
+    assert "private text" not in response_text
+

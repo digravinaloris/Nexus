@@ -240,6 +240,12 @@ def create_internal_bot_service_blueprint(
                 or (len(args) == 2 and not valid_guild_id(args[1]))):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "api_appeal_snapshot":
+            if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_member_warnings":
             if len(args) != 2 or not valid_guild_id(args[0]) or not valid_guild_id(args[1]):
                 return jsonify({"error": "unsupported internal operation"}), 403
@@ -376,6 +382,23 @@ def create_internal_bot_service_blueprint(
                     or len(result) > 50
                     or any(not isinstance(name, str) or not 1 <= len(name) <= 100 for name in result)
                     or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
+                ):
+                    return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "api_appeal_snapshot" and result is not None:
+                required = {"guild_id", "case_id", "sanction_type", "user_id", "status"}
+                if not isinstance(result, dict):
+                    return jsonify({"error": "internal service unavailable"}), 503
+                # Project the public DTO before validation so private store fields
+                # can never cross the signed transport boundary.
+                result = {key: result.get(key) for key in required}
+                if (
+                    not valid_guild_id(result.get("guild_id"))
+                    or type(result.get("case_id")) is not int
+                    or not 1 <= result["case_id"] <= (2**63 - 1)
+                    or not isinstance(result.get("sanction_type"), str)
+                    or not 1 <= len(result["sanction_type"]) <= 32
+                    or not valid_guild_id(result.get("user_id"))
+                    or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
                 ):
                     return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_template_snapshot" and result is not None:
