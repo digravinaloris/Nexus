@@ -31,6 +31,9 @@ jobs:
       - name: Stage reviewed production Flask source and assets
         working-directory: cloudflare-spike
         run: uv run python scripts/stage_flask_app.py
+      - name: Smoke test staged real Flask application
+        working-directory: cloudflare-spike
+        run: uv run python scripts/smoke_staged_flask_app.py
       - name: Start local Worker and test D1
         working-directory: cloudflare-spike
         shell: bash

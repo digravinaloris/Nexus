@@ -1,0 +1,105 @@
+"""CPython smoke test for the staged, real Nexus Flask application.
+
+This validates import closure, route registration, templates, locale assets and
+security headers without pretending to emulate Workers Fetch or D1.
+"""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src"
+sys.path.insert(0, str(SOURCE_ROOT))
+
+from flask.sessions import SecureCookieSession, SessionInterface
+from web.app_factory import create_cloudflare_web_app
+
+
+class SmokeSessionInterface(SessionInterface):
+    """Test-only interface satisfying the production session contract."""
+
+    nexus_server_side_sessions = True
+    nexus_opaque_cookie_sessions = True
+    nexus_encrypted_session_payloads = True
+
+    def open_session(self, app, request):
+        return SecureCookieSession()
+
+    def save_session(self, app, session, response):
+        return None
+
+    def consume_oauth_state(self, session, expected_state):
+        return False
+
+    def rotate_session(self, session):
+        return None
+
+    def revoke_session(self, session):
+        return None
+
+
+class SmokeBotService:
+    def health_snapshot(self):
+        return {"status": "alive", "service": "nexus-flask-smoke"}
+
+    def public_status_snapshot(self):
+        return {
+            "online": True,
+            "guild_count": 12,
+            "latency_ms": 31,
+            "uptime": "3h 12m",
+        }
+
+
+class StagedFlaskApplicationSmokeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = create_cloudflare_web_app(
+            session_interface=SmokeSessionInterface(),
+            environ={"FLASK_SECRET_KEY": "local-smoke-only-not-a-production-secret"},
+            bot_service=SmokeBotService(),
+        )
+        cls.app.config.update(TESTING=True)
+        cls.client = cls.app.test_client()
+
+    def test_real_app_factory_registers_public_health_route(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json(),
+            {"status": "alive", "service": "nexus-flask-smoke"},
+        )
+
+    def test_real_status_template_renders_staged_assets(self):
+        response = self.client.get("/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"All systems operational", response.data)
+        self.assertIn(b"12 servers", response.data)
+        self.assertIn(b"31ms latency", response.data)
+        self.assertIn(b"Up 3h 12m", response.data)
+
+    def test_staged_favicon_is_served(self):
+        response = self.client.get("/favicon.ico")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.mimetype.startswith("image/"))
+        self.assertTrue(response.data)
+
+    def test_security_headers_cover_success_and_error_responses(self):
+        expected = {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+            "Content-Security-Policy": "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+        }
+        for path, status in (("/", 200), ("/status", 200), ("/__missing_smoke_route__", 404)):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, status)
+                for name, value in expected.items():
+                    self.assertEqual(response.headers.get(name), value)
+
+
+if __name__ == "__main__":
+    unittest.main()
