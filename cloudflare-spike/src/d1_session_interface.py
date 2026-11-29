@@ -16,6 +16,7 @@ import time
 from flask.sessions import CallbackDict, SessionInterface, SessionMixin
 
 from crypto import aes_gcm_decrypt, aes_gcm_encrypt
+from strict_json import strict_json_loads
 
 
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
@@ -25,25 +26,8 @@ _OAUTH_STATE_FUTURE_SKEW = 30
 _MAX_SESSION_BYTES = 16_384
 
 
-def _reject_duplicate_json_keys(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate session JSON key")
-        result[key] = value
-    return result
-
-
-def _reject_nonfinite_json_constant(value):
-    raise ValueError(f"non-finite session JSON constant: {value}")
-
-
 def _decode_session_payload(plaintext):
-    payload = json.loads(
-        plaintext.decode("utf-8"),
-        object_pairs_hook=_reject_duplicate_json_keys,
-        parse_constant=_reject_nonfinite_json_constant,
-    )
+    payload = strict_json_loads(plaintext.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("stored session payload is not an object")
     return payload
