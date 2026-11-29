@@ -639,6 +639,7 @@ class SessionMetadataTests(unittest.TestCase):
             key_getter=lambda _version: b"k" * 32,
         )
         app = Flask(__name__)
+        app.config["SESSION_COOKIE_NAME"] = "__Host-nexus_session"
         request = SimpleNamespace(cookies={"__Host-nexus_session": sid})
         with patch("d1_session_interface.time.time", return_value=1000):
             with patch("d1_session_interface.aes_gcm_decrypt", return_value=b'{"user_id":"123"}'):
