@@ -11,17 +11,24 @@ from werkzeug.exceptions import ServiceUnavailable
 
 from worker_routes import (
     WORKER_ENABLED_FLASK_ENDPOINTS,
+    WORKER_LOCAL_TEST_ENDPOINTS,
     install_worker_route_gate,
     require_worker_route,
 )
 
 
 class WorkerRouteCapabilityTests(unittest.TestCase):
-    def test_only_health_and_favicon_are_enabled(self):
-        self.assertEqual(
-            WORKER_ENABLED_FLASK_ENDPOINTS,
-            frozenset({"home", "favicon"}),
-        )
+    def test_only_health_and_favicon_are_enabled_by_default(self):
+        self.assertEqual(WORKER_ENABLED_FLASK_ENDPOINTS, frozenset({"home", "favicon"}))
+
+    def test_local_test_routes_are_separate_from_default_allowlist(self):
+        self.assertTrue(WORKER_LOCAL_TEST_ENDPOINTS)
+        self.assertTrue(WORKER_LOCAL_TEST_ENDPOINTS.isdisjoint(WORKER_ENABLED_FLASK_ENDPOINTS))
+        for endpoint in sorted(WORKER_LOCAL_TEST_ENDPOINTS):
+            with self.subTest(endpoint=endpoint):
+                with self.assertRaises(ServiceUnavailable):
+                    require_worker_route(endpoint)
+                self.assertIsNone(require_worker_route(endpoint, local_test_mode=True))
 
     def test_allowlisted_routes_are_accepted(self):
         for endpoint in sorted(WORKER_ENABLED_FLASK_ENDPOINTS):
@@ -30,18 +37,9 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
 
     def test_every_other_route_fails_closed(self):
         for endpoint in (
-            "dash_login",
-            "dash_callback",
-            "dash_home",
-            "dash_guild_page",
-            "health",
-            "list_guilds",
-            "ban_member_route",
-            "verify_submit",
-            "appeal_form_submit",
-            "github_release_webhook",
-            "static",
-            None,
+            "dash_login", "dash_callback", "dash_home", "dash_guild_page",
+            "health", "list_guilds", "ban_member_route", "verify_submit",
+            "appeal_form_submit", "github_release_webhook", "static", None,
             "unknown_endpoint",
         ):
             with self.subTest(endpoint=endpoint):
@@ -62,11 +60,20 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
 
         install_worker_route_gate(app)
         client = app.test_client()
-
         self.assertEqual(client.get("/").status_code, 200)
         response = client.get("/dashboard")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json(), {"error": "route_not_available"})
+
+    def test_local_test_routes_only_run_when_explicitly_enabled(self):
+        app = Flask(__name__)
+
+        @app.get("/__spike/probe")
+        def runtime_import_boundary_probe():
+            return jsonify({"test": True})
+
+        install_worker_route_gate(app, local_test_mode=True)
+        self.assertEqual(app.test_client().get("/__spike/probe").status_code, 200)
 
 
 if __name__ == "__main__":
