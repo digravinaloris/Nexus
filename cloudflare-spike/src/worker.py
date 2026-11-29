@@ -1302,15 +1302,6 @@ def public_appeal_form_snapshot(token):
     return jsonify(snapshot)
 
 
-@app.get("/__spike/public-appeal-flag")
-def public_appeal_flag_probe():
-    """Expose only the local test flag state to the disposable smoke test."""
-    env = request.environ["workers.env"]
-    return jsonify({
-        "enabled": getattr(env, "NEXUS_PUBLIC_APPEAL_READ_ENABLED", "") == "true"
-    })
-
-
 @app.get("/status")
 def public_status():
     """Render the public, read-only status page through the signed BotService transport."""
