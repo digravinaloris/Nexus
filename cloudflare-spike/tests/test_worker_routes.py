@@ -77,6 +77,8 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
         response = client.get("/dashboard")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json(), {"error": "route_not_available"})
+        missing = client.get("/__missing__")
+        self.assertEqual(missing.status_code, 404)
 
     def test_local_test_routes_only_run_when_explicitly_enabled(self):
         app = Flask(__name__)
