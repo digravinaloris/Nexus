@@ -654,6 +654,58 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertFalse(opened)
 
 
+    def test_open_session_rejects_unexpected_but_integer_returned_revision(self):
+        from flask import Flask
+        from types import SimpleNamespace
+
+        sid = "S" * 43
+        row = {
+            "ciphertext_hex": "aa" * 18,
+            "nonce_hex": "bb" * 12,
+            "key_version": 1,
+            "created_at": 1000,
+            "expires_at": 5000,
+            "idle_expires_at": 2000,
+            "revision": 4,
+        }
+
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+
+            def bind(self, *params):
+                return self
+
+            def first(self):
+                if self.sql.lstrip().startswith("SELECT ciphertext_hex"):
+                    return dict(row)
+                return {"revision": 6}
+
+        class Database:
+            def prepare(self, sql):
+                return Statement(sql)
+
+        interface = D1SessionInterface(
+            db_getter=Database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        app = Flask(__name__)
+        app.config["SESSION_COOKIE_NAME"] = "__Host-nexus_session"
+        request = SimpleNamespace(cookies={"__Host-nexus_session": sid})
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch("d1_session_interface.aes_gcm_decrypt", return_value=b'{"user_id":"123"}'):
+                with patch.object(
+                    interface, "_encrypt",
+                    return_value=(interface._digest(sid), "cc" * 18, "dd" * 12, 2),
+                ):
+                    opened = interface.open_session(app, request)
+
+        self.assertTrue(opened.unavailable)
+        self.assertFalse(opened.invalid)
+        self.assertFalse(opened)
+
+
     def test_open_session_reencrypts_old_key_with_active_key(self):
         from flask import Flask, request
 
