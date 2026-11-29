@@ -309,6 +309,16 @@ class CloudflareFetchBotService:
                 or (len(args) == 2 and args[1] is not None and not valid_id(args[1]))
             ):
                 raise ValueError("Invalid dashboard overview arguments")
+        elif method == "api_appeal_snapshot":
+            if (
+                expected_type != (dict, type(None))
+                or len(args) != 1
+                or not isinstance(args[0], str)
+                or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
+            ):
+                raise ValueError("Invalid appeal snapshot arguments")
         elif method == "api_member_warnings":
             if expected_type is not int or len(args) != 2 or not all(valid_id(value) for value in args):
                 raise ValueError("Invalid member warning count arguments")
