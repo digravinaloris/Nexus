@@ -49,6 +49,22 @@ class StrictJsonTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     strict_json_loads(raw)
 
+    def test_rejects_floating_point_overflow(self):
+        for raw in (
+            b'{"value":1e999}',
+            b'{"value":-1e999}',
+            b'{"outer":[{"value":1.0e999}]}',
+        ):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(ValueError, "finite floating-point range"):
+                    strict_json_loads(raw)
+
+    def test_accepts_finite_floating_point_values(self):
+        self.assertEqual(
+            strict_json_loads('{"small":1e-300,"regular":-12.5,"exponent":2.5e20}'),
+            {"small": 1e-300, "regular": -12.5, "exponent": 2.5e20},
+        )
+
     def test_rejects_unpaired_surrogates_in_values_and_keys(self):
         for raw in (
             b'{"value":"\\ud800"}',
