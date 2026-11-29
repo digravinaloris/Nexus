@@ -107,6 +107,22 @@ def main():
         f"Public liveness response contract changed or exposed internal data: root={root_health}, health={health_body}",
     )
 
+    expected_security_headers = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Content-Security-Policy": "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+    }
+    for path in ("/", "/health"):
+        liveness_status, content_type, _, headers = call_text(path)
+        require(
+            liveness_status == 200
+            and content_type.startswith("application/json")
+            and all(headers.get(name) == value for name, value in expected_security_headers.items()),
+            f"Public liveness endpoint {path} is missing browser security headers: {dict(headers)}",
+        )
+
     status, status_content_type, status_html, status_headers = call_text("/status")
     require(
         status == 200
