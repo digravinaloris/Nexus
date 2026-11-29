@@ -13,7 +13,6 @@ import re
 import secrets
 import time
 
-from flask import has_request_context, request as flask_request
 from flask.sessions import CallbackDict, SessionInterface, SessionMixin
 
 from crypto import aes_gcm_decrypt, aes_gcm_encrypt
