@@ -19,6 +19,7 @@ from services.template_ops import _apply_template_base_config
 from stores.template_store import get_public_template_by_code, list_public_templates
 from stores.killswitch_store import get_killswitch_token, increment_killswitch_attempts, mark_killswitch_token_used
 from security.verification import get_valid_challenge, mark_used, record_failed_attempt
+from security.turnstile import MAX_ATTEMPTS
 from stores.config_store import add_command_role, get_config, get_global_lock, remove_command_role, set_global_lock, update_config, update_config_fields
 from stores.faq_store import add_faq_entry, get_faq, remove_faq_entry, set_faq_enabled
 from audit_services.audit import get_audit_log, record_audit
@@ -565,6 +566,30 @@ class InProcessBotService(BotService):
 
     def verify_get_valid_challenge(self, token: str) -> Optional[Dict[str, object]]:
         return get_valid_challenge(token)
+
+    def verify_challenge_form_snapshot(self, token: str) -> Optional[Dict[str, object]]:
+        """Project a live challenge onto the public form's minimal read-only fields."""
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid verification form token")
+        doc = get_valid_challenge(token)
+        if doc is None:
+            return None
+        guild_id = doc.get("guild_id")
+        attempts = doc.get("attempts", 0)
+        max_attempts = doc.get("max_attempts", MAX_ATTEMPTS)
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 1 <= int(guild_id) <= (2**64 - 1)
+            or type(attempts) is not int or not 0 <= attempts <= 10
+            or type(max_attempts) is not int or not 1 <= max_attempts <= 10
+        ):
+            raise ValueError("Malformed verification challenge")
+        return {"guild_id": guild_id, "attempts_left": max(0, max_attempts - attempts)}
 
     def verify_record_failed_attempt(self, token: str) -> int:
         return record_failed_attempt(token)
