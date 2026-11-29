@@ -12,6 +12,7 @@ from werkzeug.exceptions import ServiceUnavailable
 from worker_routes import (
     WORKER_ENABLED_FLASK_ENDPOINTS,
     WORKER_LOCAL_TEST_ENDPOINTS,
+    WORKER_OPTIONAL_PUBLIC_ENDPOINTS,
     install_worker_route_gate,
     require_worker_route,
 )
@@ -20,6 +21,12 @@ from worker_routes import (
 class WorkerRouteCapabilityTests(unittest.TestCase):
     def test_only_health_and_favicon_are_enabled_by_default(self):
         self.assertEqual(WORKER_ENABLED_FLASK_ENDPOINTS, frozenset({"home", "favicon"}))
+
+    def test_public_status_requires_its_explicit_flag(self):
+        self.assertEqual(WORKER_OPTIONAL_PUBLIC_ENDPOINTS, frozenset({"public_status_page"}))
+        with self.assertRaises(ServiceUnavailable):
+            require_worker_route("public_status_page")
+        self.assertIsNone(require_worker_route("public_status_page", public_status_enabled=True))
 
     def test_local_test_routes_are_separate_from_default_allowlist(self):
         self.assertTrue(WORKER_LOCAL_TEST_ENDPOINTS)
