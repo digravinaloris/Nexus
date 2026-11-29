@@ -150,6 +150,43 @@ def test_api_appeal_snapshot_rejects_malformed_records(monkeypatch, overrides):
     assert InProcessBotService().api_appeal_snapshot("private-token") is None
 
 
+def test_public_appeal_form_snapshot_projects_only_allowlisted_fields(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: {
+        "guild_id": "123", "case_id": 42, "status": "pending",
+        "ban_reason": "reason shown to appellant", "user_id": "456",
+        "token": "secret-token", "appeal_text": "private submitted text", "_id": "mongo-id",
+    })
+    assert InProcessBotService().public_appeal_form_snapshot("token-ok") == {
+        "guild_id": "123", "case_id": 42, "status": "pending",
+        "ban_reason": "reason shown to appellant",
+    }
+
+
+@pytest.mark.parametrize("overrides", [
+    {"guild_id": "not-decimal"}, {"guild_id": str(2**64)}, {"case_id": True},
+    {"case_id": 0}, {"status": "unknown"}, {"ban_reason": "x" * 1001},
+])
+def test_public_appeal_form_snapshot_rejects_malformed_records(monkeypatch, overrides):
+    import web.in_process_bot_service as service_module
+
+    record = {"guild_id": "123", "case_id": 42, "status": "pending", "ban_reason": "ok"}
+    record.update(overrides)
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: record)
+    assert InProcessBotService().public_appeal_form_snapshot("token-ok") is None
+
+
+@pytest.mark.parametrize("token", ["", "contains space", "line\\nbreak", "x" * 257, 99])
+def test_public_appeal_form_snapshot_rejects_invalid_tokens(monkeypatch, token):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: None)
+    with pytest.raises(ValueError):
+        InProcessBotService().public_appeal_form_snapshot(token)
+
+
+
 def test_health_snapshot_keeps_liveness_when_dependencies_are_unavailable(monkeypatch):
     monkeypatch.setattr(core, "bot", FakeBot(ready=False, guilds=[1]))
     monkeypatch.setattr(core, "mongo", FakeMongo(error=RuntimeError("database down")))
