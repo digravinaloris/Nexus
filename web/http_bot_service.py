@@ -101,6 +101,7 @@ class SignedHttpBotService(BotService):
             "api_warnlist_snapshot": 1,
             "api_authenticate_key": (1, 2),
             "public_appeal_form_snapshot": 1,
+            "verify_challenge_form_snapshot": 1,
             "api_rest_config_snapshot": 1,
             "dashboard_config_snapshot": 1,
             "dashboard_public_templates_snapshot": 0,
@@ -870,6 +871,16 @@ class SignedHttpBotService(BotService):
                     raise BotServiceTransportError("Internal BotService returned an invalid response")
                 result = projected
 
+        if method == "verify_challenge_form_snapshot" and result is not None:
+            if (
+                not isinstance(result, dict)
+                or set(result) != {"guild_id", "attempts_left"}
+                or not self._valid_guild_id(result.get("guild_id"))
+                or int(result["guild_id"]) > (2**64 - 1)
+                or type(result.get("attempts_left")) is not int
+                or not 0 <= result["attempts_left"] <= 10
+            ):
+                raise BotServiceTransportError("Internal BotService returned invalid verification form snapshot")
         if method == "public_appeal_form_snapshot" and result is not None:
             required = {"guild_id", "case_id", "status", "ban_reason"}
             if (
@@ -903,6 +914,15 @@ class SignedHttpBotService(BotService):
         ):
             raise ValueError("Invalid public appeal form token")
         return self._dispatch_snapshot("public_appeal_form_snapshot", (token,))
+
+    def verify_challenge_form_snapshot(self, token: str):
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid verification form token")
+        return self._dispatch_snapshot("verify_challenge_form_snapshot", (token,))
 
     def api_guild_id_candidates(self):
         result = self._dispatch_snapshot("api_guild_id_candidates")

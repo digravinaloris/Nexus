@@ -1403,6 +1403,38 @@ def test_dashboard_template_snapshot_rejects_malformed_details(payload):
         _client(session).dashboard_template_snapshot("safe")
 
 
+def test_verify_challenge_form_snapshot_uses_signed_transport():
+    result_value = {"guild_id": "123456789012345678", "attempts_left": 2}
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": result_value}))
+    assert _client(session).verify_challenge_form_snapshot("safe-token") == result_value
+    payload = json.loads(session.calls[0][1]["data"])
+    assert payload == {"method": "verify_challenge_form_snapshot", "args": ["safe-token"], "kwargs": {}}
+    verify_internal_request(keyring={"current": SECRET}, method="POST",
+        path="/internal/v1/dispatch", body=session.calls[0][1]["data"],
+        headers=session.calls[0][1]["headers"])
+
+
+@pytest.mark.parametrize("token", ["", "contains space", "line\nbreak", "x" * 257, 123])
+def test_verify_challenge_form_snapshot_rejects_invalid_tokens_before_transport(token):
+    session = FakeSession()
+    with pytest.raises(ValueError, match="verification form token"):
+        _client(session).verify_challenge_form_snapshot(token)
+    assert session.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"guild_id": "bad", "attempts_left": 2},
+    {"guild_id": "123456789012345678", "attempts_left": True},
+    {"guild_id": "123456789012345678", "attempts_left": -1},
+    {"guild_id": "123456789012345678", "attempts_left": 11},
+    {"guild_id": "123456789012345678", "attempts_left": 2, "token": "leak"},
+])
+def test_verify_challenge_form_snapshot_rejects_malformed_remote_dto(result):
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": result}))
+    with pytest.raises(BotServiceTransportError, match="verification form snapshot"):
+        _client(session).verify_challenge_form_snapshot("safe-token")
+
+
 def test_public_appeal_form_snapshot_uses_signed_transport_and_allowlisted_dto():
     result_value = {
         "guild_id": "123456789012345678", "case_id": 9,

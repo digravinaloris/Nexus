@@ -221,6 +221,16 @@ class CloudflareFetchBotService:
                 or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
             ):
                 raise ValueError("Invalid public appeal form snapshot arguments")
+        elif method == "verify_challenge_form_snapshot":
+            if (
+                expected_type != (dict, type(None))
+                or len(args) != 1
+                or not isinstance(args[0], str)
+                or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
+            ):
+                raise ValueError("Invalid verification form snapshot arguments")
         elif method in {"is_guild_owner", "is_guild_admin"}:
             if (
                 expected_type is not bool
@@ -517,6 +527,15 @@ class CloudflareFetchBotService:
             or not 1 <= len(result["uptime"]) <= 128
         ):
             raise CloudflareBotServiceError("Internal BotService returned an invalid public status snapshot")
+        if method == "verify_challenge_form_snapshot" and result is not None and (
+            not isinstance(result, dict)
+            or set(result) != {"guild_id", "attempts_left"}
+            or not valid_id(result.get("guild_id"))
+            or not 1 <= int(result["guild_id"]) <= (2**64 - 1)
+            or type(result.get("attempts_left")) is not int
+            or not 0 <= result["attempts_left"] <= 10
+        ):
+            raise CloudflareBotServiceError("Internal BotService returned an invalid verification form snapshot")
         if method == "public_appeal_form_snapshot" and result is not None and (
             not isinstance(result, dict)
             or set(result) != {"guild_id", "case_id", "status", "ban_reason"}
@@ -1268,6 +1287,15 @@ class CloudflareFetchBotService:
         ):
             raise ValueError("Invalid public appeal form token")
         return self._dispatch("public_appeal_form_snapshot", [token], (dict, type(None)))
+
+    def verify_challenge_form_snapshot(self, token: str) -> dict | None:
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid verification form token")
+        return self._dispatch("verify_challenge_form_snapshot", [token], (dict, type(None)))
 
     def api_appeal_snapshot(self, token: str) -> dict | None:
         if (

@@ -50,6 +50,38 @@ class FakeMongo:
         self.admin = FakeMongoAdmin(error)
 
 
+def test_verify_challenge_form_snapshot_projects_only_public_form_fields(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_valid_challenge", lambda token: {
+        "token": "private-bearer-token",
+        "guild_id": "123456789012345678",
+        "user_id": "private-user-id",
+        "attempts": 1,
+        "max_attempts": 3,
+        "expires_at": "private-expiry",
+        "used": False,
+        "_id": "mongo-private-id",
+    })
+    result = InProcessBotService().verify_challenge_form_snapshot("safe-token")
+
+    assert result == {"guild_id": "123456789012345678", "attempts_left": 2}
+    assert not ({"token", "user_id", "expires_at", "used", "_id"} & set(result))
+
+
+@pytest.mark.parametrize("challenge", [
+    {"guild_id": "not-an-id", "attempts": 0, "max_attempts": 3},
+    {"guild_id": "123", "attempts": True, "max_attempts": 3},
+    {"guild_id": "123", "attempts": 0, "max_attempts": 11},
+])
+def test_verify_challenge_form_snapshot_rejects_malformed_records(monkeypatch, challenge):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_valid_challenge", lambda token: challenge)
+    with pytest.raises(ValueError, match="Malformed verification challenge"):
+        InProcessBotService().verify_challenge_form_snapshot("safe-token")
+
+
 def test_public_template_snapshot_exposes_only_marketplace_metadata(monkeypatch):
     import datetime
     from web import in_process_bot_service

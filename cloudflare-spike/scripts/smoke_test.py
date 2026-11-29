@@ -218,6 +218,38 @@ def main():
         f"Public appeal transport failure leaked details or returned the wrong status: {unavailable_appeal}",
     )
 
+    verify_status, verify_dto = call("/api/public/verify/spike-public-verify-token")
+    require(
+        verify_status == 200
+        and verify_dto == {"guild_id": "123", "attempts_left": 2},
+        f"Public verification endpoint returned an unexpected DTO: {verify_dto}",
+    )
+    verify_headers_status, _, _, verify_headers = call_text(
+        "/api/public/verify/spike-public-verify-token"
+    )
+    require(
+        verify_headers_status == 200
+        and verify_headers.get("Cache-Control") == "no-store"
+        and verify_headers.get("Referrer-Policy") == "no-referrer",
+        f"Public verification DTO is not protected from caching/referrer leakage: {dict(verify_headers)}",
+    )
+    missing_verify_status, missing_verify = call(
+        "/api/public/verify/spike-public-verify-missing-token"
+    )
+    require(
+        missing_verify_status == 404
+        and missing_verify == {"error": "not found"},
+        f"Unknown public verification token was not handled generically: {missing_verify}",
+    )
+    unavailable_verify_status, unavailable_verify = call(
+        "/api/public/verify/spike-public-verify-unavailable-token"
+    )
+    require(
+        unavailable_verify_status == 503
+        and unavailable_verify == {"error": "public verification temporarily unavailable"},
+        f"Public verification transport failure leaked details or returned the wrong status: {unavailable_verify}",
+    )
+
     # Security headers must also cover Flask-generated error responses, not
     # only successful public pages.
     error_status, _, _, error_headers = call_text("/__missing_security_header_probe__")

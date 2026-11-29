@@ -139,12 +139,14 @@ def add_browser_security_headers(response):
         "Content-Security-Policy",
         "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
     )
-    if request.path == "/status" or request.path.startswith("/api/public/appeal/"):
-        # Public status and token-scoped appeal data must not be retained by
-        # browsers or intermediary caches.
+    if request.path == "/status" or request.path.startswith("/api/public/appeal/") or request.path.startswith("/api/public/verify/"):
+        # Public status and token-scoped appeal/verification data must not be
+        # retained by browsers or intermediary caches.
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    if request.path.startswith("/api/public/verify/"):
+        response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
@@ -225,6 +227,7 @@ def mock_internal_bot_service():
             "spike-config-nonfinite",
             "spike-api-auth-malformed",
             "spike-appeal-snapshot",
+        "spike-verify-form-snapshot",
         }
         or not re.fullmatch(r"0|[1-9][0-9]{0,11}", timestamp_text)
         or not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce)
@@ -289,6 +292,10 @@ def mock_internal_bot_service():
             "case_id": 42,
             "status": "pending",
             "ban_reason": "spam",
+        },
+        "verify_challenge_form_snapshot": {
+            "guild_id": "123",
+            "attempts_left": 2,
         },
         "api_health_snapshot": {"online": True, "locked": False, "guild_count": 1},
         "api_guild_list_snapshot": [{
@@ -437,6 +444,13 @@ def mock_internal_bot_service():
         if token_arg == "spike-public-appeal-missing-token":
             return jsonify({"ok": True, "result": None})
         if token_arg == "spike-public-appeal-unavailable-token":
+            return jsonify({"error": "unavailable"}), 503
+        return jsonify({"ok": True, "result": results[method]})
+    if method == "verify_challenge_form_snapshot":
+        token_arg = args[0] if args else ""
+        if token_arg == "spike-public-verify-missing-token":
+            return jsonify({"ok": True, "result": None})
+        if token_arg == "spike-public-verify-unavailable-token":
             return jsonify({"error": "unavailable"}), 503
         return jsonify({"ok": True, "result": results[method]})
     if method == "api_appeal_snapshot" and args == ["spike-private-appeal-token"]:
@@ -1281,6 +1295,13 @@ def _public_appeal_bot_service():
         "public appeal",
     )
 
+def _public_verify_bot_service():
+    env = request.environ["workers.env"]
+    return _build_public_bot_service(
+        getattr(env, "NEXUS_PUBLIC_VERIFY_READ_ENABLED", "") == "true",
+        "public verification",
+    )
+
 
 @app.get("/api/public/appeal/<token>")
 def public_appeal_form_snapshot(token):
@@ -1300,6 +1321,28 @@ def public_appeal_form_snapshot(token):
     if snapshot is None:
         return jsonify({"error": "not found"}), 404
     return jsonify(snapshot)
+
+
+@app.get("/api/public/verify/<token>")
+def verify_challenge_form_snapshot(token):
+    """Return only the fields needed to render a public verification form."""
+    try:
+        client = _public_verify_bot_service()
+        if client is None:
+            return jsonify({"error": "not found"}), 404
+        snapshot = client.verify_challenge_form_snapshot(token)
+    except ValueError:
+        # Invalid and unknown tokens deliberately share the same public response.
+        return jsonify({"error": "not found"}), 404
+    except Exception:
+        # Never disclose transport details, origin configuration, or key material.
+        return jsonify({"error": "public verification temporarily unavailable"}), 503
+
+    if snapshot is None:
+        return jsonify({"error": "not found"}), 404
+    response = jsonify(snapshot)
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @app.get("/status")

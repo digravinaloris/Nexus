@@ -39,6 +39,7 @@ jobs:
           printf 'SPIKE_TEST_BOT_SERVICE_HMAC_SECRET=%s\n' "$test_hmac_secret" >> .dev.vars
           printf '%s\n' 'NEXUS_PUBLIC_STATUS_ENABLED=true' >> .dev.vars
           printf '%s\n' 'NEXUS_PUBLIC_APPEAL_READ_ENABLED=true' >> .dev.vars
+          printf '%s\n' 'NEXUS_PUBLIC_VERIFY_READ_ENABLED=true' >> .dev.vars
           printf '%s\n' 'NEXUS_BOT_SERVICE_URL=http://127.0.0.1:8787' >> .dev.vars
           printf '%s\n' 'NEXUS_BOT_SERVICE_KEY_ID=spike-test' >> .dev.vars
           printf 'NEXUS_BOT_SERVICE_HMAC_SECRET=%s\n' "$test_hmac_secret" >> .dev.vars
