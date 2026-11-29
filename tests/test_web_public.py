@@ -377,6 +377,74 @@ def test_appeal_form_states(env):
         assert resp.status_code == 200 and title in resp.get_data(as_text=True)
 
 
+
+def test_appeal_get_uses_public_snapshot_only(env, monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+    snapshot = {
+        "guild_id": str(GUILD),
+        "case_id": 7,
+        "status": "pending",
+        "ban_reason": "reason-abc",
+    }
+
+    def public_snapshot(token):
+        calls.append(token)
+        return snapshot
+
+    service = SimpleNamespace(
+        public_appeal_form_snapshot=public_snapshot,
+        guild_name=lambda guild_id: "Test Guild",
+        api_get_appeal=lambda _token: pytest.fail("GET must not fetch the full appeal record"),
+    )
+    monkeypatch.setattr("web.public.get_bot_service", lambda: service)
+
+    response = env.client.get("/appeal/public-token")
+
+    assert response.status_code == 200
+    assert "reason-abc" in response.get_data(as_text=True)
+    assert "Test Guild" in response.get_data(as_text=True)
+    assert calls == ["public-token"]
+
+
+def test_appeal_get_public_snapshot_handles_missing_and_processed(env, monkeypatch):
+    from types import SimpleNamespace
+
+    state = {"value": None}
+    service = SimpleNamespace(
+        public_appeal_form_snapshot=lambda _token: state["value"],
+        guild_name=lambda _guild_id: "Test Guild",
+    )
+    monkeypatch.setattr("web.public.get_bot_service", lambda: service)
+
+    assert env.client.get("/appeal/missing").status_code == 404
+
+    state["value"] = {
+        "guild_id": str(GUILD),
+        "case_id": 7,
+        "status": "denied",
+        "ban_reason": "reason-abc",
+    }
+    response = env.client.get("/appeal/processed")
+    assert response.status_code == 200
+    assert "Appeal denied" in response.get_data(as_text=True)
+
+
+def test_appeal_get_public_snapshot_failure_is_generic_503(env, monkeypatch):
+    from types import SimpleNamespace
+
+    def unavailable(_token):
+        raise RuntimeError("internal transport details must not leak")
+
+    service = SimpleNamespace(public_appeal_form_snapshot=unavailable)
+    monkeypatch.setattr("web.public.get_bot_service", lambda: service)
+
+    response = env.client.get("/appeal/unavailable")
+    assert response.status_code == 503
+    assert "internal transport details" not in response.get_data(as_text=True)
+
+
 def test_appeal_submit_validates_saves_and_posts_for_review(env):
     from compat.config_store import update_config
     channel = FakeChannel(55, "appeals")
