@@ -740,6 +740,19 @@ class CloudflareFetchBotService:
             or len(set(result)) != len(result)
         ):
             raise CloudflareBotServiceError("Internal BotService returned invalid dashboard sanction types")
+        if method == "api_appeal_snapshot" and result is not None:
+            required = {"guild_id", "case_id", "sanction_type", "user_id", "status"}
+            if (
+                not isinstance(result, dict) or set(result) != required
+                or not valid_id(result.get("guild_id"))
+                or type(result.get("case_id")) is not int
+                or not 1 <= result["case_id"] <= (2**63 - 1)
+                or not isinstance(result.get("sanction_type"), str)
+                or not 1 <= len(result["sanction_type"]) <= 32
+                or not valid_id(result.get("user_id"))
+                or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
+            ):
+                raise CloudflareBotServiceError("Internal BotService returned invalid appeal snapshot")
         if method == "api_member_warnings" and (type(result) is not int or not 0 <= result <= 1000000):
             raise CloudflareBotServiceError("Internal BotService returned invalid member warning count")
         if method == "dashboard_submitted_appeals_snapshot":
