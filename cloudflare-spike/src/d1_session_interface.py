@@ -27,7 +27,18 @@ _MAX_SESSION_BYTES = 16_384
 
 
 def _decode_session_payload(plaintext):
-    payload = strict_json_loads(plaintext.decode("utf-8"))
+    try:
+        payload = strict_json_loads(plaintext.decode("utf-8"))
+    except ValueError as exc:
+        # Keep the session adapter's established error contract while sharing
+        # the strict parser implementation with the rest of the Worker spike.
+        message = str(exc)
+        if message == "duplicate JSON object key":
+            raise ValueError("duplicate session JSON key") from exc
+        if message.startswith("non-standard JSON numeric constant: "):
+            constant = message.partition(": ")[2]
+            raise ValueError(f"non-finite session JSON constant: {constant}") from exc
+        raise
     if not isinstance(payload, dict):
         raise ValueError("stored session payload is not an object")
     return payload
