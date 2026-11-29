@@ -56,13 +56,23 @@ class StrictJsonTests(unittest.TestCase):
             b'{"outer":[{"value":1.0e999}]}',
         ):
             with self.subTest(raw=raw):
-                with self.assertRaisesRegex(ValueError, "finite floating-point range"):
+                with self.assertRaisesRegex(ValueError, "supported floating-point range"):
+                    strict_json_loads(raw)
+
+    def test_rejects_floating_point_underflow(self):
+        for raw in (
+            b'{"value":1e-4000}',
+            b'{"value":-1e-4000}',
+            b'{"outer":[{"value":0.1e-9999}]}',
+        ):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(ValueError, "supported floating-point range"):
                     strict_json_loads(raw)
 
     def test_accepts_finite_floating_point_values(self):
         self.assertEqual(
-            strict_json_loads('{"small":1e-300,"regular":-12.5,"exponent":2.5e20}'),
-            {"small": 1e-300, "regular": -12.5, "exponent": 2.5e20},
+            strict_json_loads('{"small":1e-300,"regular":-12.5,"exponent":2.5e20,"subnormal":5e-324,"zero":0e-9999}'),
+            {"small": 1e-300, "regular": -12.5, "exponent": 2.5e20, "subnormal": 5e-324, "zero": 0.0},
         )
 
     def test_rejects_unpaired_surrogates_in_values_and_keys(self):
