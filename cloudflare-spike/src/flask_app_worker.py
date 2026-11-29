@@ -5,6 +5,7 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 
 from __future__ import annotations
 
+import sys
 import time
 
 from flask import Response, g, jsonify, request, session
@@ -113,6 +114,26 @@ class _LazyFlaskWSGI:
         )
 
         if _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true":
+            @app.get("/__spike/runtime/import-boundary")
+            def runtime_import_boundary_probe():
+                forbidden_roots = (
+                    "main",
+                    "core",
+                    "bridge",
+                    "discord",
+                    "pymongo",
+                    "waitress",
+                    "web.internal_bot_service",
+                    "web.in_process_bot_service",
+                )
+                loaded = sorted(
+                    name
+                    for name in sys.modules
+                    if any(name == root or name.startswith(root + ".")
+                           for root in forbidden_roots)
+                )
+                return jsonify({"forbidden_modules_loaded": loaded})
+
             @app.post("/__spike/wsgi-session/write")
             def write_wsgi_session_probe():
                 session["wsgi_roundtrip_probe"] = "persisted-in-d1"
