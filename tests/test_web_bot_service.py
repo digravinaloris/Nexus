@@ -1,3 +1,4 @@
+import pytest
 """Tests for the web-to-bot service boundary."""
 import core
 from web.in_process_bot_service import InProcessBotService
