@@ -75,6 +75,11 @@ class StrictJsonTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unpaired Unicode surrogates"):
                     strict_json_loads(raw)
 
+    def test_rejects_excessive_json_nesting_as_value_error(self):
+        raw = b"[" * 1500 + b"0" + b"]" * 1500
+        with self.assertRaisesRegex(ValueError, "JSON nesting exceeds the supported depth"):
+            strict_json_loads(raw)
+
     def test_accepts_valid_unicode_text(self):
         self.assertEqual(strict_json_loads('{"value":"café 😀"}'), {"value": "café 😀"})
 
