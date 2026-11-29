@@ -37,6 +37,53 @@ from d1_session_interface import (
 
 
 class SessionMetadataTests(unittest.TestCase):
+    def test_response_requires_json_content_type_before_reading_body(self):
+        class UnreadableBody:
+            def getReader(self):
+                raise AssertionError("response body must not be read")
+
+        for content_type in (None, "text/plain", "application/problem+json", "application/jsonp"):
+            with self.subTest(content_type=content_type):
+                headers = {} if content_type is None else {"content-type": content_type}
+                response = type(
+                    "Response",
+                    (),
+                    {"headers": headers, "body": UnreadableBody()},
+                )()
+                with self.assertRaisesRegex(
+                    CloudflareBotServiceError, "non-JSON content type"
+                ):
+                    _read_bounded_response(response)
+
+    def test_response_accepts_json_content_type_with_parameters_and_case(self):
+        class Reader:
+            def __init__(self):
+                self.read_done = False
+
+            def read(self):
+                if self.read_done:
+                    return types.SimpleNamespace(done=True, value=None)
+                self.read_done = True
+                return types.SimpleNamespace(done=False, value=b'{"ok":true}')
+
+        class ByteArray:
+            @staticmethod
+            def new(value):
+                return type("Bytes", (), {"to_bytes": lambda _self: bytes(value)})()
+
+        reader = Reader()
+        response = type(
+            "Response",
+            (),
+            {
+                "headers": {"content-type": "Application/JSON; charset=utf-8"},
+                "body": type("Body", (), {"getReader": lambda _self: reader})(),
+            },
+        )()
+        with patch("bot_service_client.Uint8Array", ByteArray):
+            self.assertEqual(_read_bounded_response(response), b'{"ok":true}')
+
+
     def test_rejects_malformed_content_length_before_reading_body(self):
         class UnreadableBody:
             def getReader(self):
