@@ -1563,6 +1563,126 @@ class SessionMetadataTests(unittest.TestCase):
             self.assertTrue(interface._cookie_secure(app))
 
 
+    def test_oauth_state_sqlite_cas_allows_only_one_concurrent_consumer(self):
+        import sqlite3
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        sid = "S" * 43
+        session_hash = D1SessionInterface._digest(sid)
+        state = "O" * 43
+        barrier = threading.Barrier(2)
+        database_lock = threading.Lock()
+        connection = sqlite3.connect(":memory:", check_same_thread=False)
+        connection.execute(
+            """
+            CREATE TABLE spike_flask_sessions (
+                session_hash TEXT PRIMARY KEY,
+                ciphertext_hex TEXT NOT NULL,
+                nonce_hex TEXT NOT NULL,
+                key_version INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                idle_expires_at INTEGER NOT NULL,
+                revision INTEGER NOT NULL DEFAULT 0,
+                revoked_at INTEGER
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO spike_flask_sessions
+                (session_hash, ciphertext_hex, nonce_hex, key_version,
+                 created_at, expires_at, idle_expires_at, revision)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (session_hash, "aa" * 18, "bb" * 12, 2, 100, 2000, 1500, 3),
+        )
+        connection.commit()
+
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+                self.params = ()
+
+            def bind(self, *params):
+                self.params = params
+                return self
+
+            def first(self):
+                # Both callbacks have completed their local validation and
+                # encryption. Hold them immediately before the real SQL CAS.
+                barrier.wait(timeout=5)
+                with database_lock:
+                    cursor = connection.execute(self.sql, self.params)
+                    row = cursor.fetchone()
+                    connection.commit()
+                return None if row is None else {"revision": row[0]}
+
+        class Database:
+            def prepare(self, sql):
+                return Statement(sql)
+
+        interface = D1SessionInterface(
+            db_getter=Database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        sessions = [
+            D1ServerSession(
+                {
+                    "oauth_state": state,
+                    "oauth_state_created_at": 950,
+                    "oauth_code_verifier": "v" * 86,
+                    "user_id": "123",
+                },
+                sid=sid,
+                created_at=100,
+                expires_at=2000,
+                idle_expires_at=1500,
+                revision=3,
+            )
+            for _ in range(2)
+        ]
+
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch.object(
+                interface,
+                "_encrypt",
+                return_value=(session_hash, "cc" * 18, "dd" * 12, 2),
+            ):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    results = list(
+                        pool.map(
+                            lambda session: interface.consume_oauth_state(session, state),
+                            sessions,
+                        )
+                    )
+
+        self.assertEqual(sorted(results), [False, True])
+        self.assertEqual(
+            [session.revision for session in sessions].count(4), 1
+        )
+        self.assertEqual(
+            [session.revision for session in sessions].count(3), 1
+        )
+        winner = sessions[results.index(True)]
+        loser = sessions[results.index(False)]
+        self.assertNotIn("oauth_state", winner)
+        self.assertNotIn("oauth_code_verifier", winner)
+        self.assertEqual(loser.get("oauth_state"), state)
+        self.assertEqual(loser.get("oauth_code_verifier"), "v" * 86)
+
+        stored = connection.execute(
+            """
+            SELECT ciphertext_hex, nonce_hex, key_version, revision
+            FROM spike_flask_sessions WHERE session_hash = ?
+            """,
+            (session_hash,),
+        ).fetchone()
+        self.assertEqual(stored, ("cc" * 18, "dd" * 12, 2, 4))
+        connection.close()
+
     def test_oauth_state_concurrent_callbacks_only_one_consumes_revision(self):
         import threading
         from concurrent.futures import ThreadPoolExecutor
