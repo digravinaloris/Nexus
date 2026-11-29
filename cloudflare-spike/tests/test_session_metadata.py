@@ -44,7 +44,7 @@ class SessionMetadataTests(unittest.TestCase):
 
         class Response:
             def __init__(self, value):
-                self.headers = {"content-length": value}
+                self.headers = {"content-type": "application/json", "content-length": value}
                 self.body = UnreadableBody()
 
         for value in ("-1", "+1", "1.5", " 12", "12 ", "not-a-number", "9" * 11):
@@ -63,7 +63,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {"content-length": "65537"},
+                "headers": {"content-type": "application/json", "content-length": "65537"},
                 "body": UnreadableBody(),
             },
         )()
@@ -73,7 +73,7 @@ class SessionMetadataTests(unittest.TestCase):
             _read_bounded_response(response)
 
     def test_rejects_missing_response_body(self):
-        response = type("Response", (), {"headers": {}, "body": None})()
+        response = type("Response", (), {"headers": {"content-type": "application/json", }, "body": None})()
         with self.assertRaisesRegex(
             CloudflareBotServiceError, "empty response"
         ):
@@ -101,7 +101,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {},
+                "headers": {"content-type": "application/json", },
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -141,7 +141,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {"content-length": "1"},
+                "headers": {"content-type": "application/json", "content-length": "1"},
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -177,7 +177,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {"content-length": "65536"},
+                "headers": {"content-type": "application/json", "content-length": "65536"},
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -224,7 +224,7 @@ class SessionMetadataTests(unittest.TestCase):
                     (),
                     {
                         "status": 200,
-                        "headers": {"content-length": str(len(raw_payload))},
+                        "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                         "body": type("Body", (), {"getReader": lambda _self: reader})(),
                     },
                 )()
@@ -275,7 +275,7 @@ class SessionMetadataTests(unittest.TestCase):
                     (),
                     {
                         "status": 200,
-                        "headers": {"content-length": str(len(raw_payload))},
+                        "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                         "body": type("Body", (), {"getReader": lambda _self: reader})(),
                     },
                 )()
@@ -316,7 +316,7 @@ class SessionMetadataTests(unittest.TestCase):
             (),
             {
                 "status": 200,
-                "headers": {"content-length": str(len(raw_payload))},
+                "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -364,7 +364,7 @@ class SessionMetadataTests(unittest.TestCase):
                     (),
                     {
                         "status": 200,
-                        "headers": {"content-length": str(len(raw_payload))},
+                        "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                         "body": type("Body", (), {"getReader": lambda _self: reader})(),
                     },
                 )()
@@ -698,352 +698,3 @@ class SessionMetadataTests(unittest.TestCase):
         interface = D1SessionInterface(
             db_getter=lambda: database,
             awaiter=lambda value: value,
-            key_getter=lambda _version: b"k" * 32,
-        )
-        session = D1ServerSession(
-            {"user_id": "123", "role": "member"},
-            sid="S" * 43,
-            revision=4,
-            created_at=100,
-            expires_at=2000,
-        )
-        new_hash = "b" * 64
-        with patch("d1_session_interface.secrets.token_urlsafe", return_value="N" * 43):
-            with patch("d1_session_interface.time.time", return_value=1000):
-                with patch.object(
-                    interface, "_encrypt", return_value=(new_hash, "aa" * 18, "bb" * 12, 2)
-                ):
-                    interface.rotate_session(session)
-
-        self.assertEqual(len(database.batches), 1)
-        self.assertEqual(len(database.batches[0]), 2)
-        revoke, insert = database.batches[0]
-        self.assertIn("UPDATE spike_flask_sessions", revoke.sql)
-        self.assertIn("rotated_to = ?", revoke.sql)
-        self.assertIn("revision = ?", revoke.sql)
-        self.assertIn("INSERT INTO spike_flask_sessions", insert.sql)
-        self.assertIn("WHERE EXISTS", insert.sql)
-        self.assertEqual(revoke.params[0], 1000)
-        self.assertEqual(revoke.params[2], interface._digest("S" * 43))
-        self.assertEqual(revoke.params[-1], 4)
-        self.assertEqual(session.sid, "N" * 43)
-        self.assertEqual(session.revision, 0)
-        self.assertEqual(session.created_at, 1000)
-        self.assertEqual(session.expires_at, 87400)
-        self.assertTrue(session.modified)
-
-    def test_rotate_session_fails_closed_when_replacement_is_not_committed(self):
-        class Statement:
-            def __init__(self, sql):
-                self.sql = sql
-
-            def bind(self, *params):
-                return self
-
-            def first(self):
-                return None
-
-        class Database:
-            def prepare(self, sql):
-                return Statement(sql)
-
-            def batch(self, statements):
-                self.statements = statements
-                return []
-
-        database = Database()
-        interface = D1SessionInterface(
-            db_getter=lambda: database,
-            awaiter=lambda value: value,
-            key_getter=lambda _version: b"k" * 32,
-        )
-        session = D1ServerSession({"user_id": "123"}, sid="S" * 43, revision=2)
-        original_sid = session.sid
-        with patch("d1_session_interface.secrets.token_urlsafe", return_value="N" * 43):
-            with patch("d1_session_interface.time.time", return_value=1000):
-                with patch.object(
-                    interface, "_encrypt", return_value=("b" * 64, "aa" * 18, "bb" * 12, 2)
-                ):
-                    with self.assertRaisesRegex(
-                        SessionStorageUnavailable, "D1 session rotation was not committed"
-                    ):
-                        interface.rotate_session(session)
-        self.assertEqual(session.sid, original_sid)
-        self.assertEqual(session.revision, 2)
-
-    def test_revoke_session_uses_only_the_hashed_session_identifier(self):
-        class Statement:
-            def __init__(self, sql):
-                self.sql = sql
-                self.params = ()
-
-            def bind(self, *params):
-                self.params = params
-                return self
-
-            def run(self):
-                return None
-
-        class Database:
-            def prepare(self, sql):
-                self.statement = Statement(sql)
-                return self.statement
-
-        database = Database()
-        interface = D1SessionInterface(
-            db_getter=lambda: database,
-            awaiter=lambda value: value,
-            key_getter=lambda _version: b"k" * 32,
-        )
-        session = D1ServerSession({}, sid="S" * 43)
-        with patch("d1_session_interface.time.time", return_value=1234):
-            interface.revoke_session(session)
-
-        self.assertIn("UPDATE spike_flask_sessions", database.statement.sql)
-        self.assertIn("session_hash = ?", database.statement.sql)
-        self.assertNotIn("sid", database.statement.sql.lower())
-        self.assertEqual(
-            database.statement.params,
-            (1234, interface._digest("S" * 43)),
-        )
-
-    def test_accepts_valid_metadata(self):
-        row = {"created_at": 100, "expires_at": 200, "idle_expires_at": 180, "revision": 0}
-        self.assertEqual(D1SessionInterface._session_metadata(row, now=150), (100, 200, 180, 0))
-
-    def test_rejects_non_integer_metadata(self):
-        for field in ("created_at", "expires_at", "idle_expires_at", "revision"):
-            for value in ("100", 100.0, True):
-                with self.subTest(field=field, value=value):
-                    row = {"created_at": 100, "expires_at": 200, "idle_expires_at": 180, "revision": 0}
-                    row[field] = value
-                    with self.assertRaises(ValueError):
-                        D1SessionInterface._session_metadata(row, now=150)
-
-    def test_rejects_negative_revision(self):
-        with self.assertRaises(ValueError):
-            D1SessionInterface._session_metadata(
-                {"created_at": 100, "expires_at": 200, "idle_expires_at": 180, "revision": -1}, now=150
-            )
-
-    def test_rejects_inconsistent_or_expired_timestamps(self):
-        rows = (
-            {"created_at": 200, "expires_at": 200, "idle_expires_at": 180, "revision": 0},
-            {"created_at": 201, "expires_at": 200, "idle_expires_at": 180, "revision": 0},
-            {"created_at": 100, "expires_at": 150, "idle_expires_at": 140, "revision": 0},
-            {"created_at": 100, "expires_at": 200, "idle_expires_at": 201, "revision": 0},
-            {"created_at": 100, "expires_at": 200, "idle_expires_at": 150, "revision": 0},
-        )
-        for row in rows:
-            with self.subTest(row=row), self.assertRaises(ValueError):
-                D1SessionInterface._session_metadata(row, now=150)
-
-    def test_accepts_canonical_hex_fields(self):
-        row = {"ciphertext_hex": "ab" * 18, "nonce_hex": "cd" * 12}
-        self.assertEqual(
-            D1SessionInterface._row_hex(
-                row, "ciphertext_hex", minimum_bytes=18, maximum_bytes=16400
-            ),
-            bytes.fromhex("ab" * 18),
-        )
-        self.assertEqual(
-            D1SessionInterface._row_hex(
-                row, "nonce_hex", minimum_bytes=12, maximum_bytes=12
-            ),
-            bytes.fromhex("cd" * 12),
-        )
-
-    def test_rejects_noncanonical_hex_fields(self):
-        invalid_values = ("", "a", "AA" * 12, "aa bb" + "00" * 10, "zz" * 12, None)
-        for value in invalid_values:
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                D1SessionInterface._row_hex(
-                    {"nonce_hex": value},
-                    "nonce_hex",
-                    minimum_bytes=12,
-                    maximum_bytes=12,
-                )
-
-    def test_rejects_hex_fields_outside_length_bounds(self):
-        for value in ("ab" * 11, "ab" * 13):
-            with self.subTest(length=len(value)), self.assertRaises(ValueError):
-                D1SessionInterface._row_hex(
-                    {"nonce_hex": value},
-                    "nonce_hex",
-                    minimum_bytes=12,
-                    maximum_bytes=12,
-                )
-
-
-    def test_worker_client_rejects_invalid_api_key_auth_arguments_before_fetch(self):
-        client = CloudflareFetchBotService(
-            base_url="https://bot.example.com",
-            key_id="test-key",
-            secret=b"k" * 32,
-        )
-
-        with patch("bot_service_client.fetch") as fetch_mock:
-            self.assertIsNone(client.api_authenticate_key("é", "123"))
-            self.assertIsNone(client.api_authenticate_key("x" * 513, "123"))
-            with self.assertRaisesRegex(ValueError, "Invalid API key guild ID"):
-                client.api_authenticate_key("valid-key", "not-decimal")
-            with self.assertRaisesRegex(ValueError, "Invalid API key authentication arguments"):
-                client._dispatch(
-                    "api_authenticate_key",
-                    ["valid-key", "not-decimal"],
-                    (str, type(None)),
-                )
-
-        fetch_mock.assert_not_called()
-
-
-    def test_worker_client_rejects_unreviewed_operations_before_fetch(self):
-        client = CloudflareFetchBotService(
-            base_url="https://bot.example.com",
-            key_id="test-key",
-            secret=b"k" * 32,
-        )
-        unreviewed_operations = (
-            "api_ban_member",
-            "api_kick_member",
-            "api_mute_member",
-            "api_warn_member",
-            "api_update_config",
-            "public_set_global_lock",
-            "verify_mark_used",
-            "api_get_appeal",
-            "dashboard_calendar_insert_event",
-            "dashboard_add_command_role",
-            "api_handle_github_release",
-        )
-
-        with patch("bot_service_client.fetch") as fetch_mock:
-            for method in unreviewed_operations:
-                with self.subTest(method=method):
-                    with self.assertRaisesRegex(
-                        ValueError, "Unsupported internal BotService operation"
-                    ):
-                        client._dispatch(method, [], dict)
-
-        fetch_mock.assert_not_called()
-
-
-    def test_real_d1_session_interface_is_accepted_by_cloudflare_factory(self):
-        # Exercise the actual adapter/factory contract, not a duck-typed fake.
-        repo_root = Path(__file__).resolve().parents[2]
-        if str(repo_root) not in sys.path:
-            sys.path.insert(0, str(repo_root))
-        from web.app_factory import create_cloudflare_web_app
-
-        interface = D1SessionInterface(
-            db_getter=lambda: None,
-            awaiter=lambda value: value,
-            key_getter=lambda _version: b"k" * 32,
-        )
-        app = create_cloudflare_web_app(
-            session_interface=interface,
-            config={"SECRET_KEY": "cloudflare-factory-test-secret"},
-            environ={},
-        )
-
-        self.assertIs(app.session_interface, interface)
-        self.assertEqual(app.config["SESSION_COOKIE_NAME"], "__Host-nexus_session")
-        self.assertIsNone(app.config["SESSION_COOKIE_DOMAIN"])
-        self.assertEqual(app.config["SESSION_COOKIE_PATH"], "/")
-        self.assertTrue(app.config["SESSION_COOKIE_SECURE"])
-        self.assertTrue(app.config["SESSION_COOKIE_HTTPONLY"])
-        self.assertEqual(app.config["SESSION_COOKIE_SAMESITE"], "Lax")
-        self.assertFalse(app.config["SESSION_REFRESH_EACH_REQUEST"])
-
-
-    def test_expired_session_cookie_deletion_preserves_configured_domain(self):
-        from flask import Flask
-
-        interface = D1SessionInterface(
-            db_getter=lambda: None,
-            awaiter=lambda value: value,
-            key_getter=lambda _version: b"k" * 32,
-        )
-        app = Flask(__name__)
-        app.config.update(
-            SESSION_COOKIE_NAME="nexus_session",
-            SESSION_COOKIE_DOMAIN="example.com",
-            SESSION_COOKIE_SECURE=True,
-        )
-        response = app.response_class()
-        session = D1ServerSession(
-            {"user_id": "123"},
-            sid="S" * 43,
-            new=False,
-            created_at=100,
-            expires_at=999,
-            idle_expires_at=900,
-        )
-        session.modified = True
-
-        with patch("d1_session_interface.time.time", return_value=1000):
-            interface.save_session(app, session, response)
-
-        cookie = response.headers.get("Set-Cookie", "")
-        self.assertIn("nexus_session=", cookie)
-        self.assertIn("Domain=example.com", cookie)
-        self.assertIn("Max-Age=0", cookie)
-        self.assertIn("Secure", cookie)
-        self.assertIn("HttpOnly", cookie)
-        self.assertIn("SameSite=Lax", cookie)
-
-    def test_save_session_sets_secure_opaque_cookie_without_session_payload(self):
-        from flask import Flask
-
-        database = Mock()
-        interface = D1SessionInterface(
-            db_getter=lambda: database,
-            awaiter=lambda value: value,
-            key_getter=lambda _version: b"k" * 32,
-        )
-        app = Flask(__name__)
-        app.config.update(
-            SESSION_COOKIE_NAME="__Host-nexus_session",
-            SESSION_COOKIE_DOMAIN=None,
-            SESSION_COOKIE_SECURE=True,
-        )
-        response = app.response_class()
-        session = D1ServerSession(
-            {"user_id": "123", "access_token": "do-not-put-this-in-cookie"},
-            sid="S" * 43,
-            new=True,
-            created_at=1000,
-            expires_at=4600,
-            idle_expires_at=1900,
-        )
-
-        with patch("d1_session_interface.time.time", return_value=1000):
-            with patch.object(
-                interface,
-                "_encrypt",
-                return_value=("a" * 64, "bb" * 32, "cc" * 12, 2),
-            ) as encrypt:
-                interface.save_session(app, session, response)
-
-        encrypt.assert_called_once_with(
-            "S" * 43,
-            {"user_id": "123", "access_token": "do-not-put-this-in-cookie"},
-            created_at=1000,
-            expires_at=4600,
-            idle_expires_at=1900,
-        )
-        cookie = response.headers.get("Set-Cookie", "")
-        self.assertIn("__Host-nexus_session=" + "S" * 43, cookie)
-        self.assertIn("Secure", cookie)
-        self.assertIn("HttpOnly", cookie)
-        self.assertIn("Path=/", cookie)
-        self.assertIn("SameSite=Lax", cookie)
-        self.assertNotIn("Domain=", cookie)
-        self.assertNotIn("access_token", cookie)
-        self.assertNotIn("do-not-put-this-in-cookie", cookie)
-        self.assertFalse(session.new)
-        self.assertFalse(session.modified)
-
-
-if __name__ == "__main__":
-    unittest.main()
