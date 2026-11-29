@@ -228,6 +228,7 @@ class CloudflareFetchBotService:
                 or len(args) not in {1, 2}
                 or not isinstance(args[0], str)
                 or not args[0].isascii()
+                or any(not 0x21 <= ord(character) <= 0x7E for character in args[0])
                 or not 1 <= len(args[0]) <= 512
                 or (len(args) == 2 and not valid_id(args[1]))
             ):
