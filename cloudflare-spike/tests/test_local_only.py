@@ -39,6 +39,24 @@ class LocalOnlyRouteTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(local_test_route_allowed(path, None))
 
+    def test_all_fixture_subpaths_are_gated_even_when_unlisted(self):
+        # The gate must protect new fixture routes automatically, without
+        # requiring every future path to be added to the explicit path set.
+        for path in (
+            "/__spike/new-probe",
+            "/__spike/admin/export",
+            "/__spike/health",
+            "/__spike/flask-session/unknown-action",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(local_test_route_allowed(path, None))
+                self.assertFalse(
+                    local_test_route_allowed(path, types.SimpleNamespace(SPIKE_LOCAL_TEST_MODE="TRUE"))
+                )
+                self.assertTrue(
+                    local_test_route_allowed(path, types.SimpleNamespace(SPIKE_LOCAL_TEST_MODE="true"))
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
