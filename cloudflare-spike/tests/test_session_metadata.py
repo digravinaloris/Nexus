@@ -62,7 +62,7 @@ class SessionMetadataTests(unittest.TestCase):
             "https://%65xample.com",
             "https://bad host.example.com",
             "https://example.com:0",
-            "https://example.com\\\\evil.test",
+            "https://example.com\\evil.test",
             "https://example.com\\r\\n.evil.test",
         )
         for base_url in invalid_urls:

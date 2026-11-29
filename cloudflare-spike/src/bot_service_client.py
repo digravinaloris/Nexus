@@ -39,7 +39,7 @@ def _valid_origin_hostname(hostname: str) -> bool:
     """Accept only unambiguous ASCII DNS names or canonical IP literals."""
     if not isinstance(hostname, str) or not hostname or not hostname.isascii():
         return False
-    if len(hostname) > 253 or any(character in hostname for character in ("%", "\\\\")):
+    if len(hostname) > 253 or any(character in hostname for character in ("%", "\\")):
         return False
     try:
         ipaddress.ip_address(hostname)
@@ -56,6 +56,7 @@ def _valid_origin_hostname(hostname: str) -> bool:
         all(label_pattern.fullmatch(label) is not None for label in labels)
         and any(character.isalpha() for character in labels[-1])
     )
+
 
 def _valid_public_template_detail(item):
     required = {"code", "name", "created_guild_name", "created_at", "snapshot"}
@@ -163,6 +164,11 @@ class CloudflareFetchBotService:
         secret: bytes,
         allow_local_http: bool = False,
     ):
+        if isinstance(base_url, str) and any(
+            character == "\\\\" or ord(character) <= 0x20 or ord(character) == 0x7F
+            for character in base_url
+        ):
+            raise ValueError("BotService URL must be an HTTPS origin")
         parsed = urlsplit(base_url) if isinstance(base_url, str) else None
         local_http = (
             parsed is not None
