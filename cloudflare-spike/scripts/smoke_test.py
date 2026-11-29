@@ -44,6 +44,20 @@ def call_text(path: str, method: str = "GET"):
         )
 
 
+def call_raw(path: str, body: bytes, method: str = "POST"):
+    request = Request(
+        f"{BASE_URL}{path}",
+        data=body,
+        headers={"Content-Type": "application/octet-stream"},
+        method=method,
+    )
+    try:
+        with urlopen(request, timeout=10) as response:
+            return response.status
+    except HTTPError as error:
+        return error.code
+
+
 def call_with_cookie(
     path: str,
     method: str = "GET",
@@ -179,6 +193,16 @@ def main():
         and error_headers.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
         and error_headers.get("Content-Security-Policy") == "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         f"Worker error response is missing browser security headers: {dict(error_headers)}",
+    )
+
+    # Reject oversized request bodies at Flask's request boundary, before
+    # route handlers materialize them in memory.
+    oversized_status = call_raw(
+        "/internal/v1/dispatch", b"x" * (1_048_576 + 1)
+    )
+    require(
+        oversized_status == 413,
+        f"Worker accepted an oversized request body: HTTP {oversized_status}",
     )
 
     status, setup = call("/__spike/setup", "POST", {})
