@@ -41,6 +41,11 @@ jobs:
           set -euo pipefail
           printf 'SPIKE_TEST_ENCRYPTION_KEY_V1=%s\n' "$(openssl rand -hex 32)" > .dev.vars
           printf 'SPIKE_TEST_ENCRYPTION_KEY_V2=%s\n' "$(openssl rand -hex 32)" >> .dev.vars
+          printf 'NEXUS_SESSION_ENCRYPTION_KEY_V1=%s\n' "$(openssl rand -hex 32)" >> .dev.vars
+          printf 'NEXUS_SESSION_ENCRYPTION_KEY_V2=%s\n' "$(openssl rand -hex 32)" >> .dev.vars
+          printf 'NEXUS_SESSION_ACTIVE_KEY_VERSION=2\n' >> .dev.vars
+          printf 'FLASK_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" >> .dev.vars
+          printf 'NEXUS_REQUIRE_SERVER_SIDE_SESSIONS=true\n' >> .dev.vars
           test_hmac_secret="$(openssl rand -hex 32)"
           printf 'SPIKE_TEST_BOT_SERVICE_HMAC_SECRET=%s\n' "$test_hmac_secret" >> .dev.vars
           printf '%s\n' 'NEXUS_PUBLIC_STATUS_ENABLED=true' >> .dev.vars
@@ -53,7 +58,12 @@ jobs:
           printf '%s\n' 'SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP=true' >> .dev.vars
           uv run pywrangler dev --ip 127.0.0.1 --port 8787 > /tmp/nexus-worker-spike.log 2>&1 &
           worker_pid=$!
+          flask_worker_pid=""
           cleanup() {
+            if [ -n "$flask_worker_pid" ]; then
+              kill "$flask_worker_pid" 2>/dev/null || true
+              wait "$flask_worker_pid" 2>/dev/null || true
+            fi
             kill "$worker_pid" 2>/dev/null || true
             wait "$worker_pid" 2>/dev/null || true
           }
@@ -75,5 +85,30 @@ jobs:
 
           if ! uv run python scripts/smoke_test.py; then
             cat /tmp/nexus-worker-spike.log
+            exit 1
+          fi
+
+          mkdir -p public
+          cp ../Nexus.png public/Nexus.png
+
+          uv run pywrangler dev --config wrangler.flask.jsonc --ip 127.0.0.1 --port 8788 > /tmp/nexus-flask-wsgi-spike.log 2>&1 &
+          flask_worker_pid=$!
+
+          flask_ready=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error http://127.0.0.1:8788/ >/dev/null 2>&1; then
+              flask_ready=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$flask_ready" -ne 1 ]; then
+            cat /tmp/nexus-flask-wsgi-spike.log
+            exit 1
+          fi
+
+          if ! uv run python scripts/smoke_flask_wsgi.py; then
+            cat /tmp/nexus-flask-wsgi-spike.log
             exit 1
           fi

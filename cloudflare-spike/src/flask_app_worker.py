@@ -1,0 +1,141 @@
+"""Isolated WSGI entrypoint for the staged, real Nexus Flask application.
+
+This is an opt-in local spike. The active native Worker entrypoint is unchanged.
+"""
+
+from __future__ import annotations
+
+from flask import Response, g, request
+from pyodide.ffi import run_sync
+from workers import wsgi
+
+from bot_service_client import CloudflareFetchBotService
+from d1_session_interface import D1SessionInterface
+from web.app_factory import create_cloudflare_web_app
+
+
+_RUNTIME_SETTINGS = (
+    "FLASK_SECRET_KEY",
+    "DISCORD_CLIENT_ID",
+    "DISCORD_CLIENT_SECRET",
+    "DISCORD_REDIRECT_URI",
+    "API_KEY",
+    "TOTP_SECRET",
+    "TURNSTILE_SITE_KEY",
+    "TURNSTILE_SECRET_KEY",
+    "GITHUB_RELEASE_WEBHOOK_SECRET",
+    "PUBLIC_BASE_URL",
+    "NEXUS_REQUIRE_SERVER_SIDE_SESSIONS",
+)
+
+
+def _string_setting(env, name: str, default: str = "") -> str:
+    value = getattr(env, name, default)
+    return default if value is None else str(value)
+
+
+def _worker_env():
+    return request.environ["workers.env"]
+
+
+def _db():
+    return _worker_env().DB
+
+
+def _session_key(version: int) -> bytes:
+    raw = _string_setting(_worker_env(), f"NEXUS_SESSION_ENCRYPTION_KEY_V{version}")
+    try:
+        key = bytes.fromhex(raw)
+    except ValueError as exc:
+        raise RuntimeError("Nexus session encryption key is malformed") from exc
+    if len(key) != 32:
+        raise RuntimeError("Nexus session encryption key must contain 32 bytes")
+    return key
+
+
+class _RequestBotService:
+    """Resolve the signed Worker Fetch client from the current request bindings."""
+
+    def __getattr__(self, method_name):
+        def invoke(*args, **kwargs):
+            client = getattr(g, "_nexus_cloudflare_bot_service", None)
+            if client is None:
+                env = _worker_env()
+                secret_hex = _string_setting(env, "NEXUS_BOT_SERVICE_HMAC_SECRET")
+                try:
+                    secret = bytes.fromhex(secret_hex)
+                except ValueError as exc:
+                    raise RuntimeError("BotService HMAC secret is malformed") from exc
+                client = CloudflareFetchBotService(
+                    base_url=_string_setting(env, "NEXUS_BOT_SERVICE_URL"),
+                    key_id=_string_setting(env, "NEXUS_BOT_SERVICE_KEY_ID"),
+                    secret=secret,
+                    allow_local_http=(
+                        _string_setting(env, "SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP") == "true"
+                    ),
+                )
+                g._nexus_cloudflare_bot_service = client
+            return getattr(client, method_name)(*args, **kwargs)
+
+        return invoke
+
+
+class _LazyFlaskWSGI:
+    """Build the real Flask app on the first WSGI request, when bindings exist."""
+
+    def __init__(self):
+        self._app = None
+
+    def _build(self, worker_env):
+        runtime_env = {
+            name: _string_setting(worker_env, name)
+            for name in _RUNTIME_SETTINGS
+        }
+        active_key_version = _string_setting(
+            worker_env, "NEXUS_SESSION_ACTIVE_KEY_VERSION", "2"
+        )
+        if not active_key_version.isascii() or not active_key_version.isdecimal():
+            raise RuntimeError("Nexus session active key version is invalid")
+
+        session_interface = D1SessionInterface(
+            db_getter=_db,
+            awaiter=run_sync,
+            key_getter=_session_key,
+            active_key_version=int(active_key_version),
+        )
+        app = create_cloudflare_web_app(
+            session_interface=session_interface,
+            environ=runtime_env,
+            bot_service=_RequestBotService(),
+        )
+
+        @app.before_request
+        def serve_favicon_from_worker_assets():
+            if request.path != "/favicon.ico":
+                return None
+            assets = _worker_env().ASSETS
+            asset_response = run_sync(
+                assets.fetch("https://assets.local/Nexus.png")
+            )
+            body = run_sync(asset_response.bytes())
+            content_type = asset_response.headers.get("Content-Type", "image/png")
+            return Response(
+                body,
+                status=asset_response.status,
+                headers={"Content-Type": content_type},
+            )
+
+        return app
+
+    def __call__(self, environ, start_response):
+        if self._app is None:
+            worker_env = environ.get("workers.env")
+            if worker_env is None:
+                raise RuntimeError("Cloudflare Worker bindings are missing from WSGI environ")
+            self._app = self._build(worker_env)
+        return self._app(environ, start_response)
+
+
+# Cloudflare's WSGI bridge receives a standard WSGI callable. The app itself is
+# initialized lazily so Worker bindings are available before secrets are read.
+Default = wsgi.entrypoint(_LazyFlaskWSGI())
