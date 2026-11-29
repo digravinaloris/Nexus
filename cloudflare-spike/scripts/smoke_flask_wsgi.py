@@ -149,6 +149,24 @@ def main():
     require(len(oauth_cookie) == 1, "OAuth state probe did not issue one session cookie")
     oauth_morsel = next(iter(oauth_cookie.values()))
     oauth_cookie_header = f"{oauth_morsel.key}={oauth_morsel.value}"
+    require(
+        len(oauth_morsel.value) == 43
+        and all(character.isalnum() or character in "_-" for character in oauth_morsel.value),
+        "OAuth session cookie is not a 256-bit opaque URL-safe token",
+    )
+    require(
+        oauth_morsel["secure"]
+        and oauth_morsel["httponly"]
+        and oauth_morsel["samesite"].lower() == "lax"
+        and oauth_morsel["path"] == "/"
+        and not oauth_morsel["domain"],
+        "OAuth session cookie security attributes changed",
+    )
+    require(
+        oauth_state not in oauth_cookie_header
+        and "v" * 86 not in oauth_cookie_header,
+        "OAuth state or PKCE verifier leaked into the browser cookie",
+    )
 
     # Submit two callback-consume requests simultaneously using copies of the same
     # opaque cookie. D1 revision CAS must allow exactly one to consume the state.
