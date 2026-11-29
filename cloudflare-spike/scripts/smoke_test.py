@@ -1241,6 +1241,14 @@ def main():
         status == 200 and fetch_dashboard_overview.get("result") == expected_dashboard_overview,
         f"Signed dashboard overview snapshot failed: {fetch_dashboard_overview}",
     )
+
+    status, overview_without_ticket_category = call(
+        "/__spike/fetch-client/dashboard_overview_snapshot_without_ticket_category", "POST", {}
+    )
+    require(
+        status == 200 and overview_without_ticket_category.get("result") == expected_dashboard_overview,
+        f"Dashboard overview rejected a missing optional ticket category: {overview_without_ticket_category}",
+    )
     status, invalid_dashboard_overview = call("/__spike/fetch-client/dashboard_overview_snapshot_invalid", "POST", {})
     require(
         status == 503 and invalid_dashboard_overview.get("error") == "local Worker Fetch transport unavailable",
