@@ -1223,6 +1223,15 @@ class CloudflareFetchBotService:
             raise ValueError("Invalid submitted appeals limit")
         return self._dispatch("dashboard_submitted_appeals_snapshot", [guild_id, limit], list)
 
+    def api_appeal_snapshot(self, token: str) -> dict | None:
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid appeal snapshot token")
+        return self._dispatch("api_appeal_snapshot", [token], (dict, type(None)))
+
     def api_member_warnings(self, guild_id: str, user_id: str) -> int:
         for value in (guild_id, user_id):
             if not isinstance(value, str) or re.fullmatch(r"[0-9]{1,20}", value) is None:
