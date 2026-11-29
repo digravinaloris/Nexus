@@ -132,6 +132,19 @@ def main():
         f"Public status response is missing browser security headers: {dict(status_headers)}",
     )
 
+    # Security headers must also cover Flask-generated error responses, not
+    # only successful public pages.
+    error_status, _, _, error_headers = call_text("/__missing_security_header_probe__")
+    require(
+        error_status == 404
+        and error_headers.get("X-Content-Type-Options") == "nosniff"
+        and error_headers.get("X-Frame-Options") == "DENY"
+        and error_headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+        and error_headers.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
+        and error_headers.get("Content-Security-Policy") == "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+        f"Worker error response is missing browser security headers: {dict(error_headers)}",
+    )
+
     status, setup = call("/__spike/setup", "POST", {})
     require(status == 200 and setup.get("ready"), f"D1 schema setup failed: {setup}")
 
