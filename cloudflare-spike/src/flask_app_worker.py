@@ -5,7 +5,7 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 
 from __future__ import annotations
 
-from flask import g, request
+from flask import Response, g, request
 from pyodide.ffi import run_sync
 from workers import wsgi
 
@@ -103,11 +103,29 @@ class _LazyFlaskWSGI:
             key_getter=_session_key,
             active_key_version=int(active_key_version),
         )
-        return create_cloudflare_web_app(
+        app = create_cloudflare_web_app(
             session_interface=session_interface,
             environ=runtime_env,
             bot_service=_RequestBotService(),
         )
+
+        @app.before_request
+        def serve_favicon_from_worker_assets():
+            if request.path != "/favicon.ico":
+                return None
+            assets = _worker_env().ASSETS
+            asset_response = run_sync(
+                assets.fetch("https://assets.local/Nexus.png")
+            )
+            body = run_sync(asset_response.bytes())
+            content_type = asset_response.headers.get("Content-Type", "image/png")
+            return Response(
+                body,
+                status=asset_response.status,
+                headers={"Content-Type": content_type},
+            )
+
+        return app
 
     def __call__(self, environ, start_response):
         if self._app is None:
