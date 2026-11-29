@@ -1417,7 +1417,7 @@ def test_public_appeal_form_snapshot_uses_signed_transport_and_allowlisted_dto()
         headers=session.calls[0][1]["headers"])
 
 
-@pytest.mark.parametrize("token", ["", "contains space", "line\\nbreak", "x" * 257, 123])
+@pytest.mark.parametrize("token", ["", "contains space", "line\nbreak", "x" * 257, 123])
 def test_public_appeal_form_snapshot_rejects_invalid_tokens_before_transport(token):
     session = FakeSession()
     with pytest.raises(ValueError, match="token"):
