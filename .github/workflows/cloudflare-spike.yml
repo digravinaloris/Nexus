@@ -31,23 +31,26 @@ jobs:
       - name: Stage reviewed production Flask source and assets
         working-directory: cloudflare-spike
         run: uv run python scripts/stage_flask_app.py
+      - name: Smoke test staged real Flask application
+        working-directory: cloudflare-spike
+        run: uv run python scripts/smoke_staged_flask_app.py
       - name: Start local Worker and test D1
         working-directory: cloudflare-spike
         shell: bash
         run: |
           set -euo pipefail
-          printf 'SPIKE_TEST_ENCRYPTION_KEY_V1=%s\n' "$(openssl rand -hex 32)" > .dev.vars
-          printf 'SPIKE_TEST_ENCRYPTION_KEY_V2=%s\n' "$(openssl rand -hex 32)" >> .dev.vars
+          printf 'SPIKE_TEST_ENCRYPTION_KEY_V1=%s\\n' "$(openssl rand -hex 32)" > .dev.vars
+          printf 'SPIKE_TEST_ENCRYPTION_KEY_V2=%s\\n' "$(openssl rand -hex 32)" >> .dev.vars
           test_hmac_secret="$(openssl rand -hex 32)"
-          printf 'SPIKE_TEST_BOT_SERVICE_HMAC_SECRET=%s\n' "$test_hmac_secret" >> .dev.vars
-          printf '%s\n' 'NEXUS_PUBLIC_STATUS_ENABLED=true' >> .dev.vars
-          printf '%s\n' 'NEXUS_PUBLIC_APPEAL_READ_ENABLED=true' >> .dev.vars
-          printf '%s\n' 'NEXUS_PUBLIC_VERIFY_READ_ENABLED=true' >> .dev.vars
-          printf '%s\n' 'NEXUS_BOT_SERVICE_URL=http://127.0.0.1:8787' >> .dev.vars
-          printf '%s\n' 'NEXUS_BOT_SERVICE_KEY_ID=spike-test' >> .dev.vars
-          printf 'NEXUS_BOT_SERVICE_HMAC_SECRET=%s\n' "$test_hmac_secret" >> .dev.vars
-          printf 'SPIKE_LOCAL_TEST_MODE=true\n' >> .dev.vars
-          printf '%s\n' 'SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP=true' >> .dev.vars
+          printf 'SPIKE_TEST_BOT_SERVICE_HMAC_SECRET=%s\\n' "$test_hmac_secret" >> .dev.vars
+          printf '%s\\n' 'NEXUS_PUBLIC_STATUS_ENABLED=true' >> .dev.vars
+          printf '%s\\n' 'NEXUS_PUBLIC_APPEAL_READ_ENABLED=true' >> .dev.vars
+          printf '%s\\n' 'NEXUS_PUBLIC_VERIFY_READ_ENABLED=true' >> .dev.vars
+          printf '%s\\n' 'NEXUS_BOT_SERVICE_URL=http://127.0.0.1:8787' >> .dev.vars
+          printf '%s\\n' 'NEXUS_BOT_SERVICE_KEY_ID=spike-test' >> .dev.vars
+          printf 'NEXUS_BOT_SERVICE_HMAC_SECRET=%s\\n' "$test_hmac_secret" >> .dev.vars
+          printf 'SPIKE_LOCAL_TEST_MODE=true\\n' >> .dev.vars
+          printf '%s\\n' 'SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP=true' >> .dev.vars
           uv run pywrangler dev --ip 127.0.0.1 --port 8787 > /tmp/nexus-worker-spike.log 2>&1 &
           worker_pid=$!
           cleanup() {
