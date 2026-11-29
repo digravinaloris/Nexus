@@ -907,6 +907,12 @@ def exercise_fetch_bot_service_client(method):
             try: client.dashboard_submitted_appeals_snapshot("not-decimal", limit=10)
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
+        elif method == "api_appeal_snapshot":
+            result = client.api_appeal_snapshot("spike-private-appeal-token")
+        elif method == "api_appeal_snapshot_invalid_args":
+            try: client.api_appeal_snapshot("bad token")
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
         elif method == "api_member_warnings":
             result = client.api_member_warnings("123", "123456789012345678")
         elif method == "api_member_warnings_invalid":
