@@ -1906,7 +1906,7 @@ class SessionMetadataTests(unittest.TestCase):
         }
         self.assertEqual(
             remaining_after_first_batch,
-            {"c-idle-expired", "d-expired", "z-active"},
+            {"a-revoked", "c-idle-expired", "z-active"},
         )
 
         self.assertEqual(interface.cleanup_expired_sessions(now=1000, limit=2), 2)
