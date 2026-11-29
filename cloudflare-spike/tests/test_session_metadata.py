@@ -1767,5 +1767,71 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertEqual(loser.get("oauth_code_verifier"), verifier)
         self.assertEqual(loser.revision, 3)
 
+
+    def test_bounded_session_cleanup_deletes_only_expired_or_revoked_rows(self):
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+
+            def bind(self, *params):
+                self.params = params
+                return self
+
+            def all(self):
+                self.database.sql = self.sql
+                self.database.params = self.params
+                return {"results": [{"session_hash": "a"}, {"session_hash": "b"}]}
+
+        class Database:
+            def prepare(self, sql):
+                statement = Statement(sql)
+                statement.database = self
+                return statement
+
+        database = Database()
+        interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+
+        self.assertEqual(interface.cleanup_expired_sessions(now=1000, limit=25), 2)
+        self.assertEqual(database.params, (1000, 1000, 25))
+        self.assertIn("revoked_at IS NOT NULL", database.sql)
+        self.assertIn("expires_at <= ?", database.sql)
+        self.assertIn("idle_expires_at <= ?", database.sql)
+        self.assertIn("LIMIT ?", database.sql)
+        self.assertIn("RETURNING session_hash", database.sql)
+
+    def test_session_cleanup_rejects_unbounded_or_noncanonical_limits(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        for limit in (0, 501, True, 1.5, "10"):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(ValueError, "cleanup limit"):
+                    interface.cleanup_expired_sessions(now=1000, limit=limit)
+        with self.assertRaisesRegex(ValueError, "now must"):
+            interface.cleanup_expired_sessions(now=True, limit=10)
+
+    def test_session_cleanup_wraps_database_failures(self):
+        class Statement:
+            def bind(self, *_params):
+                return self
+
+            def all(self):
+                raise RuntimeError("D1 unavailable")
+
+        interface = D1SessionInterface(
+            db_getter=lambda: type("Database", (), {"prepare": lambda _self, _sql: Statement()})(),
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        with self.assertRaisesRegex(SessionStorageUnavailable, "cleanup failed"):
+            interface.cleanup_expired_sessions(now=1000, limit=10)
+
+
 if __name__ == "__main__":
     unittest.main()
