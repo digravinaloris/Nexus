@@ -447,8 +447,10 @@ class InProcessBotService(BotService):
         ):
             raise ValueError("Invalid public appeal form token")
         appeal = get_ban_appeal(token)
-        if not isinstance(appeal, dict):
+        if appeal is None:
             return None
+        if not isinstance(appeal, dict):
+            raise ValueError("Malformed public appeal form record")
         guild_id = appeal.get("guild_id")
         case_id = appeal.get("case_id")
         status = appeal.get("status")
