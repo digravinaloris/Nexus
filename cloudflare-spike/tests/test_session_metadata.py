@@ -1141,5 +1141,44 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertFalse(session.modified)
 
 
+    def test_session_cookie_is_secure_except_for_explicit_local_http_smoke_tests(self):
+        from flask import Flask, request
+
+        interface = D1SessionInterface(
+            db_getter=lambda: None,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        app = Flask(__name__)
+        app.config["SESSION_COOKIE_SECURE"] = True
+
+        with app.test_request_context("/", base_url="http://localhost"):
+            request.environ["workers.env"] = types.SimpleNamespace(
+                SPIKE_LOCAL_TEST_MODE="true"
+            )
+            self.assertFalse(interface._cookie_secure(app))
+
+        with app.test_request_context("/", base_url="https://nexus.example"):
+            request.environ["workers.env"] = types.SimpleNamespace(
+                SPIKE_LOCAL_TEST_MODE="true"
+            )
+            self.assertTrue(interface._cookie_secure(app))
+
+        with app.test_request_context("/", base_url="http://localhost"):
+            request.environ["workers.env"] = types.SimpleNamespace(
+                SPIKE_LOCAL_TEST_MODE="false"
+            )
+            self.assertTrue(interface._cookie_secure(app))
+
+        # Even an accidental false config cannot weaken cookies outside the
+        # exact local-HTTP smoke-test environment.
+        app.config["SESSION_COOKIE_SECURE"] = False
+        with app.test_request_context("/", base_url="https://nexus.example"):
+            request.environ["workers.env"] = types.SimpleNamespace(
+                SPIKE_LOCAL_TEST_MODE="true"
+            )
+            self.assertTrue(interface._cookie_secure(app))
+
+
 if __name__ == "__main__":
     unittest.main()
