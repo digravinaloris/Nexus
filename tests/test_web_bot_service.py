@@ -177,7 +177,7 @@ def test_public_appeal_form_snapshot_rejects_malformed_records(monkeypatch, over
     assert InProcessBotService().public_appeal_form_snapshot("token-ok") is None
 
 
-@pytest.mark.parametrize("token", ["", "contains space", "line\\nbreak", "x" * 257, 99])
+@pytest.mark.parametrize("token", ["", "contains space", "line\nbreak", "x" * 257, 99])
 def test_public_appeal_form_snapshot_rejects_invalid_tokens(monkeypatch, token):
     import web.in_process_bot_service as service_module
 
