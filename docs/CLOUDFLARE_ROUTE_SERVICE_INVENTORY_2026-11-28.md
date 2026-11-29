@@ -1,6 +1,6 @@
 # Cloudflare route-to-service inventory (refreshed 2026-11-29)
 
-Audit baseline: `main` commit `e4a49b6fa50fb6aa0ce71eab2f239e7b61db3a18`. This inventory is regenerated from the current source declarations and route call sites. It is a method-name comparison only, not behavioral parity or cutover certification.
+Audit baseline: `main` commit `2c29b4c6b5a3f27826c02269bfa03e3a408c686b`. This inventory is regenerated from the current source declarations and route call sites. It is a method-name comparison only, not behavioral parity or cutover certification.
 
 ## Executive summary
 
@@ -61,15 +61,28 @@ Audit baseline: `main` commit `e4a49b6fa50fb6aa0ce71eab2f239e7b61db3a18`. This i
 
 `api_accept_appeal`, `api_announce_calendar_event`, `api_ban_member`, `api_broadcast`, `api_claim_appeal`, `api_claim_appeal_by_case`, `api_faq_add_entry`, `api_faq_remove_entry`, `api_faq_set_enabled`, `api_get_appeal`, `api_grant_verified`, `api_handle_github_release`, `api_kick_member`, `api_log_dashboard_action`, `api_mute_member`, `api_notify_appeal_result`, `api_post_appeal_for_review`, `api_record_audit`, `api_release_appeal_claim`, `api_release_appeal_claim_by_case`, `api_resolve_appeal`, `api_resolve_appeal_by_case`, `api_submitted_appeals`, `api_unmute_member`, `api_unwarn_member`, `api_update_config`, `api_warn_member`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_calendar_delete_event`, `dashboard_calendar_insert_event`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `public_submit_ban_appeal`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`
 
+## Security review of remaining read paths
+
+The remaining read operations are not safe to expose by simply adding their existing BotService methods to the Worker client. They return records containing bearer credentials or member/appeal details:
+
+| Existing operation | Data/risk observed | Migration decision |
+| --- | --- | --- |
+| `verify_get_valid_challenge` | Returns the stored challenge document, including its bearer token, guild and user IDs, attempt counters, expiry/creation timestamps, and used state. | Best next candidate, but only through a dedicated `verify_challenge_form_snapshot` projection. The GET form needs `guild_id` and `attempts_left`; it does not need `user_id`, the token, timestamps, or raw storage fields. Keep verification POST, failed-attempt writes, token consumption, Turnstile secret use, and role granting on the bot host. |
+| `api_get_appeal` | Returns the full appeal record used by the submission/review flow, including private member and appeal content. | Do not expose through Worker Fetch. Design a separate purpose-specific DTO for any future read UI; never return the appeal token or private appeal text by default. |
+| `api_submitted_appeals` | Returns submitted appeal records rather than a bounded, public-safe view. | Keep on the bot host until a consumer-specific, bounded DTO and authorization check are defined. The existing dashboard snapshot is a separate contract and must not be treated as interchangeable. |
+| `public_get_killswitch_token` | Reads the token record used by the email + TOTP kill-switch flow. | Keep on the bot host. The record is part of a security-sensitive, state-changing confirmation flow; do not expose it as a generic read endpoint. |
+
+The verification form snapshot is the only currently identified candidate for a narrowly scoped next read-only transport. Its proposed response is exactly `{guild_id, attempts_left}`, with both values validated and a bounded attempt count. The bearer token is accepted only as the lookup argument and must never be echoed. Worker responses must use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. This is a proposed contract, not an implemented endpoint or production cutover.
+
 ## Next sequence
 
-1. Continue with reviewed read-only route gaps only; verify source DTOs and authorization before adding transport methods.
-2. Keep moderation, verification, appeals, configuration writes, killswitch state, calendar writes, role changes, and webhook delivery on the persistent bot host until their individual security contracts are approved.
+1. Implement and test the dedicated verification form snapshot DTO, then add a separately gated Worker GET endpoint. Do not transport the raw `verify_get_valid_challenge` document.
+2. Keep verification POST, failed-attempt writes, challenge consumption, Turnstile secret use, role grants, appeals, killswitch operations, configuration writes, moderation, calendar writes, role changes, and webhook delivery on the persistent bot host until their individual security contracts are approved.
 3. Complete production opaque/encrypted OAuth sessions before moving any identity-bearing route to a Worker.
 4. Inject a remote adapter into a separately testable Worker app only after route, template, static asset, environment, and failure-mode parity tests pass.
 
 ## Scope and reproducibility
 
-Generated from source at `e4a49b6fa50fb6aa0ce71eab2f239e7b61db3a18`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`.
+Generated from source at `2c29b4c6b5a3f27826c02269bfa03e3a408c686b`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`.
 
 The scan matches calls to declared BotService method names in each route module. It intentionally counts method names, not runtime execution paths or behavioral parity. The signed internal dispatch allowlist is a separate security boundary and must be reviewed independently for every new operation. Regenerate after route or service contract changes.
