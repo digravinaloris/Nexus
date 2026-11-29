@@ -161,6 +161,10 @@ def create_internal_bot_service_blueprint(
             if len(args) != 1 or not valid_guild_id(args[0]):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_audit_export_records":
+            if len(args) != 1 or not valid_guild_id(args[0]):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "dashboard_calendar_has_duplicate_event":
             if (
                 len(args) != 3
@@ -413,6 +417,42 @@ def create_internal_bot_service_blueprint(
                 if len({item["code"] for item in projected}) != len(projected):
                     return jsonify({"error": "internal service unavailable"}), 503
                 if len(json.dumps(projected, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 60 * 1024:
+                    return jsonify({"error": "internal service unavailable"}), 503
+                result = projected
+            if method_name == "dashboard_audit_export_records":
+                required = {"guild_id", "actor_name", "action", "details", "timestamp"}
+                if not isinstance(result, list) or len(result) > 500:
+                    return jsonify({"error": "internal service unavailable"}), 503
+                projected = []
+                for item in result:
+                    stamp = item.get("timestamp") if isinstance(item, dict) else None
+                    if isinstance(stamp, datetime):
+                        if stamp.tzinfo is None:
+                            stamp = stamp.replace(tzinfo=timezone.utc)
+                        stamp = stamp.astimezone(timezone.utc)
+                    if (
+                        not isinstance(item, dict)
+                        or not required.issubset(item)
+                        or str(item.get("guild_id")) != operation_args[0]
+                        or not isinstance(item.get("actor_name"), str)
+                        or not 1 <= len(item["actor_name"]) <= 128
+                        or not isinstance(item.get("action"), str)
+                        or not 1 <= len(item["action"]) <= 200
+                        or not isinstance(item.get("details"), str)
+                        or len(item["details"]) > 1000
+                        or not isinstance(stamp, datetime)
+                    ):
+                        return jsonify({"error": "internal service unavailable"}), 503
+                    projected.append({
+                        "actor_name": item["actor_name"],
+                        "action": item["action"],
+                        "details": item["details"],
+                        "timestamp": stamp.isoformat().replace("+00:00", "Z"),
+                    })
+                if any(
+                    projected[i]["timestamp"] < projected[i + 1]["timestamp"]
+                    for i in range(len(projected) - 1)
+                ) or len(json.dumps(projected, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 60 * 1024:
                     return jsonify({"error": "internal service unavailable"}), 503
                 result = projected
             if method_name == "dashboard_calendar_upcoming_events":
