@@ -458,6 +458,7 @@ class InProcessBotService(BotService):
             or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
             or not 1 <= int(guild_id) <= (2**64 - 1)
             or type(case_id) is not int or not 1 <= case_id <= (2**63 - 1)
+            or not isinstance(status, str)
             or status not in {"pending", "submitted", "processing", "accepted", "denied"}
             or not isinstance(ban_reason, str) or len(ban_reason) > 1000
         ):
