@@ -1,6 +1,7 @@
 """Strict JSON parsing helpers for the isolated Cloudflare Worker spike."""
 
 import json
+import math
 
 
 def _reject_duplicate_json_keys(pairs):
@@ -14,6 +15,14 @@ def _reject_duplicate_json_keys(pairs):
 
 def _reject_nonstandard_json_constant(value):
     raise ValueError(f"non-standard JSON numeric constant: {value}")
+
+
+def _parse_finite_json_float(value):
+    """Reject valid JSON number tokens that overflow Python's finite float range."""
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError("JSON number is outside the finite floating-point range")
+    return parsed
 
 
 def _reject_unpaired_surrogates(value):
@@ -41,6 +50,7 @@ def strict_json_loads(value):
         value,
         object_pairs_hook=_reject_duplicate_json_keys,
         parse_constant=_reject_nonstandard_json_constant,
+        parse_float=_parse_finite_json_float,
     )
     _reject_unpaired_surrogates(parsed)
     return parsed
