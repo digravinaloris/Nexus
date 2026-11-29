@@ -181,6 +181,7 @@ def mock_internal_bot_service():
             "spike-unavailable",
             "spike-malformed",
             "spike-oversized",
+            "spike-wrong-content-type",
             "spike-channel-malformed",
             "spike-guild-list-malformed",
             "spike-guild-list-oversized",
@@ -250,6 +251,8 @@ def mock_internal_bot_service():
     if key_id == "spike-oversized":
         oversized = '{"result":"' + ("x" * (MAX_RESPONSE_BYTES + 32)) + '"}'
         return Response(oversized, status=200, mimetype="application/json")
+    if key_id == "spike-wrong-content-type":
+        return Response('{"ok":true,"result":{"status":"alive","discord_gateway":"connected","mongodb":"connected","guild_count":12}}', status=200, mimetype="text/plain")
 
     try:
         payload = strict_json_loads(body)
@@ -1131,6 +1134,7 @@ def validate_fetch_bot_service_error_responses():
         ("spike-unavailable", "rejects_non_200"),
         ("spike-malformed", "rejects_malformed_json"),
         ("spike-oversized", "rejects_oversized_body"),
+        ("spike-wrong-content-type", "rejects_non_json_content_type"),
     ):
         try:
             client = CloudflareFetchBotService(
