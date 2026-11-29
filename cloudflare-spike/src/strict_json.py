@@ -17,7 +17,12 @@ def _reject_nonstandard_json_constant(value):
 
 
 def strict_json_loads(value):
-    """Parse JSON while rejecting duplicate keys and NaN/Infinity constants."""
+    """Parse UTF-8 JSON while rejecting duplicate keys and non-standard constants."""
+    if isinstance(value, bytes):
+        value = value.decode("utf-8")
+    elif not isinstance(value, str):
+        raise TypeError("JSON input must be UTF-8 bytes or text")
+
     return json.loads(
         value,
         object_pairs_hook=_reject_duplicate_json_keys,

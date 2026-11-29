@@ -11,9 +11,28 @@ from strict_json import strict_json_loads
 
 class StrictJsonTests(unittest.TestCase):
     def test_accepts_regular_json_objects(self):
-        self.assertEqual(strict_json_loads(b'{"method":"health_snapshot","args":[],"kwargs":{}}'), {
-            "method": "health_snapshot", "args": [], "kwargs": {}
-        })
+        expected = {"method": "health_snapshot", "args": [], "kwargs": {}}
+        self.assertEqual(
+            strict_json_loads(b'{"method":"health_snapshot","args":[],"kwargs":{}}'),
+            expected,
+        )
+        self.assertEqual(
+            strict_json_loads('{"method":"health_snapshot","args":[],"kwargs":{}}'),
+            expected,
+        )
+
+    def test_rejects_non_utf8_byte_encodings(self):
+        payload = '{"method":"health_snapshot","args":[],"kwargs":{}}'
+        for encoding in ("utf-16", "utf-32"):
+            with self.subTest(encoding=encoding):
+                with self.assertRaises(UnicodeDecodeError):
+                    strict_json_loads(payload.encode(encoding))
+
+    def test_rejects_non_bytes_and_non_text_inputs(self):
+        with self.assertRaises(TypeError):
+            strict_json_loads(bytearray(b'{"ok":true}'))
+        with self.assertRaises(TypeError):
+            strict_json_loads(123)
 
     def test_rejects_duplicate_keys_at_any_object_depth(self):
         for raw in (
