@@ -1435,6 +1435,18 @@ def setup_schema():
         )
         """,
         """
+        CREATE INDEX IF NOT EXISTS idx_spike_flask_sessions_expires_at
+        ON spike_flask_sessions (expires_at)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_spike_flask_sessions_idle_expires_at
+        ON spike_flask_sessions (idle_expires_at)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_spike_flask_sessions_revoked_at
+        ON spike_flask_sessions (revoked_at)
+        """,
+        """
         CREATE TABLE IF NOT EXISTS spike_encrypted_sessions (
             session_hash TEXT PRIMARY KEY,
             ciphertext_hex TEXT NOT NULL,
