@@ -46,11 +46,14 @@ def strict_json_loads(value):
     elif not isinstance(value, str):
         raise TypeError("JSON input must be UTF-8 bytes or text")
 
-    parsed = json.loads(
-        value,
-        object_pairs_hook=_reject_duplicate_json_keys,
-        parse_constant=_reject_nonstandard_json_constant,
-        parse_float=_parse_finite_json_float,
-    )
-    _reject_unpaired_surrogates(parsed)
+    try:
+        parsed = json.loads(
+            value,
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_reject_nonstandard_json_constant,
+            parse_float=_parse_finite_json_float,
+        )
+        _reject_unpaired_surrogates(parsed)
+    except RecursionError as exc:
+        raise ValueError("JSON nesting exceeds the supported depth") from exc
     return parsed
