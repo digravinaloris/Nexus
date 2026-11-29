@@ -14,6 +14,7 @@ from workers import wsgi
 
 from bot_service_client import CloudflareFetchBotService
 from d1_session_interface import D1SessionInterface
+from worker_capabilities import require_worker_operation
 from web.app_factory import create_cloudflare_web_app
 
 
@@ -61,6 +62,8 @@ class _RequestBotService:
     """Resolve the signed Worker Fetch client from the current request bindings."""
 
     def __getattr__(self, method_name):
+        require_worker_operation(method_name)
+
         def invoke(*args, **kwargs):
             client = getattr(g, "_nexus_cloudflare_bot_service", None)
             if client is None:
