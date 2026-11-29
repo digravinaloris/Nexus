@@ -437,6 +437,35 @@ class InProcessBotService(BotService):
 
     def api_get_appeal(self, token: str) -> Optional[Dict[str, object]]:
         return get_ban_appeal(token)
+    def api_appeal_snapshot(self, token: str) -> Optional[Dict[str, object]]:
+        """Project an appeal onto the fields required by remote decision flows."""
+        appeal = get_ban_appeal(token)
+        if not isinstance(appeal, dict):
+            return None
+        guild_id = appeal.get("guild_id")
+        user_id = appeal.get("user_id")
+        case_id = appeal.get("case_id")
+        sanction_type = appeal.get("sanction_type")
+        status = appeal.get("status")
+        if (
+            not isinstance(guild_id, str) or not guild_id.isdecimal()
+            or not 1 <= len(guild_id) <= 20 or int(guild_id) <= 0
+            or not isinstance(user_id, str) or not user_id.isdecimal()
+            or not 1 <= len(user_id) <= 20 or int(user_id) <= 0
+            or type(case_id) is not int or not 1 <= case_id <= (2**63 - 1)
+            or not isinstance(sanction_type, str)
+            or not 1 <= len(sanction_type) <= 32
+            or not isinstance(status, str)
+            or status not in {"pending", "submitted", "processing", "accepted", "denied"}
+        ):
+            return None
+        return {
+            "guild_id": guild_id,
+            "case_id": case_id,
+            "sanction_type": sanction_type,
+            "user_id": user_id,
+            "status": status,
+        }
 
     def api_claim_appeal(self, guild_id: str, token: str) -> bool:
         return claim_sanction_appeal(guild_id, token)

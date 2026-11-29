@@ -1,3 +1,4 @@
+import pytest
 """Tests for the web-to-bot service boundary."""
 import core
 from web.in_process_bot_service import InProcessBotService
@@ -97,6 +98,56 @@ def test_health_snapshot_reports_connected_dependencies(monkeypatch):
         "mongodb": "connected",
         "guild_count": 2,
     }
+
+
+def test_api_appeal_snapshot_projects_only_valid_token_free_fields(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: {
+        "token": "private-appeal-token",
+        "guild_id": "123",
+        "case_id": 42,
+        "sanction_type": "ban",
+        "user_id": "456",
+        "status": "submitted",
+        "appeal_text": "private appeal text",
+        "ban_reason": "private moderation reason",
+        "created_at": "private timestamp",
+        "_id": "mongo-object-id",
+    })
+
+    result = InProcessBotService().api_appeal_snapshot("private-appeal-token")
+
+    assert result == {
+        "guild_id": "123",
+        "case_id": 42,
+        "sanction_type": "ban",
+        "user_id": "456",
+        "status": "submitted",
+    }
+    assert "token" not in result
+    assert "_id" not in result
+    assert "appeal_text" not in result
+
+
+@pytest.mark.parametrize("overrides", [
+    {"guild_id": "0"},
+    {"user_id": "not-an-id"},
+    {"case_id": True},
+    {"case_id": 0},
+    {"sanction_type": ""},
+    {"status": "unknown"},
+])
+def test_api_appeal_snapshot_rejects_malformed_records(monkeypatch, overrides):
+    import web.in_process_bot_service as service_module
+
+    appeal = {
+        "guild_id": "123", "case_id": 42, "sanction_type": "ban",
+        "user_id": "456", "status": "submitted",
+    }
+    appeal.update(overrides)
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: appeal)
+    assert InProcessBotService().api_appeal_snapshot("private-token") is None
 
 
 def test_health_snapshot_keeps_liveness_when_dependencies_are_unavailable(monkeypatch):
