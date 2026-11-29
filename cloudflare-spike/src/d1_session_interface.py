@@ -13,6 +13,7 @@ import re
 import secrets
 import time
 
+from flask import has_request_context, request as flask_request
 from flask.sessions import CallbackDict, SessionInterface, SessionMixin
 
 from crypto import aes_gcm_decrypt, aes_gcm_encrypt
@@ -363,9 +364,22 @@ class D1SessionInterface(SessionInterface):
             idle_expires_at=next_idle_expires_at,
         )
 
+    @staticmethod
+    def _cookie_secure(app):
+        """Keep cookies Secure except for explicitly local HTTP smoke tests."""
+        local_http_test = False
+        if has_request_context():
+            env = flask_request.environ.get("workers.env")
+            local_http_test = (
+                getattr(env, "SPIKE_LOCAL_TEST_MODE", "") == "true"
+                and flask_request.scheme == "http"
+            )
+        # A false app setting must never silently weaken session cookies.
+        return not local_http_test
+
     def save_session(self, app, session, response):
         cookie_name = app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
-        cookie_secure = app.config.get("SESSION_COOKIE_SECURE", True)
+        cookie_secure = self._cookie_secure(app)
 
         if session.unavailable:
             response.status_code = 503
