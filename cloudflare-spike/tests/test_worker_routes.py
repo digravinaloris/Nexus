@@ -46,12 +46,18 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
         for endpoint in (
             "dash_login", "dash_callback", "dash_home", "dash_guild_page",
             "health", "list_guilds", "ban_member_route", "verify_submit",
-            "appeal_form_submit", "github_release_webhook", "static", None,
+            "appeal_form_submit", "github_release_webhook", "static",
             "unknown_endpoint",
         ):
             with self.subTest(endpoint=endpoint):
                 with self.assertRaises(ServiceUnavailable):
                     require_worker_route(endpoint)
+
+    def test_unmatched_paths_keep_flasks_normal_404(self):
+        app = Flask(__name__)
+        install_worker_route_gate(app)
+        response = app.test_client().get("/__missing__")
+        self.assertEqual(response.status_code, 404)
 
     def test_gate_returns_generic_503_before_route_handler(self):
         app = Flask(__name__)
