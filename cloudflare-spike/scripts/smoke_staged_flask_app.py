@@ -17,6 +17,7 @@ from web.app_factory import create_cloudflare_web_app
 from worker_routes import (
     WORKER_ENABLED_FLASK_ENDPOINTS,
     WORKER_OPTIONAL_PUBLIC_ENDPOINTS,
+    WORKER_ROUTE_CONTRACTS,
 )
 
 
@@ -88,7 +89,10 @@ class StagedFlaskApplicationSmokeTests(unittest.TestCase):
                     if rule.endpoint == endpoint:
                         rule_methods.update(rule.methods or ())
                 self.assertTrue(rule_methods)
-                self.assertLessEqual(rule_methods, {"GET", "HEAD", "OPTIONS"})
+                self.assertEqual(
+                    rule_methods,
+                    set(WORKER_ROUTE_CONTRACTS[endpoint]["methods"]),
+                )
 
     def test_real_status_template_renders_staged_assets(self):
         response = self.client.get("/status")
