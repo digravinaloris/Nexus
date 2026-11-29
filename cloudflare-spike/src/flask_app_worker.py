@@ -5,6 +5,8 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 
 from __future__ import annotations
 
+import time
+
 from flask import Response, g, jsonify, request, session
 from pyodide.ffi import run_sync
 from workers import wsgi
