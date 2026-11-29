@@ -28,6 +28,9 @@ jobs:
       - name: Test strict D1 session metadata
         working-directory: cloudflare-spike
         run: uv run python -m unittest discover -s tests -p 'test_*.py'
+      - name: Stage reviewed production Flask source and assets
+        working-directory: cloudflare-spike
+        run: uv run python scripts/stage_flask_app.py
       - name: Start local Worker and test D1
         working-directory: cloudflare-spike
         shell: bash
