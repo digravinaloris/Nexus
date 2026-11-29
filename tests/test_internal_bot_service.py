@@ -1145,6 +1145,57 @@ def test_signed_dispatch_rejects_invalid_dashboard_config_snapshot_arguments(arg
     assert service.calls == []
 
 
+def test_signed_dispatch_projects_dashboard_audit_export_to_bounded_dtos():
+    client, service = _client()
+    service.dashboard_audit_export_records = lambda guild_id: [{
+        "guild_id": guild_id,
+        "actor_name": "Moderator",
+        "action": "Changed settings",
+        "details": "Updated welcome channel",
+        "timestamp": datetime.datetime(2026, 11, 28, 9, 30),
+        "_id": "private-mongo-id",
+        "actor_id": "private-user-id",
+    }]
+    body = _request_body({
+        "method": "dashboard_audit_export_records", "args": ["123"], "kwargs": {}
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json()["result"] == [{
+        "actor_name": "Moderator",
+        "action": "Changed settings",
+        "details": "Updated welcome channel",
+        "timestamp": "2026-11-28T09:30:00Z",
+    }]
+
+
+@pytest.mark.parametrize("args", [[], ["bad"], ["0"], ["1" * 21]])
+def test_signed_dispatch_rejects_invalid_dashboard_audit_export_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_audit_export_records", "args": args, "kwargs": {}
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("record", [
+    {"guild_id": "999", "actor_name": "Moderator", "action": "Changed", "details": "", "timestamp": datetime.datetime(2026, 11, 28)},
+    {"guild_id": "123", "actor_name": "", "action": "Changed", "details": "", "timestamp": datetime.datetime(2026, 11, 28)},
+    {"guild_id": "123", "actor_name": "Moderator", "action": "Changed", "details": "x" * 1001, "timestamp": datetime.datetime(2026, 11, 28)},
+    {"guild_id": "123", "actor_name": "Moderator", "action": "Changed", "details": "", "timestamp": "not-a-date"},
+])
+def test_signed_dispatch_rejects_invalid_dashboard_audit_export_records(record):
+    client, service = _client()
+    service.dashboard_audit_export_records = lambda guild_id: [record]
+    body = _request_body({
+        "method": "dashboard_audit_export_records", "args": ["123"], "kwargs": {}
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+
+
 def test_signed_dispatch_projects_public_templates_to_metadata_only_dtos():
     client, service = _client()
     service.dashboard_public_templates_snapshot = lambda: [{
