@@ -5,6 +5,8 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 
 from __future__ import annotations
 
+import time
+
 from flask import Response, g, jsonify, request, session
 from pyodide.ffi import run_sync
 from workers import wsgi
@@ -120,6 +122,32 @@ class _LazyFlaskWSGI:
             def read_wsgi_session_probe():
                 value = session.get("wsgi_roundtrip_probe")
                 return jsonify({"value": value, "persisted": value == "persisted-in-d1"})
+
+            def expire_wsgi_session_probe(column):
+                cookie_name = app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
+                sid = request.cookies.get(cookie_name)
+                if not isinstance(sid, str) or len(sid) != 43:
+                    return jsonify({"expired": False, "error": "missing session cookie"}), 400
+                session_hash = session_interface._digest(sid)
+                now = int(time.time())
+                result = run_sync(
+                    _db()
+                    .prepare(
+                        f"UPDATE spike_flask_sessions SET {column} = ? "
+                        "WHERE session_hash = ? AND revoked_at IS NULL"
+                    )
+                    .bind(now - 1, session_hash)
+                    .run()
+                )
+                return jsonify({"expired": True})
+
+            @app.post("/__spike/wsgi-session/expire-idle")
+            def expire_wsgi_idle_session_probe():
+                return expire_wsgi_session_probe("idle_expires_at")
+
+            @app.post("/__spike/wsgi-session/expire-absolute")
+            def expire_wsgi_absolute_session_probe():
+                return expire_wsgi_session_probe("expires_at")
 
         @app.before_request
         def serve_favicon_from_worker_assets():

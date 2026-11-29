@@ -117,6 +117,54 @@ def main():
             {"value": "persisted-in-d1", "persisted": True},
             "Real Flask WSGI did not recover session state from D1 on a subsequent request")
 
+    # Verify both D1 expiry gates against the real Flask WSGI adapter.
+    for expiry_path in (
+        "/__spike/wsgi-session/expire-idle",
+        "/__spike/wsgi-session/expire-absolute",
+    ):
+        write_request = Request(f"{BASE_URL}/__spike/wsgi-session/write", method="POST")
+        try:
+            with urlopen(write_request, timeout=15) as response:
+                expiry_write_status, expiry_write_headers = response.status, response.headers
+        except HTTPError as error:
+            expiry_write_status, expiry_write_headers = error.code, error.headers
+        require(expiry_write_status == 200, f"Could not create session for {expiry_path}")
+        expiry_cookie = SimpleCookie()
+        expiry_cookie.load(expiry_write_headers.get("Set-Cookie", ""))
+        require(len(expiry_cookie) == 1, f"No opaque cookie issued for {expiry_path}")
+        expiry_morsel = next(iter(expiry_cookie.values()))
+        cookie_header = f"{expiry_morsel.key}={expiry_morsel.value}"
+
+        expire_request = Request(
+            f"{BASE_URL}{expiry_path}",
+            headers={"Cookie": cookie_header},
+            method="POST",
+        )
+        try:
+            with urlopen(expire_request, timeout=15) as response:
+                expire_status, expire_body = response.status, response.read()
+        except HTTPError as error:
+            expire_status, expire_body = error.code, error.read()
+        require(
+            expire_status == 200 and json.loads(expire_body.decode("utf-8")) == {"expired": True},
+            f"Could not expire D1 session through {expiry_path}",
+        )
+
+        expired_read = Request(
+            f"{BASE_URL}/__spike/wsgi-session/read",
+            headers={"Cookie": cookie_header},
+        )
+        try:
+            with urlopen(expired_read, timeout=15) as response:
+                expired_status, expired_body = response.status, response.read()
+        except HTTPError as error:
+            expired_status, expired_body = error.code, error.read()
+        require(
+            expired_status == 200
+            and json.loads(expired_body.decode("utf-8")) == {"value": None, "persisted": False},
+            f"Expired D1 session was still accepted after {expiry_path}",
+        )
+
     status, headers, _ = call("/__wsgi_missing_route_probe__")
     require(
         status == 404
