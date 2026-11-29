@@ -366,16 +366,9 @@ class D1SessionInterface(SessionInterface):
 
     @staticmethod
     def _cookie_secure(app):
-        """Keep cookies Secure except for explicitly local HTTP smoke tests."""
-        local_http_test = False
-        if has_request_context():
-            env = flask_request.environ.get("workers.env")
-            local_http_test = (
-                getattr(env, "SPIKE_LOCAL_TEST_MODE", "") == "true"
-                and flask_request.scheme == "http"
-            )
-        # A false app setting must never silently weaken session cookies.
-        return not local_http_test
+        """Always mark opaque session cookies Secure, including local smoke tests."""
+        # Do not let request metadata or a false app setting weaken cookies.
+        return True
 
     def save_session(self, app, session, response):
         cookie_name = app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
