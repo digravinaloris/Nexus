@@ -16,15 +16,31 @@ def _reject_nonstandard_json_constant(value):
     raise ValueError(f"non-standard JSON numeric constant: {value}")
 
 
+def _reject_unpaired_surrogates(value):
+    """Reject strings that cannot be represented as valid Unicode scalar text."""
+    if isinstance(value, str):
+        if any(0xD800 <= ord(character) <= 0xDFFF for character in value):
+            raise ValueError("JSON strings must not contain unpaired Unicode surrogates")
+    elif isinstance(value, list):
+        for item in value:
+            _reject_unpaired_surrogates(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _reject_unpaired_surrogates(key)
+            _reject_unpaired_surrogates(item)
+
+
 def strict_json_loads(value):
-    """Parse UTF-8 JSON while rejecting duplicate keys and non-standard constants."""
+    """Parse UTF-8 JSON while rejecting ambiguous and non-standard values."""
     if isinstance(value, bytes):
         value = value.decode("utf-8")
     elif not isinstance(value, str):
         raise TypeError("JSON input must be UTF-8 bytes or text")
 
-    return json.loads(
+    parsed = json.loads(
         value,
         object_pairs_hook=_reject_duplicate_json_keys,
         parse_constant=_reject_nonstandard_json_constant,
     )
+    _reject_unpaired_surrogates(parsed)
+    return parsed

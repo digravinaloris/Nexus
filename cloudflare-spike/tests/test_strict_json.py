@@ -49,6 +49,19 @@ class StrictJsonTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     strict_json_loads(raw)
 
+    def test_rejects_unpaired_surrogates_in_values_and_keys(self):
+        for raw in (
+            b'{"value":"\\ud800"}',
+            b'{"\\udfff":"value"}',
+            b'{"outer":[{"value":"\\ud800"}]}',
+        ):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(ValueError, "unpaired Unicode surrogates"):
+                    strict_json_loads(raw)
+
+    def test_accepts_valid_unicode_text(self):
+        self.assertEqual(strict_json_loads('{"value":"café 😀"}'), {"value": "café 😀"})
+
     def test_rejects_malformed_json(self):
         with self.assertRaises(ValueError):
             strict_json_loads(b'{"method":')
