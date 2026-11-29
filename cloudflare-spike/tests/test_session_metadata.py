@@ -1833,5 +1833,91 @@ class SessionMetadataTests(unittest.TestCase):
             interface.cleanup_expired_sessions(now=1000, limit=10)
 
 
+    def test_bounded_session_cleanup_sqlite_batches_are_idempotent(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.execute(
+            """
+            CREATE TABLE spike_flask_sessions (
+                session_hash TEXT PRIMARY KEY,
+                ciphertext_hex TEXT NOT NULL,
+                nonce_hex TEXT NOT NULL,
+                key_version INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                idle_expires_at INTEGER NOT NULL,
+                revision INTEGER NOT NULL DEFAULT 0,
+                revoked_at INTEGER
+            )
+            """
+        )
+        rows = (
+            # Eligible rows are ordered by their earliest expiry/revocation,
+            # then session_hash, so each bounded batch is deterministic.
+            ("a-revoked", 100, 5000, 4000, 900),
+            ("b-expired", 100, 800, 700, None),
+            ("c-idle-expired", 100, 5000, 950, None),
+            ("d-expired", 100, 900, 850, None),
+            ("z-active", 100, 5000, 4000, None),
+        )
+        connection.executemany(
+            """
+            INSERT INTO spike_flask_sessions
+                (session_hash, ciphertext_hex, nonce_hex, key_version,
+                 created_at, expires_at, idle_expires_at, revoked_at)
+            VALUES (?, ?, ?, 2, ?, ?, ?, ?)
+            """,
+            [(name, "aa" * 18, "bb" * 12, created, expires, idle, revoked)
+             for name, created, expires, idle, revoked in rows],
+        )
+        connection.commit()
+
+        class Statement:
+            def __init__(self, sql):
+                self.sql = sql
+                self.params = ()
+
+            def bind(self, *params):
+                self.params = params
+                return self
+
+            def all(self):
+                cursor = connection.execute(self.sql, self.params)
+                deleted = [{"session_hash": row[0]} for row in cursor.fetchall()]
+                connection.commit()
+                return {"results": deleted}
+
+        class Database:
+            def prepare(self, sql):
+                return Statement(sql)
+
+        interface = D1SessionInterface(
+            db_getter=Database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+
+        self.assertEqual(interface.cleanup_expired_sessions(now=1000, limit=2), 2)
+        remaining_after_first_batch = {
+            row[0] for row in connection.execute(
+                "SELECT session_hash FROM spike_flask_sessions"
+            )
+        }
+        self.assertEqual(
+            remaining_after_first_batch,
+            {"c-idle-expired", "d-expired", "z-active"},
+        )
+
+        self.assertEqual(interface.cleanup_expired_sessions(now=1000, limit=2), 2)
+        self.assertEqual(interface.cleanup_expired_sessions(now=1000, limit=2), 0)
+        self.assertEqual(interface.cleanup_expired_sessions(now=1000, limit=2), 0)
+        remaining = connection.execute(
+            "SELECT session_hash FROM spike_flask_sessions"
+        ).fetchall()
+        self.assertEqual(remaining, [("z-active",)])
+        connection.close()
+
+
 if __name__ == "__main__":
     unittest.main()
