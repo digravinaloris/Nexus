@@ -44,7 +44,7 @@ class SessionMetadataTests(unittest.TestCase):
 
         class Response:
             def __init__(self, value):
-                self.headers = {"content-length": value}
+                self.headers = {"content-type": "application/json", "content-length": value}
                 self.body = UnreadableBody()
 
         for value in ("-1", "+1", "1.5", " 12", "12 ", "not-a-number", "9" * 11):
@@ -63,7 +63,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {"content-length": "65537"},
+                "headers": {"content-type": "application/json", "content-length": "65537"},
                 "body": UnreadableBody(),
             },
         )()
@@ -73,7 +73,7 @@ class SessionMetadataTests(unittest.TestCase):
             _read_bounded_response(response)
 
     def test_rejects_missing_response_body(self):
-        response = type("Response", (), {"headers": {}, "body": None})()
+        response = type("Response", (), {"headers": {"content-type": "application/json", }, "body": None})()
         with self.assertRaisesRegex(
             CloudflareBotServiceError, "empty response"
         ):
@@ -101,7 +101,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {},
+                "headers": {"content-type": "application/json", },
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -141,7 +141,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {"content-length": "1"},
+                "headers": {"content-type": "application/json", "content-length": "1"},
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -177,7 +177,7 @@ class SessionMetadataTests(unittest.TestCase):
             "Response",
             (),
             {
-                "headers": {"content-length": "65536"},
+                "headers": {"content-type": "application/json", "content-length": "65536"},
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -224,7 +224,7 @@ class SessionMetadataTests(unittest.TestCase):
                     (),
                     {
                         "status": 200,
-                        "headers": {"content-length": str(len(raw_payload))},
+                        "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                         "body": type("Body", (), {"getReader": lambda _self: reader})(),
                     },
                 )()
@@ -275,7 +275,7 @@ class SessionMetadataTests(unittest.TestCase):
                     (),
                     {
                         "status": 200,
-                        "headers": {"content-length": str(len(raw_payload))},
+                        "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                         "body": type("Body", (), {"getReader": lambda _self: reader})(),
                     },
                 )()
@@ -316,7 +316,7 @@ class SessionMetadataTests(unittest.TestCase):
             (),
             {
                 "status": 200,
-                "headers": {"content-length": str(len(raw_payload))},
+                "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                 "body": type("Body", (), {"getReader": lambda _self: reader})(),
             },
         )()
@@ -364,7 +364,7 @@ class SessionMetadataTests(unittest.TestCase):
                     (),
                     {
                         "status": 200,
-                        "headers": {"content-length": str(len(raw_payload))},
+                        "headers": {"content-type": "application/json", "content-length": str(len(raw_payload))},
                         "body": type("Body", (), {"getReader": lambda _self: reader})(),
                     },
                 )()

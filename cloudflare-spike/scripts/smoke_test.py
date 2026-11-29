@@ -1517,7 +1517,7 @@ def main():
     )
     require(
         all(fetch_response_validation.get("checks", {}).values())
-        and len(fetch_response_validation.get("checks", {})) == 4,
+        and len(fetch_response_validation.get("checks", {})) == 5,
         f"Workers Fetch response rejection coverage is incomplete: {fetch_response_validation}",
     )
 
