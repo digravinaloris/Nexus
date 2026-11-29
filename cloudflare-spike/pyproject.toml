@@ -5,12 +5,12 @@ description = "Isolated local compatibility spike for Nexus on Cloudflare Python
 requires-python = ">=3.12"
 dependencies = [
     "flask",
+    "PyYAML",
+    "pyotp",
 ]
 
 [dependency-groups]
 dev = [
-    "PyYAML",
-    "pyotp",
     "workers-py",
     "workers-runtime-sdk",
 ]
