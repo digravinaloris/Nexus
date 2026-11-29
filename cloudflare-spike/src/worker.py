@@ -1244,11 +1244,11 @@ def health():
     return jsonify({"status": "ok", "service": "nexus-cloudflare-spike"})
 
 
-def _public_bot_service(enabled_flag: str, purpose: str):
+def _build_public_bot_service(enabled: bool, purpose: str):
     """Build the signed remote BotService client only when a public route is opted in."""
-    env = request.environ["workers.env"]
-    if getattr(env, enabled_flag, "") != "true":
+    if not enabled:
         return None
+    env = request.environ["workers.env"]
     base_url = getattr(env, "NEXUS_BOT_SERVICE_URL", "")
     key_id = getattr(env, "NEXUS_BOT_SERVICE_KEY_ID", "")
     secret_hex = getattr(env, "NEXUS_BOT_SERVICE_HMAC_SECRET", "")
@@ -1266,11 +1266,27 @@ def _public_bot_service(enabled_flag: str, purpose: str):
     )
 
 
+def _public_status_bot_service():
+    env = request.environ["workers.env"]
+    return _build_public_bot_service(
+        getattr(env, "NEXUS_PUBLIC_STATUS_ENABLED", "") == "true",
+        "public status",
+    )
+
+
+def _public_appeal_bot_service():
+    env = request.environ["workers.env"]
+    return _build_public_bot_service(
+        getattr(env, "NEXUS_PUBLIC_APPEAL_READ_ENABLED", "") == "true",
+        "public appeal",
+    )
+
+
 @app.get("/api/public/appeal/<token>")
 def public_appeal_form_snapshot(token):
     """Return only the public appeal-form DTO through the signed bot transport."""
     try:
-        client = _public_bot_service("NEXUS_PUBLIC_APPEAL_READ_ENABLED", "public appeal")
+        client = _public_appeal_bot_service()
         if client is None:
             return jsonify({"error": "not found"}), 404
         snapshot = client.public_appeal_form_snapshot(token)
@@ -1290,7 +1306,7 @@ def public_appeal_form_snapshot(token):
 def public_status():
     """Render the public, read-only status page through the signed BotService transport."""
     try:
-        client = _public_bot_service("NEXUS_PUBLIC_STATUS_ENABLED", "public status")
+        client = _public_status_bot_service()
         if client is None:
             return jsonify({"error": "not found"}), 404
         snapshot = client.public_status_snapshot()
