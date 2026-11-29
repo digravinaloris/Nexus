@@ -1563,5 +1563,71 @@ class SessionMetadataTests(unittest.TestCase):
             self.assertTrue(interface._cookie_secure(app))
 
 
+    def test_oauth_state_concurrent_callbacks_only_one_consumes_revision(self):
+        class Database:
+            def __init__(self):
+                self.revision = 3
+                self.consumed = False
+
+            def prepare(self, _sql):
+                database = self
+
+                class Statement:
+                    def bind(self, *params):
+                        self.params = params
+                        return self
+
+                    def first(self):
+                        if database.consumed or database.revision != self.params[4]:
+                            return None
+                        database.consumed = True
+                        database.revision += 1
+                        return {"revision": database.revision}
+
+                return Statement()
+
+        database = Database()
+        interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        state = "A" * 43
+        verifier = "v" * 86
+        payload = {
+            "oauth_state": state,
+            "oauth_state_created_at": 950.0,
+            "oauth_code_verifier": verifier,
+            "user_id": "123",
+        }
+        def callback_session():
+            return D1ServerSession(
+                dict(payload),
+                sid="S" * 43,
+                revision=3,
+                created_at=100,
+                expires_at=2000,
+                idle_expires_at=1900,
+            )
+
+        first, second = callback_session(), callback_session()
+        with patch("d1_session_interface.time.time", return_value=1000.0):
+            with patch.object(
+                interface, "_encrypt",
+                return_value=(interface._digest(first.sid), "aa" * 32, "bb" * 12, 2),
+            ):
+                self.assertTrue(interface.consume_oauth_state(first, state))
+                self.assertFalse(interface.consume_oauth_state(second, state))
+
+        self.assertEqual(database.revision, 4)
+        self.assertTrue(database.consumed)
+        self.assertNotIn("oauth_state", first)
+        self.assertNotIn("oauth_code_verifier", first)
+        # A stale callback's local copy is unchanged and cannot be mistaken
+        # for successfully consumed server-side state.
+        self.assertEqual(second.get("oauth_state"), state)
+        self.assertEqual(second.get("oauth_code_verifier"), verifier)
+        self.assertEqual(second.revision, 3)
+
 if __name__ == "__main__":
     unittest.main()
