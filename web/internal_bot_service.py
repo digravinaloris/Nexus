@@ -240,6 +240,12 @@ def create_internal_bot_service_blueprint(
                 or (len(args) == 2 and not valid_guild_id(args[1]))):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "api_appeal_snapshot":
+            if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_member_warnings":
             if len(args) != 2 or not valid_guild_id(args[0]) or not valid_guild_id(args[1]):
                 return jsonify({"error": "unsupported internal operation"}), 403
