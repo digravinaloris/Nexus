@@ -1,15 +1,15 @@
 # Cloudflare route-to-service inventory (refreshed 2026-11-29)
 
-Audit baseline: `main` commit `73159eabb794317b5f4490cb5261c1ec1bbd3a5a`. This inventory is regenerated from the current source declarations and route call sites. It is a method-name comparison only, not behavioral parity or cutover certification.
+Audit baseline: `main` commit `dae22e3c040c56c664fe0f4336cac39f75712075`. This inventory is regenerated from the current source declarations and route call sites. It is a method-name comparison only, not behavioral parity or cutover certification.
 
 ## Executive summary
 
-- `BotService` declares 81 public operations.
-- `InProcessBotService` declares 81 public methods and covers 81 of 81 interface operations.
-- The six Flask route modules reference 77 distinct BotService operations.
-- `SignedHttpBotService` declares 38 public methods.
-- `CloudflareFetchBotService` declares 37 public methods.
-- 34 of the 77 route-used operation names exist on the Worker Fetch client; 43 route-used operations remain absent.
+- `BotService` declares 82 public operations.
+- `InProcessBotService` declares 82 public methods and covers 82 of 82 interface operations.
+- The six Flask route modules reference 78 distinct BotService operations.
+- `SignedHttpBotService` declares 39 public methods.
+- `CloudflareFetchBotService` declares 38 public methods.
+- 35 of the 78 route-used operation names exist on the Worker Fetch client; 43 route-used operations remain absent.
 - The Worker client also contains 3 methods not directly called by these Flask route modules (including spike/internal-only transport operations).
 - A matching method name does not prove equivalent authorization, error mapping, schema, mutation idempotency, audit behavior, or route response parity.
 
@@ -19,9 +19,9 @@ Audit baseline: `main` commit `73159eabb794317b5f4490cb5261c1ec1bbd3a5a`. This i
 
 `available_guild_ids`, `is_guild_owner`, `guild_name`, `api_health_snapshot`, `dashboard_config_snapshot`, `api_update_config`, `api_audit_snapshot`, `api_sanction_cases_snapshot`, `api_record_audit`, `dashboard_submitted_appeals_snapshot`, `api_claim_appeal_by_case`, `api_release_appeal_claim_by_case`, `api_resolve_appeal_by_case`, `dashboard_presence_ping`, `dashboard_presence_viewers`, `dashboard_settings_snapshot`, `dashboard_roles_snapshot`, `dashboard_overview_snapshot`, `dashboard_add_command_role`, `dashboard_remove_command_role`, `dashboard_sanction_stats_snapshot`, `dashboard_sanction_types_snapshot`, `dashboard_calendar_has_duplicate_event`, `dashboard_calendar_insert_event`, `dashboard_calendar_delete_event`, `dashboard_calendar_upcoming_events`, `dashboard_audit_export_records`, `dashboard_public_templates_snapshot`, `dashboard_template_snapshot`, `dashboard_apply_template_snapshot`, `set_guild_locked`, `api_accept_appeal`, `api_notify_appeal_result`, `api_announce_calendar_event`, `api_log_dashboard_action`
 
-### `web/public.py` — 14 operations
+### `web/public.py` — 15 operations
 
-`health_snapshot`, `public_status_snapshot`, `guild_name`, `api_record_audit`, `api_get_appeal`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_global_lock_state`, `public_set_global_lock`, `public_submit_ban_appeal`, `api_post_appeal_for_review`, `notify_owner_bruteforce`, `notify_owner_killswitch`
+`health_snapshot`, `public_status_snapshot`, `guild_name`, `api_record_audit`, `public_appeal_form_snapshot`, `api_get_appeal`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_global_lock_state`, `public_set_global_lock`, `public_submit_ban_appeal`, `api_post_appeal_for_review`, `notify_owner_bruteforce`, `notify_owner_killswitch`
 
 ### `web/verify.py` — 6 operations
 
@@ -70,6 +70,6 @@ Audit baseline: `main` commit `73159eabb794317b5f4490cb5261c1ec1bbd3a5a`. This i
 
 ## Scope and reproducibility
 
-Generated from source at `73159eabb794317b5f4490cb5261c1ec1bbd3a5a`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`.
+Generated from source at `dae22e3c040c56c664fe0f4336cac39f75712075`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`.
 
 The scan matches calls to declared BotService method names in each route module. It intentionally counts method names, not runtime execution paths or behavioral parity. The signed internal dispatch allowlist is a separate security boundary and must be reviewed independently for every new operation. Regenerate after route or service contract changes.
