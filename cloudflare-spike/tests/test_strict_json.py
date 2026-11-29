@@ -43,6 +43,15 @@ class StrictJsonTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     strict_json_loads(raw)
 
+    def test_rejects_duplicate_keys_after_escape_decoding(self):
+        for raw in (
+            b'{"value":1,"\\u0076alue":2}',
+            b'{"outer":{"\\u0061":1,"a":2}}',
+        ):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(ValueError, "duplicate JSON object key"):
+                    strict_json_loads(raw)
+
     def test_rejects_nonstandard_numeric_constants(self):
         for raw in (b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}'):
             with self.subTest(raw=raw):
