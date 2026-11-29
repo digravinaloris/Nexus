@@ -602,6 +602,163 @@ class SessionMetadataTests(unittest.TestCase):
         for hook in ("open_session", "save_session", "consume_oauth_state", "rotate_session", "revoke_session"):
             self.assertTrue(callable(getattr(interface, hook)))
 
+    def test_open_session_reencrypts_old_key_with_active_key(self):
+        from flask import Flask, request
+
+        keys = {1: b"a" * 32, 2: b"b" * 32}
+        requested_versions = []
+
+        def key_getter(version):
+            requested_versions.append(version)
+            if version not in keys:
+                raise ValueError("session key version unavailable")
+            return keys[version]
+
+        # A deterministic authenticated-encryption stand-in keeps this test
+        # host-runnable while proving that a ciphertext cannot be opened with
+        # the wrong key version.
+        def encrypt(raw_key, nonce, plaintext, additional_data):
+            return raw_key[:1] + plaintext
+
+        def decrypt(raw_key, nonce, ciphertext, additional_data):
+            if not ciphertext or ciphertext[:1] != raw_key[:1]:
+                raise ValueError("authentication failed")
+            return ciphertext[1:]
+
+        sid = "S" * 43
+        session_hash = D1SessionInterface._digest(sid)
+
+        class Statement:
+            def __init__(self, database, sql):
+                self.database = database
+                self.sql = sql
+                self.params = ()
+
+            def bind(self, *params):
+                self.params = params
+                return self
+
+            def first(self):
+                if self.sql.lstrip().startswith("SELECT ciphertext_hex"):
+                    return dict(self.database.row)
+                if "RETURNING revision" not in self.sql:
+                    raise AssertionError(f"Unexpected D1 query: {self.sql}")
+                (
+                    ciphertext_hex, nonce_hex, key_version, idle_expires_at,
+                    target_hash, expected_revision, expected_idle, now_a, now_b,
+                ) = self.params
+                row = self.database.row
+                if (
+                    target_hash != row["session_hash"]
+                    or expected_revision != row["revision"]
+                    or expected_idle != row["idle_expires_at"]
+                    or row["expires_at"] <= now_a
+                    or row["idle_expires_at"] <= now_b
+                ):
+                    return None
+                row.update(
+                    ciphertext_hex=ciphertext_hex,
+                    nonce_hex=nonce_hex,
+                    key_version=key_version,
+                    idle_expires_at=idle_expires_at,
+                    revision=row["revision"] + 1,
+                )
+                return {"revision": row["revision"]}
+
+        class Database:
+            def __init__(self):
+                self.row = None
+
+            def prepare(self, sql):
+                return Statement(self, sql)
+
+        database = Database()
+        old_interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=key_getter,
+            active_key_version=1,
+            idle_timeout=900,
+            absolute_timeout=4000,
+        )
+        active_interface = D1SessionInterface(
+            db_getter=lambda: database,
+            awaiter=lambda value: value,
+            key_getter=key_getter,
+            active_key_version=2,
+            idle_timeout=900,
+            absolute_timeout=4000,
+        )
+
+        with patch("d1_session_interface.aes_gcm_encrypt", side_effect=encrypt):
+            with patch("d1_session_interface.aes_gcm_decrypt", side_effect=decrypt):
+                with patch("d1_session_interface.time.time", return_value=1500):
+                    (
+                        stored_hash, ciphertext_hex, nonce_hex, stored_version
+                    ) = old_interface._encrypt(
+                        sid,
+                        {"user_id": "123", "role": "member"},
+                        created_at=1000,
+                        expires_at=5000,
+                        idle_expires_at=2000,
+                    )
+                    database.row = {
+                        "session_hash": stored_hash,
+                        "ciphertext_hex": ciphertext_hex,
+                        "nonce_hex": nonce_hex,
+                        "key_version": stored_version,
+                        "created_at": 1000,
+                        "expires_at": 5000,
+                        "idle_expires_at": 2000,
+                        "revision": 7,
+                    }
+                    self.assertEqual(stored_hash, session_hash)
+                    self.assertEqual(database.row["key_version"], 1)
+
+                    app = Flask(__name__)
+                    app.config["SESSION_COOKIE_NAME"] = "nexus_session"
+                    with app.test_request_context(
+                        "/",
+                        headers={"Cookie": f"nexus_session={sid}"},
+                    ):
+                        opened = active_interface.open_session(app, request)
+
+                    self.assertEqual(dict(opened), {"user_id": "123", "role": "member"})
+                    self.assertEqual(opened.revision, 8)
+                    self.assertEqual(database.row["key_version"], 2)
+                    self.assertEqual(
+                        bytes.fromhex(database.row["ciphertext_hex"])[:1], b"b"
+                    )
+
+                    # Simulate retirement of key v1: a fresh adapter only has
+                    # the active key and must still recover the migrated session.
+                    active_only_versions = []
+
+                    def active_only_key_getter(version):
+                        active_only_versions.append(version)
+                        if version != 2:
+                            raise ValueError("retired key must not be used")
+                        return keys[2]
+
+                    active_only_interface = D1SessionInterface(
+                        db_getter=lambda: database,
+                        awaiter=lambda value: value,
+                        key_getter=active_only_key_getter,
+                        active_key_version=2,
+                        idle_timeout=900,
+                        absolute_timeout=4000,
+                    )
+                    with app.test_request_context(
+                        "/",
+                        headers={"Cookie": f"nexus_session={sid}"},
+                    ):
+                        reopened = active_only_interface.open_session(app, request)
+
+        self.assertEqual(dict(reopened), {"user_id": "123", "role": "member"})
+        self.assertEqual(active_only_versions, [2, 2])
+        self.assertEqual(database.row["key_version"], 2)
+        self.assertEqual(database.row["revision"], 9)
+
     def test_session_aad_authenticates_absolute_lifetime_metadata(self):
         session_hash = "a" * 64
         original = D1SessionInterface._aad(session_hash, 2, 100, 200, 180)
