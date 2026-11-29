@@ -667,6 +667,50 @@ class D1SessionInterface(SessionInterface):
         session.revision = 0
         session.modified = True
 
+    def cleanup_expired_sessions(self, *, now=None, limit=200):
+        """Delete a bounded batch of expired or revoked records outside request handling.
+
+        This primitive is intentionally not called by login or authenticated
+        request paths. A scheduler/authorized maintenance entry point must
+        invoke it separately and record its returned deletion count.
+        """
+        if now is None:
+            now = int(time.time())
+        if type(now) is not int or now < 0:
+            raise ValueError("now must be a non-negative integer")
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("cleanup limit must be an integer between 1 and 500")
+        try:
+            result = self._awaiter(
+                self._db_getter()
+                .prepare(
+                    """
+                    DELETE FROM spike_flask_sessions
+                    WHERE session_hash IN (
+                        SELECT session_hash
+                        FROM spike_flask_sessions
+                        WHERE revoked_at IS NOT NULL
+                           OR expires_at <= ?
+                           OR idle_expires_at <= ?
+                        ORDER BY
+                            CASE WHEN revoked_at IS NOT NULL THEN revoked_at
+                                 ELSE MIN(expires_at, idle_expires_at) END,
+                            session_hash
+                        LIMIT ?
+                    )
+                    RETURNING session_hash
+                    """
+                )
+                .bind(now, now, limit)
+                .all()
+            )
+            deleted_rows = self._row_value(result, "results")
+            if not isinstance(deleted_rows, list) or len(deleted_rows) > limit:
+                raise ValueError("D1 cleanup returned an invalid result set")
+            return len(deleted_rows)
+        except Exception as exc:
+            raise SessionStorageUnavailable("D1 session cleanup failed") from exc
+
     def revoke_session(self, session):
         """Immediately revoke the opaque ID in D1."""
         sid = getattr(session, "sid", None)
