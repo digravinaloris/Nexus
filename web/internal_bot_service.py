@@ -384,11 +384,15 @@ def create_internal_bot_service_blueprint(
                     or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
                 ):
                     return jsonify({"error": "internal service unavailable"}), 503
-            if method_name == "api_appeal_snapshot":
+            if method_name == "api_appeal_snapshot" and result is not None:
                 required = {"guild_id", "case_id", "sanction_type", "user_id", "status"}
-                if result is not None and (
-                    not isinstance(result, dict) or set(result) != required
-                    or not valid_guild_id(result.get("guild_id"))
+                if not isinstance(result, dict):
+                    return jsonify({"error": "internal service unavailable"}), 503
+                # Project the public DTO before validation so private store fields
+                # can never cross the signed transport boundary.
+                result = {key: result.get(key) for key in required}
+                if (
+                    not valid_guild_id(result.get("guild_id"))
                     or type(result.get("case_id")) is not int
                     or not 1 <= result["case_id"] <= (2**63 - 1)
                     or not isinstance(result.get("sanction_type"), str)
