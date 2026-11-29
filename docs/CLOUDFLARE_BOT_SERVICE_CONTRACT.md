@@ -212,3 +212,25 @@ The isolated Python Worker now contains a read-only `GET /status` route backed b
 The route is deliberately unavailable unless `NEXUS_PUBLIC_STATUS_ENABLED=true`. When explicitly enabled, it requires `NEXUS_BOT_SERVICE_URL`, `NEXUS_BOT_SERVICE_KEY_ID`, and `NEXUS_BOT_SERVICE_HMAC_SECRET` (hex-encoded key material supplied as a Worker secret). The BotService origin must use HTTPS. The sole HTTP exception is the isolated local CI smoke test, where `SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP=true` permits the loopback test origin; this flag must not be set in a deployed environment.
 
 This is an isolated Worker-spike implementation and CI coverage, not a production cutover. No production Worker, DNS, Pages routing, secrets, or Flask route was changed. The existing Flask `/status` route remains authoritative until a separately reviewed migration and explicit deployment approval.
+
+
+## Public appeal form read model (design checkpoint, 2026-11-29)
+
+The existing `api_appeal_snapshot(token)` is intentionally a decision-workflow snapshot, not a public form DTO. It contains exactly `guild_id`, `case_id`, `sanction_type`, `user_id`, and `status`; it does not contain the appeal reason required by the current public form. Do not widen that existing DTO or reuse the dashboard's submitted-appeal DTO, which includes private appeal text.
+
+A separate read-only operation is required before the public appeal page can move to a Worker:
+
+- Proposed operation: `public_appeal_form_snapshot(token)`.
+- Input: one ASCII visible token, 1–256 characters; the token is lookup-only and must never be echoed, logged, or included in the response.
+- Exact response keys: `guild_id`, `case_id`, `status`, `ban_reason`.
+- `guild_id`: decimal Discord snowflake string, 1–20 digits, positive and within unsigned 64-bit range.
+- `case_id`: integer from 1 through 2^63-1.
+- `status`: one of `pending`, `submitted`, `processing`, `accepted`, or `denied`.
+- `ban_reason`: string capped at 1,000 characters; an empty string is allowed and the page may display its existing “No reason provided” fallback.
+- Missing records return `None`; malformed source records must not be partially projected.
+
+The public form route may combine this DTO with the existing `guild_name(guild_id)` lookup. The DTO must not include `user_id`, the appeal token, Mongo metadata, the submitted appeal text, review/claim state, internal notes, or arbitrary source-document fields.
+
+The POST workflow is explicitly out of scope for this read operation. Submission must remain an operation on the trusted bot host, preserve the current atomic single-submission behavior, and post the review notification using bot-side source data. Do not send a reconstructed partial appeal object to `api_post_appeal_for_review`; the current method expects the complete stored appeal record. Any future remote submit operation needs its own separate design for replay/idempotency, rate limits, audit behavior, and failure recovery.
+
+Implementation gate: add the method independently to the BotService interface, in-process projection, signed-dispatch allowlist, signed Python client, and Worker Fetch client. Validate the argument at both dispatch boundaries and validate the exact response schema independently in each remote client. Add tests for exact keys, private-field exclusion, invalid/missing source fields, token bounds/control characters, malformed and oversized responses, and generic missing-record behavior. Until those tests pass, keep `/appeal/<token>` on its current trusted adapter and do not cut over or deploy the Worker route.
