@@ -204,7 +204,7 @@ class CloudflareFetchBotService:
                 or not isinstance(args[0], str)
                 or not args[0].isascii()
                 or not 1 <= len(args[0]) <= 512
-                or (len(args) == 2 and args[1] is not None and not valid_id(args[1]))
+                or (len(args) == 2 and not valid_id(args[1]))
             ):
                 raise ValueError("Invalid API key authentication arguments")
         elif method in {"api_health_snapshot", "api_guild_list_snapshot"}:
