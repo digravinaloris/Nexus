@@ -52,6 +52,10 @@ class StrictJsonTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "duplicate JSON object key"):
                     strict_json_loads(raw)
 
+    def test_accepts_distinct_unicode_normalization_forms_as_keys(self):
+        raw = '{"é":1,"e\\u0301":2}'
+        self.assertEqual(strict_json_loads(raw), {"é": 1, "e\u0301": 2})
+
     def test_rejects_nonstandard_numeric_constants(self):
         for raw in (b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}'):
             with self.subTest(raw=raw):
