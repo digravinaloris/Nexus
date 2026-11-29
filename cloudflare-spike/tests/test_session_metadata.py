@@ -956,6 +956,42 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertFalse(app.config["SESSION_REFRESH_EACH_REQUEST"])
 
 
+    def test_expired_session_cookie_deletion_preserves_configured_domain(self):
+        from flask import Flask
+
+        interface = D1SessionInterface(
+            db_getter=lambda: None,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        app = Flask(__name__)
+        app.config.update(
+            SESSION_COOKIE_NAME="nexus_session",
+            SESSION_COOKIE_DOMAIN="example.com",
+            SESSION_COOKIE_SECURE=True,
+        )
+        response = app.response_class()
+        session = D1ServerSession(
+            {"user_id": "123"},
+            sid="S" * 43,
+            new=False,
+            created_at=100,
+            expires_at=999,
+            idle_expires_at=900,
+        )
+        session.modified = True
+
+        with patch("d1_session_interface.time.time", return_value=1000):
+            interface.save_session(app, session, response)
+
+        cookie = response.headers.get("Set-Cookie", "")
+        self.assertIn("nexus_session=", cookie)
+        self.assertIn("Domain=example.com", cookie)
+        self.assertIn("Max-Age=0", cookie)
+        self.assertIn("Secure", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Lax", cookie)
+
     def test_save_session_sets_secure_opaque_cookie_without_session_payload(self):
         from flask import Flask
 
