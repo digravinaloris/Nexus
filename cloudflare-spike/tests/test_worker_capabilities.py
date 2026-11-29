@@ -1,5 +1,6 @@
 """Tests for the Cloudflare Worker BotService capability boundary."""
 
+import ast
 import sys
 import unittest
 from pathlib import Path
@@ -18,6 +19,20 @@ class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
         self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 39)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
+
+    def test_allowlist_matches_the_worker_client_public_methods(self):
+        client_path = Path(__file__).resolve().parents[1] / "src" / "bot_service_client.py"
+        tree = ast.parse(client_path.read_text(encoding="utf-8"))
+        client_class = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == "CloudflareFetchBotService"
+        )
+        client_operations = {
+            node.name for node in client_class.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and not node.name.startswith("_")
+        }
+        self.assertEqual(WORKER_SUPPORTED_OPERATIONS, client_operations)
 
     def test_every_allowlisted_operation_is_accepted(self):
         for method_name in sorted(WORKER_SUPPORTED_OPERATIONS):
