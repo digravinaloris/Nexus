@@ -88,7 +88,19 @@ def test_public_template_snapshot_exposes_only_marketplace_metadata(monkeypatch)
     assert "_id" not in result[0]
 
 
-def test_health_snapshot_reports_connected_dependencies(monkeypatch):def test_api_appeal_snapshot_projects_only_valid_token_free_fields(monkeypatch):
+def test_health_snapshot_reports_connected_dependencies(monkeypatch):
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[1, 2]))
+    monkeypatch.setattr(core, "mongo", FakeMongo())
+
+    assert InProcessBotService().health_snapshot() == {
+        "status": "alive",
+        "discord_gateway": "connected",
+        "mongodb": "connected",
+        "guild_count": 2,
+    }
+
+
+def test_api_appeal_snapshot_projects_only_valid_token_free_fields(monkeypatch):
     import web.in_process_bot_service as service_module
 
     monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: {
@@ -136,18 +148,6 @@ def test_api_appeal_snapshot_rejects_malformed_records(monkeypatch, overrides):
     appeal.update(overrides)
     monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: appeal)
     assert InProcessBotService().api_appeal_snapshot("private-token") is None
-
-
-
-    monkeypatch.setattr(core, "bot", FakeBot(guilds=[1, 2]))
-    monkeypatch.setattr(core, "mongo", FakeMongo())
-
-    assert InProcessBotService().health_snapshot() == {
-        "status": "alive",
-        "discord_gateway": "connected",
-        "mongodb": "connected",
-        "guild_count": 2,
-    }
 
 
 def test_health_snapshot_keeps_liveness_when_dependencies_are_unavailable(monkeypatch):
