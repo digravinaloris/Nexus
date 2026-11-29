@@ -332,6 +332,10 @@ def mock_internal_bot_service():
             "appeal_text": "Please review this ban.",
             "submitted_at": "2026-11-28T09:30:00Z",
         }],
+        "api_appeal_snapshot": {
+            "guild_id": "123", "case_id": 12, "sanction_type": "ban",
+            "user_id": "456", "status": "submitted",
+        },
         "api_member_warnings": 2,
         "api_audit_snapshot": [{
             "actor_name": "Moderator",
