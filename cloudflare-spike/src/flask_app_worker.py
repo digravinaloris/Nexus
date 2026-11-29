@@ -15,6 +15,7 @@ from workers import wsgi
 from bot_service_client import CloudflareFetchBotService
 from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
+from worker_routes import install_worker_route_gate
 from web.app_factory import create_cloudflare_web_app
 
 
@@ -226,6 +227,12 @@ class _LazyFlaskWSGI:
                 headers={"Content-Type": content_type},
             )
 
+        install_worker_route_gate(
+            app,
+            local_test_mode=(
+                _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true"
+            ),
+        )
         return app
 
     def __call__(self, environ, start_response):
