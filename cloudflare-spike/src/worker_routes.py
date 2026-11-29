@@ -65,6 +65,10 @@ def install_worker_route_gate(
 
     @app.before_request
     def enforce_worker_route_capability():
+        # Let Flask generate its normal 404 for paths that do not resolve to
+        # any registered endpoint. Only registered-but-disabled routes get 503.
+        if request.endpoint is None:
+            return None
         try:
             require_worker_route(
                 request.endpoint,
