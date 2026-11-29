@@ -1404,7 +1404,7 @@ def test_signed_dispatch_returns_allowlisted_verification_form_snapshot():
     assert all(value not in response.get_data(as_text=True) for value in ("private-user", "secret-token", "mongo-private"))
 
 
-@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\\nvalue"], ["x" * 257], [123], ["token", "extra"]])
+@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\nvalue"], ["x" * 257], [123], ["token", "extra"]])
 def test_signed_dispatch_rejects_invalid_verification_form_tokens(args):
     client, service = _client()
     body = _request_body({"method": "verify_challenge_form_snapshot", "args": args, "kwargs": {}})
