@@ -277,7 +277,7 @@ class CloudflareFetchBotService:
                 expected_type != (dict, type(None))
                 or len(args) not in {1, 2}
                 or not valid_id(args[0])
-                or (len(args) == 2 and not valid_id(args[1]))
+                or (len(args) == 2 and args[1] is not None and not valid_id(args[1]))
             ):
                 raise ValueError("Invalid dashboard overview arguments")
         elif method == "api_member_warnings":
