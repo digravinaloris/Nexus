@@ -100,6 +100,7 @@ class SignedHttpBotService(BotService):
             "api_member_warnings": 2,
             "api_warnlist_snapshot": 1,
             "api_authenticate_key": (1, 2),
+            "public_appeal_form_snapshot": 1,
             "api_rest_config_snapshot": 1,
             "dashboard_config_snapshot": 1,
             "dashboard_public_templates_snapshot": 0,
@@ -869,6 +870,20 @@ class SignedHttpBotService(BotService):
                     raise BotServiceTransportError("Internal BotService returned an invalid response")
                 result = projected
 
+        if method == "public_appeal_form_snapshot" and result is not None:
+            required = {"guild_id", "case_id", "status", "ban_reason"}
+            if (
+                not isinstance(result, dict) or set(result) != required
+                or not self._valid_guild_id(result.get("guild_id"))
+                or type(result.get("case_id")) is not int
+                or not 1 <= result["case_id"] <= (2**63 - 1)
+                or not isinstance(result.get("status"), str)
+                or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
+                or not isinstance(result.get("ban_reason"), str)
+                or len(result["ban_reason"]) > 1000
+                or len(json.dumps(result, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 8192
+            ):
+                raise BotServiceTransportError("Internal BotService returned invalid public appeal form snapshot")
         return result
 
     def health_snapshot(self):
@@ -879,6 +894,15 @@ class SignedHttpBotService(BotService):
 
     def available_guild_ids(self, candidate_ids):
         return self._dispatch_snapshot("available_guild_ids", (candidate_ids,))
+
+    def public_appeal_form_snapshot(self, token: str):
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid public appeal form token")
+        return self._dispatch_snapshot("public_appeal_form_snapshot", (token,))
 
     def api_guild_id_candidates(self):
         result = self._dispatch_snapshot("api_guild_id_candidates")

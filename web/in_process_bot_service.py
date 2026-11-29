@@ -7,6 +7,7 @@ contract in a later migration step without changing route response shapes.
 """
 from typing import Dict, List, Optional
 import datetime
+import re
 import math
 import secrets
 import time
@@ -437,6 +438,38 @@ class InProcessBotService(BotService):
 
     def api_get_appeal(self, token: str) -> Optional[Dict[str, object]]:
         return get_ban_appeal(token)
+    def public_appeal_form_snapshot(self, token: str) -> Optional[Dict[str, object]]:
+        """Project the public appeal form fields only; reject malformed source records."""
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid public appeal form token")
+        appeal = get_ban_appeal(token)
+        if appeal is None:
+            return None
+        if not isinstance(appeal, dict):
+            raise ValueError("Malformed public appeal form record")
+        guild_id = appeal.get("guild_id")
+        case_id = appeal.get("case_id")
+        status = appeal.get("status")
+        ban_reason = appeal.get("ban_reason", "")
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 1 <= int(guild_id) <= (2**64 - 1)
+            or type(case_id) is not int or not 1 <= case_id <= (2**63 - 1)
+            or not isinstance(status, str)
+            or status not in {"pending", "submitted", "processing", "accepted", "denied"}
+            or not isinstance(ban_reason, str) or len(ban_reason) > 1000
+        ):
+            # Keep malformed stored records distinct from an unknown token:
+            # the signed dispatch maps this exception to a controlled 503.
+            raise ValueError("Malformed public appeal form record")
+        return {"guild_id": guild_id, "case_id": case_id, "status": status, "ban_reason": ban_reason}
+
+
     def api_appeal_snapshot(self, token: str) -> Optional[Dict[str, object]]:
         """Project an appeal onto the fields required by remote decision flows."""
         appeal = get_ban_appeal(token)

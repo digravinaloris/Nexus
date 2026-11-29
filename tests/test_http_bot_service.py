@@ -1401,3 +1401,37 @@ def test_dashboard_template_snapshot_rejects_malformed_details(payload):
     session = FakeSession(response=FakeResponse(payload={"ok": True, "result": payload}))
     with pytest.raises(BotServiceTransportError, match="invalid public template snapshot"):
         _client(session).dashboard_template_snapshot("safe")
+
+
+def test_public_appeal_form_snapshot_uses_signed_transport_and_allowlisted_dto():
+    result_value = {
+        "guild_id": "123456789012345678", "case_id": 9,
+        "status": "pending", "ban_reason": "reason",
+    }
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": result_value}))
+    assert _client(session).public_appeal_form_snapshot("safe-token") == result_value
+    payload = json.loads(session.calls[0][1]["data"])
+    assert payload == {"method": "public_appeal_form_snapshot", "args": ["safe-token"], "kwargs": {}}
+    verify_internal_request(keyring={"current": SECRET}, method="POST",
+        path="/internal/v1/dispatch", body=session.calls[0][1]["data"],
+        headers=session.calls[0][1]["headers"])
+
+
+@pytest.mark.parametrize("token", ["", "contains space", "line\nbreak", "x" * 257, 123])
+def test_public_appeal_form_snapshot_rejects_invalid_tokens_before_transport(token):
+    session = FakeSession()
+    with pytest.raises(ValueError, match="token"):
+        _client(session).public_appeal_form_snapshot(token)
+    assert session.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"guild_id": "bad", "case_id": 9, "status": "pending", "ban_reason": "reason"},
+    {"guild_id": "123456789012345678", "case_id": True, "status": "pending", "ban_reason": "reason"},
+    {"guild_id": "123456789012345678", "case_id": 9, "status": "unknown", "ban_reason": "reason"},
+    {"guild_id": "123456789012345678", "case_id": 9, "status": "pending", "ban_reason": "reason", "token": "leak"},
+])
+def test_public_appeal_form_snapshot_rejects_malformed_remote_dto(result):
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": result}))
+    with pytest.raises(BotServiceTransportError, match="public appeal form snapshot"):
+        _client(session).public_appeal_form_snapshot("safe-token")

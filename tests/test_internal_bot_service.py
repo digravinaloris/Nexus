@@ -1387,3 +1387,43 @@ def test_signed_dispatch_projects_private_appeal_fields_out_of_public_dto():
     assert "must-not-leak" not in response_text
     assert "private text" not in response_text
 
+
+
+def test_signed_dispatch_returns_allowlisted_public_appeal_form_snapshot():
+    client, service = _client()
+    service.public_appeal_form_snapshot = lambda token: {
+        "guild_id": "123456789012345678", "case_id": 9, "status": "pending", "ban_reason": "reason",
+        "user_id": "private-user", "token": "secret-token", "appeal_text": "private appeal",
+        "_id": "mongo-private",
+    }
+    body = _request_body({"method": "public_appeal_form_snapshot", "args": ["valid-token"], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": {
+        "guild_id": "123456789012345678", "case_id": 9, "status": "pending", "ban_reason": "reason",
+    }}
+    assert all(value not in response.get_data(as_text=True) for value in ("private-user", "secret-token", "private appeal", "mongo-private"))
+
+
+@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\nvalue"], ["x" * 257], [123], ["token", "extra"]])
+def test_signed_dispatch_rejects_invalid_public_appeal_form_tokens(args):
+    client, service = _client()
+    body = _request_body({"method": "public_appeal_form_snapshot", "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"guild_id": "bad", "case_id": 9, "status": "pending", "ban_reason": "reason"},
+    {"guild_id": "123", "case_id": True, "status": "pending", "ban_reason": "reason"},
+    {"guild_id": "123", "case_id": 9, "status": "bogus", "ban_reason": "reason"},
+    {"guild_id": "123", "case_id": 9, "status": "pending", "ban_reason": 42},
+])
+def test_signed_dispatch_fails_closed_for_invalid_public_appeal_form_snapshot(result):
+    client, service = _client()
+    service.public_appeal_form_snapshot = lambda token: result
+    body = _request_body({"method": "public_appeal_form_snapshot", "args": ["valid-token"], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "internal service unavailable"}
