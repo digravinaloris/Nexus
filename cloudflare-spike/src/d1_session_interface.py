@@ -363,9 +363,15 @@ class D1SessionInterface(SessionInterface):
             idle_expires_at=next_idle_expires_at,
         )
 
+    @staticmethod
+    def _cookie_secure(app):
+        """Always mark opaque session cookies Secure, including local smoke tests."""
+        # Do not let request metadata or a false app setting weaken cookies.
+        return True
+
     def save_session(self, app, session, response):
         cookie_name = app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
-        cookie_secure = app.config.get("SESSION_COOKIE_SECURE", True)
+        cookie_secure = self._cookie_secure(app)
 
         if session.unavailable:
             response.status_code = 503

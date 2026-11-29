@@ -39,7 +39,7 @@ def _await(promise):
 
 app.config.update(
     SESSION_COOKIE_NAME="nexus_spike_session",
-    SESSION_COOKIE_SECURE=False,
+    SESSION_COOKIE_SECURE=True,
     # Bound incoming bodies before Flask reads them into memory. This matches
     # the internal BotService dispatch limit enforced by its handler.
     MAX_CONTENT_LENGTH=1_048_576,

@@ -1141,5 +1141,33 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertFalse(session.modified)
 
 
+    def test_session_cookie_is_always_secure_even_in_local_http_smoke_tests(self):
+        from flask import Flask, request
+
+        interface = D1SessionInterface(
+            db_getter=lambda: None,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        app = Flask(__name__)
+
+        for scheme in ("http://localhost", "https://nexus.example"):
+            for local_mode in ("true", "false"):
+                with self.subTest(scheme=scheme, local_mode=local_mode):
+                    with app.test_request_context("/", base_url=scheme):
+                        request.environ["workers.env"] = types.SimpleNamespace(
+                            SPIKE_LOCAL_TEST_MODE=local_mode
+                        )
+                        self.assertTrue(interface._cookie_secure(app))
+
+        # A false app setting must never weaken session cookies.
+        app.config["SESSION_COOKIE_SECURE"] = False
+        with app.test_request_context("/", base_url="http://localhost"):
+            request.environ["workers.env"] = types.SimpleNamespace(
+                SPIKE_LOCAL_TEST_MODE="true"
+            )
+            self.assertTrue(interface._cookie_secure(app))
+
+
 if __name__ == "__main__":
     unittest.main()
