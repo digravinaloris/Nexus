@@ -111,6 +111,15 @@ Cleanup contract:
 
 The prototype schema in `cloudflare-spike/src/worker.py` has no cleanup indexes, scheduler, or retention policy. This is a production integration gate, not evidence that cleanup is implemented.
 
+## Concurrency test evidence and limits
+
+The current OAuth-state concurrency checks provide two different levels of evidence:
+
+- The unit test models two callbacks against the same observed D1 revision and deterministically verifies that only one compare-and-swap succeeds. This validates the adapter's CAS behavior under a modeled conflict.
+- The WSGI smoke test sends two callback-consumption requests through a thread pool using the same cookie. This exercises the real adapter and local Worker stack with overlapping client requests, but request scheduling is not controlled; it does **not** guarantee that both requests read the same session revision before either CAS commits.
+
+Do not describe the WSGI smoke as a deterministic race/barrier test. Before production acceptance, add a controlled integration harness that can synchronize both callback requests after loading the same revision and immediately before the CAS, then assert one consume succeeds, the other loses the CAS, and neither response restores the OAuth state or PKCE verifier. The synchronization hook must remain test-only and must not be exposed in a deployed Worker. Until that evidence exists, keep concurrent OAuth consumption marked as partially validated, not fully race-proven.
+
 ## Failure behavior
 
 The session layer must fail closed for:
