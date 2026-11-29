@@ -7,6 +7,7 @@ import os
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from http.cookies import SimpleCookie
 
 
 BASE_URL = os.environ.get("NEXUS_FLASK_SPIKE_URL", "http://127.0.0.1:8788")
@@ -81,6 +82,40 @@ def main():
         and body.startswith(b"\x89PNG\r\n\x1a\n"),
         "Real Nexus Flask favicon route did not serve the staged PNG asset",
     )
+
+
+    # Persist encrypted session state in D1, then recover it on a separate request.
+    write_request = Request(f"{BASE_URL}/__spike/wsgi-session/write", method="POST")
+    try:
+        with urlopen(write_request, timeout=15) as response:
+            write_status, write_headers, write_body = response.status, response.headers, response.read()
+    except HTTPError as error:
+        write_status, write_headers, write_body = error.code, error.headers, error.read()
+    require(write_status == 200 and json.loads(write_body.decode("utf-8")) == {"written": True},
+            "Real Flask WSGI session write did not succeed")
+    cookie = SimpleCookie()
+    cookie.load(write_headers.get("Set-Cookie", ""))
+    require(len(cookie) == 1, "Real Flask WSGI did not issue exactly one session cookie")
+    morsel = next(iter(cookie.values()))
+    require(bool(morsel.value) and len(morsel.value) == 43,
+            "Real Flask WSGI session cookie is not an opaque 32-byte URL-safe token")
+    require(morsel["secure"] and morsel["httponly"] and morsel["samesite"].lower() == "lax",
+            "Real Flask WSGI session cookie security attributes changed")
+    require("persisted-in-d1" not in write_headers.get("Set-Cookie", ""),
+            "Session payload leaked into the browser cookie")
+
+    read_request = Request(
+        f"{BASE_URL}/__spike/wsgi-session/read",
+        headers={"Cookie": f"{morsel.key}={morsel.value}"},
+    )
+    try:
+        with urlopen(read_request, timeout=15) as response:
+            read_status, read_body = response.status, response.read()
+    except HTTPError as error:
+        read_status, read_body = error.code, error.read()
+    require(read_status == 200 and json.loads(read_body.decode("utf-8")) ==
+            {"value": "persisted-in-d1", "persisted": True},
+            "Real Flask WSGI did not recover session state from D1 on a subsequent request")
 
     status, headers, _ = call("/__wsgi_missing_route_probe__")
     require(
