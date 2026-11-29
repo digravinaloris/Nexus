@@ -1,8 +1,7 @@
-"""Keep the Worker route allowlist aligned with direct Flask BotService calls.
+"""Keep Worker route security contracts aligned with real Flask handlers.
 
-This is a conservative static contract: it detects direct get_bot_service()
-operations in route handlers. It does not claim transitive helper coverage or
-behavioral parity, so routes still require dedicated integration/security tests.
+The AST check is intentionally limited to direct get_bot_service() calls. It
+does not claim transitive-helper coverage or behavioral parity.
 """
 
 import ast
@@ -16,6 +15,7 @@ from worker_capabilities import WORKER_SUPPORTED_OPERATIONS
 from worker_routes import (
     WORKER_ENABLED_FLASK_ENDPOINTS,
     WORKER_OPTIONAL_PUBLIC_ENDPOINTS,
+    WORKER_ROUTE_CONTRACTS,
 )
 
 
@@ -69,12 +69,31 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
 
     def test_worker_route_names_exist_in_real_flask_route_modules(self):
         self.assertTrue(self.worker_routes)
+        self.assertEqual(self.worker_routes, set(WORKER_ROUTE_CONTRACTS))
         self.assertTrue(self.worker_routes.issubset(self.route_operations))
+
+    def test_every_worker_route_has_explicit_security_metadata(self):
+        for endpoint, contract in WORKER_ROUTE_CONTRACTS.items():
+            with self.subTest(endpoint=endpoint):
+                self.assertTrue(contract["methods"])
+                self.assertEqual(contract["auth"], "public")
+                self.assertTrue(contract["data_classification"])
+                self.assertIsInstance(contract["operations"], frozenset)
+
+    def test_declared_operations_match_direct_flask_bot_service_calls(self):
+        for endpoint, contract in WORKER_ROUTE_CONTRACTS.items():
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(
+                    self.route_operations[endpoint],
+                    contract["operations"],
+                    f"{endpoint} changed its direct BotService calls; review its contract",
+                )
 
     def test_enabled_routes_use_only_supported_direct_bot_service_operations(self):
         for endpoint in sorted(self.worker_routes):
             unsupported = (
-                self.route_operations[endpoint] - WORKER_SUPPORTED_OPERATIONS
+                WORKER_ROUTE_CONTRACTS[endpoint]["operations"]
+                - WORKER_SUPPORTED_OPERATIONS
             )
             with self.subTest(endpoint=endpoint):
                 self.assertFalse(
