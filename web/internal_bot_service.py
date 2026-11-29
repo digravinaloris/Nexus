@@ -392,14 +392,18 @@ def create_internal_bot_service_blueprint(
                     return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "public_appeal_form_snapshot" and result is not None:
                 required = {"guild_id", "case_id", "status", "ban_reason"}
+                if not isinstance(result, dict):
+                    return jsonify({"error": "internal service unavailable"}), 503
+                # Project the public DTO first: private store fields must never
+                # cross the signed transport boundary.
+                result = {key: result.get(key) for key in required}
                 if (
-                    not isinstance(result, dict) or set(result) != required
-                    or not valid_guild_id(result.get("guild_id"))
+                    not valid_guild_id(result.get("guild_id"))
                     or int(result["guild_id"]) > (2**64 - 1)
                     or type(result.get("case_id")) is not int
                     or not 1 <= result["case_id"] <= (2**63 - 1)
                     or not isinstance(result.get("status"), str)
-                or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
+                    or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
                     or not isinstance(result.get("ban_reason"), str)
                     or len(result["ban_reason"]) > 1000
                     or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
