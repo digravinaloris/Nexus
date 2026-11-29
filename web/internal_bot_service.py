@@ -240,6 +240,12 @@ def create_internal_bot_service_blueprint(
                 or (len(args) == 2 and not valid_guild_id(args[1]))):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "public_appeal_form_snapshot":
+            if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_appeal_snapshot":
             if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
                 or not 1 <= len(args[0]) <= 256
@@ -381,6 +387,20 @@ def create_internal_bot_service_blueprint(
                     not isinstance(result, list)
                     or len(result) > 50
                     or any(not isinstance(name, str) or not 1 <= len(name) <= 100 for name in result)
+                    or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
+                ):
+                    return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "public_appeal_form_snapshot" and result is not None:
+                required = {"guild_id", "case_id", "status", "ban_reason"}
+                if (
+                    not isinstance(result, dict) or set(result) != required
+                    or not valid_guild_id(result.get("guild_id"))
+                    or int(result["guild_id"]) > (2**64 - 1)
+                    or type(result.get("case_id")) is not int
+                    or not 1 <= result["case_id"] <= (2**63 - 1)
+                    or result.get("status") not in {"pending", "submitted", "processing", "accepted", "denied"}
+                    or not isinstance(result.get("ban_reason"), str)
+                    or len(result["ban_reason"]) > 1000
                     or len(json.dumps(result, ensure_ascii=True).encode("utf-8")) > 8192
                 ):
                     return jsonify({"error": "internal service unavailable"}), 503
