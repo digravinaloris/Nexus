@@ -462,7 +462,9 @@ class InProcessBotService(BotService):
             or status not in {"pending", "submitted", "processing", "accepted", "denied"}
             or not isinstance(ban_reason, str) or len(ban_reason) > 1000
         ):
-            return None
+            # Keep malformed stored records distinct from an unknown token:
+            # the signed dispatch maps this exception to a controlled 503.
+            raise ValueError("Malformed public appeal form record")
         return {"guild_id": guild_id, "case_id": case_id, "status": status, "ban_reason": ban_reason}
 
 
