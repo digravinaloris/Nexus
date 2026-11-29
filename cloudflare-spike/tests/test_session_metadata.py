@@ -603,7 +603,8 @@ class SessionMetadataTests(unittest.TestCase):
             self.assertTrue(callable(getattr(interface, hook)))
 
     def test_open_session_fails_closed_when_returned_revision_is_malformed(self):
-        from flask import Flask, request
+        from flask import Flask
+        from types import SimpleNamespace
 
         sid = "S" * 43
         row = {
@@ -638,16 +639,14 @@ class SessionMetadataTests(unittest.TestCase):
             key_getter=lambda _version: b"k" * 32,
         )
         app = Flask(__name__)
-        with app.test_request_context(
-            "/", headers={"Cookie": f"__Host-nexus_session={sid}"}
-        ):
-            with patch("d1_session_interface.time.time", return_value=1000):
-                with patch("d1_session_interface.aes_gcm_decrypt", return_value=b'{"user_id":"123"}'):
-                    with patch.object(
-                        interface, "_encrypt",
-                        return_value=(interface._digest(sid), "cc" * 18, "dd" * 12, 2),
-                    ):
-                        opened = interface.open_session(app, request)
+        request = SimpleNamespace(cookies={"__Host-nexus_session": sid})
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch("d1_session_interface.aes_gcm_decrypt", return_value=b'{"user_id":"123"}'):
+                with patch.object(
+                    interface, "_encrypt",
+                    return_value=(interface._digest(sid), "cc" * 18, "dd" * 12, 2),
+                ):
+                    opened = interface.open_session(app, request)
 
         self.assertTrue(opened.unavailable)
         self.assertFalse(opened.invalid)
