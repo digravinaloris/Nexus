@@ -97,19 +97,20 @@ The key provisioning and rotation procedure must be tested in a non-production e
 
 ## Session-record retention and cleanup
 
-The Worker spike table is a prototype and currently has no retention cleanup. Production D1 must not accumulate expired or revoked session records indefinitely.
+The Worker spike now includes a callable bounded cleanup primitive and local schema indexes; it still has no scheduler or authorized maintenance entry point. Production D1 must not accumulate expired or revoked session records indefinitely.
 
 Cleanup contract:
 
 - Cleanup is a scheduled maintenance task or separately invoked maintenance route protected by administrative authorization; it must never run as part of login, OAuth callback, logout, or a normal authenticated request.
 - Delete records only after they are no longer usable: `expires_at <= now`, `idle_expires_at <= now`, or `revoked_at IS NOT NULL`. Keep active, unexpired, unrevoked records.
-- Use bounded batches (for example, a few hundred rows per run) and repeat on later invocations rather than attempting an unbounded table sweep. D1 batch statements are transactional; if used, handle failure and retry without treating partial cleanup as success.
-- Add and verify indexes for expiry and revocation cleanup predicates on the production schema (candidate indexes: `expires_at`, `idle_expires_at`, and `revoked_at`). Confirm index choice with query plans and realistic row counts before finalizing.
+- The spike adapter exposes `cleanup_expired_sessions(now=..., limit=...)`, capped at 500 rows per call (default 200). It deletes through a `DELETE ... IN (SELECT ... LIMIT ?) RETURNING` statement and reports the number of returned rows; database/result failures raise `SessionStorageUnavailable`. It is not called by request handlers.
+- Use bounded batches and repeat on later invocations rather than attempting an unbounded table sweep. A production scheduler or separately authorized maintenance entry point still needs to invoke the primitive, retry failures, and emit safe operational metrics.
+- The local spike schema creates separate indexes on `expires_at`, `idle_expires_at`, and `revoked_at`. Production schema migrations must add equivalent indexes and verify their use with query plans and realistic row counts before finalizing.
 - Cleanup must be idempotent and safe to overlap. A repeated run must not change authentication outcomes; rows selected for cleanup are already expired or revoked.
 - Define retention/backup policy before production launch. Cleanup must not delete evidence required by security/audit investigations unless the retention policy explicitly permits it.
 - Track deleted-row count, duration, failures, and backlog without logging session IDs, hashes, ciphertext, cookies, or OAuth values.
 
-The prototype schema in `cloudflare-spike/src/worker.py` has no cleanup indexes, scheduler, or retention policy. This is a production integration gate, not evidence that cleanup is implemented.
+The prototype schema in `cloudflare-spike/src/worker.py` now has cleanup indexes and the adapter has a bounded, test-covered deletion primitive, but there is still no scheduler, authorized maintenance entry point, query-plan evidence, or retention policy. This remains a production integration gate, not evidence that production cleanup is ready.
 
 ## Concurrency test evidence and limits
 
