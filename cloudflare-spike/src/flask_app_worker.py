@@ -123,6 +123,17 @@ class _LazyFlaskWSGI:
                 value = session.get("wsgi_roundtrip_probe")
                 return jsonify({"value": value, "persisted": value == "persisted-in-d1"})
 
+            @app.post("/__spike/wsgi-session/rotate")
+            def rotate_wsgi_session_probe():
+                session_interface.rotate_session(session)
+                return jsonify({"rotated": True})
+
+            @app.post("/__spike/wsgi-session/revoke")
+            def revoke_wsgi_session_probe():
+                session_interface.revoke_session(session)
+                session.clear()
+                return jsonify({"revoked": True})
+
             def expire_wsgi_session_probe(column):
                 cookie_name = app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
                 sid = request.cookies.get(cookie_name)

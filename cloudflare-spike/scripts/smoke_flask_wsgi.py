@@ -117,6 +117,96 @@ def main():
             {"value": "persisted-in-d1", "persisted": True},
             "Real Flask WSGI did not recover session state from D1 on a subsequent request")
 
+    # Rotate the real D1-backed session and prove the old opaque ID is no longer usable.
+    old_cookie_header = f"{morsel.key}={morsel.value}"
+    rotate_request = Request(
+        f"{BASE_URL}/__spike/wsgi-session/rotate",
+        headers={"Cookie": old_cookie_header},
+        method="POST",
+    )
+    try:
+        with urlopen(rotate_request, timeout=15) as response:
+            rotate_status, rotate_headers, rotate_body = response.status, response.headers, response.read()
+    except HTTPError as error:
+        rotate_status, rotate_headers, rotate_body = error.code, error.headers, error.read()
+    require(
+        rotate_status == 200 and json.loads(rotate_body.decode("utf-8")) == {"rotated": True},
+        "Real Flask WSGI D1 session rotation did not succeed",
+    )
+    rotated_cookie = SimpleCookie()
+    rotated_cookie.load(rotate_headers.get("Set-Cookie", ""))
+    require(len(rotated_cookie) == 1, "Session rotation did not issue exactly one replacement cookie")
+    rotated_morsel = next(iter(rotated_cookie.values()))
+    require(
+        rotated_morsel.value != morsel.value
+        and len(rotated_morsel.value) == 43
+        and rotated_morsel["secure"]
+        and rotated_morsel["httponly"]
+        and rotated_morsel["samesite"].lower() == "lax",
+        "Rotated session cookie is not a fresh secure opaque token",
+    )
+
+    old_read = Request(
+        f"{BASE_URL}/__spike/wsgi-session/read",
+        headers={"Cookie": old_cookie_header},
+    )
+    try:
+        with urlopen(old_read, timeout=15) as response:
+            old_status, old_body = response.status, response.read()
+    except HTTPError as error:
+        old_status, old_body = error.code, error.read()
+    require(
+        old_status == 200
+        and json.loads(old_body.decode("utf-8")) == {"value": None, "persisted": False},
+        "Pre-rotation session ID remained usable after D1 rotation",
+    )
+
+    rotated_cookie_header = f"{rotated_morsel.key}={rotated_morsel.value}"
+    rotated_read = Request(
+        f"{BASE_URL}/__spike/wsgi-session/read",
+        headers={"Cookie": rotated_cookie_header},
+    )
+    try:
+        with urlopen(rotated_read, timeout=15) as response:
+            rotated_read_status, rotated_read_body = response.status, response.read()
+    except HTTPError as error:
+        rotated_read_status, rotated_read_body = error.code, error.read()
+    require(
+        rotated_read_status == 200
+        and json.loads(rotated_read_body.decode("utf-8")) == {"value": "persisted-in-d1", "persisted": True},
+        "Rotated D1 session did not preserve the encrypted session payload",
+    )
+
+    revoke_request = Request(
+        f"{BASE_URL}/__spike/wsgi-session/revoke",
+        headers={"Cookie": rotated_cookie_header},
+        method="POST",
+    )
+    try:
+        with urlopen(revoke_request, timeout=15) as response:
+            revoke_status, revoke_body = response.status, response.read()
+    except HTTPError as error:
+        revoke_status, revoke_body = error.code, error.read()
+    require(
+        revoke_status == 200 and json.loads(revoke_body.decode("utf-8")) == {"revoked": True},
+        "Real Flask WSGI D1 session revocation did not succeed",
+    )
+
+    revoked_read = Request(
+        f"{BASE_URL}/__spike/wsgi-session/read",
+        headers={"Cookie": rotated_cookie_header},
+    )
+    try:
+        with urlopen(revoked_read, timeout=15) as response:
+            revoked_status, revoked_body = response.status, response.read()
+    except HTTPError as error:
+        revoked_status, revoked_body = error.code, error.read()
+    require(
+        revoked_status == 200
+        and json.loads(revoked_body.decode("utf-8")) == {"value": None, "persisted": False},
+        "Revoked D1 session remained usable",
+    )
+
     # Verify both D1 expiry gates against the real Flask WSGI adapter.
     for expiry_path in (
         "/__spike/wsgi-session/expire-idle",
