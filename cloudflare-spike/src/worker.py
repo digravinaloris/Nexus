@@ -36,7 +36,13 @@ def _await(promise):
     return run_sync(promise)
 
 
-app.config.update(SESSION_COOKIE_NAME="nexus_spike_session", SESSION_COOKIE_SECURE=False)
+app.config.update(
+    SESSION_COOKIE_NAME="nexus_spike_session",
+    SESSION_COOKIE_SECURE=False,
+    # Bound incoming bodies before Flask reads them into memory. This matches
+    # the internal BotService dispatch limit enforced by its handler.
+    MAX_CONTENT_LENGTH=1_048_576,
+)
 app.session_interface = D1SessionInterface(
     db_getter=_db,
     awaiter=_await,
