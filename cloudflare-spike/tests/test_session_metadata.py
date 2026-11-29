@@ -1564,6 +1564,12 @@ class SessionMetadataTests(unittest.TestCase):
 
 
     def test_oauth_state_concurrent_callbacks_only_one_consumes_revision(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        barrier = threading.Barrier(2)
+        lock = threading.Lock()
+
         class Database:
             def __init__(self):
                 self.revision = 3
@@ -1578,11 +1584,15 @@ class SessionMetadataTests(unittest.TestCase):
                         return self
 
                     def first(self):
-                        if database.consumed or database.revision != self.params[4]:
-                            return None
-                        database.consumed = True
-                        database.revision += 1
-                        return {"revision": database.revision}
+                        # Force both callbacks to reach the CAS with revision 3
+                        # before either simulated database write can commit.
+                        barrier.wait(timeout=5)
+                        with lock:
+                            if database.consumed or database.revision != self.params[4]:
+                                return None
+                            database.consumed = True
+                            database.revision += 1
+                            return {"revision": database.revision}
 
                 return Statement()
 
@@ -1600,6 +1610,7 @@ class SessionMetadataTests(unittest.TestCase):
             "oauth_code_verifier": verifier,
             "user_id": "123",
         }
+
         def callback_session():
             return D1ServerSession(
                 dict(payload),
@@ -1613,21 +1624,28 @@ class SessionMetadataTests(unittest.TestCase):
         first, second = callback_session(), callback_session()
         with patch("d1_session_interface.time.time", return_value=1000.0):
             with patch.object(
-                interface, "_encrypt",
+                interface,
+                "_encrypt",
                 return_value=(interface._digest(first.sid), "aa" * 32, "bb" * 12, 2),
             ):
-                self.assertTrue(interface.consume_oauth_state(first, state))
-                self.assertFalse(interface.consume_oauth_state(second, state))
+                with ThreadPoolExecutor(max_workers=2) as executor:
+                    results = list(executor.map(
+                        lambda session: interface.consume_oauth_state(session, state),
+                        (first, second),
+                    ))
 
+        self.assertEqual(sorted(results), [False, True])
+        winner = first if results[0] else second
+        loser = second if results[0] else first
         self.assertEqual(database.revision, 4)
         self.assertTrue(database.consumed)
-        self.assertNotIn("oauth_state", first)
-        self.assertNotIn("oauth_code_verifier", first)
-        # A stale callback's local copy is unchanged and cannot be mistaken
-        # for successfully consumed server-side state.
-        self.assertEqual(second.get("oauth_state"), state)
-        self.assertEqual(second.get("oauth_code_verifier"), verifier)
-        self.assertEqual(second.revision, 3)
+        self.assertNotIn("oauth_state", winner)
+        self.assertNotIn("oauth_code_verifier", winner)
+        # The losing stale callback retains its local copy, but did not
+        # commit it and cannot claim that server-side state was consumed.
+        self.assertEqual(loser.get("oauth_state"), state)
+        self.assertEqual(loser.get("oauth_code_verifier"), verifier)
+        self.assertEqual(loser.revision, 3)
 
 if __name__ == "__main__":
     unittest.main()
