@@ -5,7 +5,7 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 
 from __future__ import annotations
 
-from flask import Response, g, request
+from flask import Response, g, jsonify, request, session
 from pyodide.ffi import run_sync
 from workers import wsgi
 
@@ -26,6 +26,7 @@ _RUNTIME_SETTINGS = (
     "GITHUB_RELEASE_WEBHOOK_SECRET",
     "PUBLIC_BASE_URL",
     "NEXUS_REQUIRE_SERVER_SIDE_SESSIONS",
+    "SPIKE_LOCAL_TEST_MODE",
 )
 
 
@@ -108,6 +109,17 @@ class _LazyFlaskWSGI:
             environ=runtime_env,
             bot_service=_RequestBotService(),
         )
+
+        if _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true":
+            @app.post("/__spike/wsgi-session/write")
+            def write_wsgi_session_probe():
+                session["wsgi_roundtrip_probe"] = "persisted-in-d1"
+                return jsonify({"written": True})
+
+            @app.get("/__spike/wsgi-session/read")
+            def read_wsgi_session_probe():
+                value = session.get("wsgi_roundtrip_probe")
+                return jsonify({"value": value, "persisted": value == "persisted-in-d1"})
 
         @app.before_request
         def serve_favicon_from_worker_assets():
