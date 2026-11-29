@@ -1161,9 +1161,6 @@ class CloudflareFetchBotService:
     def public_status_snapshot(self) -> dict:
         return self._dispatch_snapshot("public_status_snapshot")
 
-    def public_appeal_form_snapshot(self, token: str):
-        return self._dispatch("public_appeal_form_snapshot", [token], (dict, type(None)))
-
     def public_global_lock_state(self) -> bool:
         return self._dispatch("public_global_lock_state", [], bool)
 
