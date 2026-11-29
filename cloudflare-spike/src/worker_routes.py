@@ -1,10 +1,10 @@
 """Fail-closed route boundary for the isolated Cloudflare Flask Worker.
 
-Only the existing JSON health endpoint and the explicitly served favicon are
-exposed by default. OAuth, dashboard, REST, webhook, verification, appeal, and
-administrative routes remain disabled until their complete security and
-behavior contracts pass. Test-only session probes are enabled only by the
-explicit local spike test flag.
+Only the existing JSON health endpoint and favicon are exposed by default.
+The public status page is separately opt-in and read-only. OAuth, dashboard,
+REST, webhook, verification, appeal, and administrative routes remain disabled
+until their complete security and behavior contracts pass. Test-only session
+probes are enabled only by the explicit local spike test flag.
 """
 
 from flask import jsonify, request
@@ -14,6 +14,10 @@ from werkzeug.exceptions import ServiceUnavailable
 WORKER_ENABLED_FLASK_ENDPOINTS = frozenset({
     "home",
     "favicon",
+})
+
+WORKER_OPTIONAL_PUBLIC_ENDPOINTS = frozenset({
+    "public_status_page",
 })
 
 WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
@@ -29,9 +33,16 @@ WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
 })
 
 
-def require_worker_route(endpoint: str | None, *, local_test_mode: bool = False) -> None:
+def require_worker_route(
+    endpoint: str | None,
+    *,
+    local_test_mode: bool = False,
+    public_status_enabled: bool = False,
+) -> None:
     """Reject every Flask endpoint not explicitly approved for this runtime."""
     allowed = WORKER_ENABLED_FLASK_ENDPOINTS
+    if public_status_enabled:
+        allowed = allowed | WORKER_OPTIONAL_PUBLIC_ENDPOINTS
     if local_test_mode:
         allowed = allowed | WORKER_LOCAL_TEST_ENDPOINTS
     if endpoint not in allowed:
@@ -40,13 +51,22 @@ def require_worker_route(endpoint: str | None, *, local_test_mode: bool = False)
         )
 
 
-def install_worker_route_gate(app, *, local_test_mode: bool = False) -> None:
+def install_worker_route_gate(
+    app,
+    *,
+    local_test_mode: bool = False,
+    public_status_enabled: bool = False,
+) -> None:
     """Install a default-deny gate before any real Flask route executes."""
 
     @app.before_request
     def enforce_worker_route_capability():
         try:
-            require_worker_route(request.endpoint, local_test_mode=local_test_mode)
+            require_worker_route(
+                request.endpoint,
+                local_test_mode=local_test_mode,
+                public_status_enabled=public_status_enabled,
+            )
         except ServiceUnavailable:
             return jsonify({"error": "route_not_available"}), 503
         return None
