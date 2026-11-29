@@ -89,6 +89,41 @@ def test_health_snapshot_sends_signed_exact_body_and_returns_result():
     assert claims.key_id == "current"
 
 
+def test_api_guild_id_candidates_uses_signed_transport_and_validates_ids():
+    session = FakeSession(
+        response=FakeResponse(payload={"ok": True, "result": ["123", "456"]})
+    )
+
+    result = _client(session).api_guild_id_candidates()
+
+    assert result == ["123", "456"]
+    body = session.calls[0][1]["data"]
+    assert json.loads(body) == {
+        "method": "api_guild_id_candidates",
+        "args": [],
+        "kwargs": {},
+    }
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        "not-a-list",
+        ["123", "invalid"],
+        ["123", "123"],
+        ["1" * 21],
+        ["123"] * 2001,
+    ],
+)
+def test_api_guild_id_candidates_rejects_invalid_internal_results(result):
+    session = FakeSession(
+        response=FakeResponse(payload={"ok": True, "result": result})
+    )
+
+    with pytest.raises(BotServiceTransportError, match="invalid guild IDs"):
+        _client(session).api_guild_id_candidates()
+
+
 def test_public_status_snapshot_uses_the_same_signed_transport():
     session = FakeSession(
         response=FakeResponse(
