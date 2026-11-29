@@ -426,6 +426,8 @@ def mock_internal_bot_service():
     }
     method = payload.get("method")
     args = payload["args"]
+    if method == "api_appeal_snapshot" and args == ["spike-private-appeal-token"]:
+        return jsonify({"ok": True, "result": results[method]})
     if method == "api_authenticate_key":
         if key_id == "spike-api-auth-malformed":
             return jsonify({"ok": True, "result": True})
