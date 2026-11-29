@@ -1,7 +1,7 @@
 # Production OAuth session gap audit
 
 Audit date: 2026-11-28  
-Audited baseline: `main` at `bb5c53d41855a7e6a266a9f6bf843dd35159e36a`.
+Audited baseline: `main` at `bab42e7170ec4ad63087585308bbadbc1115881b`.
 
 This is a source-level audit of the production Flask OAuth/session path. It supplements `CLOUDFLARE_PRODUCTION_SESSION_DESIGN.md`; it does not change runtime behavior or certify Cloudflare readiness.
 
@@ -40,6 +40,19 @@ After Discord token exchange and user lookup, the callback invokes the optional 
 - `web/csrf.py` stores the CSRF token in the Flask session and validates unsafe dashboard requests against it.
 
 These are useful lifecycle and authorization behaviors, but the optional hooks do not themselves provide durable revocation, atomicity, encryption, or outage semantics. Those guarantees must come from the installed production session interface.
+
+## Current Cloudflare integration status (2026-11-29)
+
+The source now has an explicit `create_cloudflare_web_app()` wrapper in `web/app_factory.py`. It requires an injected session interface with opaque-cookie, encrypted-payload, server-side-storage, OAuth state-consume, rotation, and revocation capabilities, and enforces the `__Host-nexus_session` cookie policy.
+
+That guard is not yet used by the production startup path:
+
+- `main.py` imports and calls `create_web_app()`; it does not pass a server-side `session_interface` or call `create_cloudflare_web_app()`.
+- `cloudflare-spike/src/worker.py` still constructs a separate standalone Flask app and wires the D1 prototype with a test-only key getter. It does not import the production app factory.
+- The new gated public appeal and verification snapshot endpoints are isolated read-only Worker spike routes. They do not move OAuth, dashboard identity, CSRF, or authenticated routes to Cloudflare.
+- The local D1 smoke workflow proves the prototype's local behavior only. It does not prove production key provisioning, D1 resource readiness, or production app integration.
+
+The next architectural milestone is a separate Worker entry point that injects a production-configured D1 session adapter and a signed remote BotService client into `create_cloudflare_web_app()`. It must have its own integration tests and remain un-deployed until a separate cutover approval. Do not reuse the spike's test key getter or silently fall back to Flask's default cookie session.
 
 ## Required production acceptance criteria
 
