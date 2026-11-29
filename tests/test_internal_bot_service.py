@@ -1358,7 +1358,7 @@ def test_signed_dispatch_rejects_invalid_appeal_snapshot_arguments(args):
 @pytest.mark.parametrize("result", [
     {"guild_id": "123", "case_id": True, "sanction_type": "ban", "user_id": "456", "status": "submitted"},
     {"guild_id": "123", "case_id": 12, "sanction_type": "ban", "user_id": "456", "status": "unknown"},
-    {"guild_id": "999", "case_id": 12, "sanction_type": "ban", "user_id": "456", "status": "submitted"},
+    {"guild_id": "not-decimal", "case_id": 12, "sanction_type": "ban", "user_id": "456", "status": "submitted"},
     {"guild_id": "123", "case_id": 12, "sanction_type": "ban", "user_id": "456", "status": "submitted", "token": "leak"},
 ])
 def test_signed_dispatch_fails_closed_for_invalid_appeal_snapshot(result):
