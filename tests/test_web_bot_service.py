@@ -87,7 +87,57 @@ def test_public_template_snapshot_exposes_only_marketplace_metadata(monkeypatch)
     assert "_id" not in result[0]
 
 
-def test_health_snapshot_reports_connected_dependencies(monkeypatch):
+def test_health_snapshot_reports_connected_dependencies(monkeypatch):def test_api_appeal_snapshot_projects_only_valid_token_free_fields(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: {
+        "token": "private-appeal-token",
+        "guild_id": "123",
+        "case_id": 42,
+        "sanction_type": "ban",
+        "user_id": "456",
+        "status": "submitted",
+        "appeal_text": "private appeal text",
+        "ban_reason": "private moderation reason",
+        "created_at": "private timestamp",
+        "_id": "mongo-object-id",
+    })
+
+    result = InProcessBotService().api_appeal_snapshot("private-appeal-token")
+
+    assert result == {
+        "guild_id": "123",
+        "case_id": 42,
+        "sanction_type": "ban",
+        "user_id": "456",
+        "status": "submitted",
+    }
+    assert "token" not in result
+    assert "_id" not in result
+    assert "appeal_text" not in result
+
+
+@pytest.mark.parametrize("overrides", [
+    {"guild_id": "0"},
+    {"user_id": "not-an-id"},
+    {"case_id": True},
+    {"case_id": 0},
+    {"sanction_type": ""},
+    {"status": "unknown"},
+])
+def test_api_appeal_snapshot_rejects_malformed_records(monkeypatch, overrides):
+    import web.in_process_bot_service as service_module
+
+    appeal = {
+        "guild_id": "123", "case_id": 42, "sanction_type": "ban",
+        "user_id": "456", "status": "submitted",
+    }
+    appeal.update(overrides)
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: appeal)
+    assert InProcessBotService().api_appeal_snapshot("private-token") is None
+
+
+
     monkeypatch.setattr(core, "bot", FakeBot(guilds=[1, 2]))
     monkeypatch.setattr(core, "mongo", FakeMongo())
 
