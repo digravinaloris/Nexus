@@ -118,6 +118,25 @@ class _LazyFlaskWSGI:
                 session["wsgi_roundtrip_probe"] = "persisted-in-d1"
                 return jsonify({"written": True})
 
+            @app.post("/__spike/wsgi-session/oauth-state/write")
+            def write_wsgi_oauth_state_probe():
+                state = "O" * 43
+                session["oauth_state"] = state
+                session["oauth_state_created_at"] = time.time()
+                session["oauth_code_verifier"] = "v" * 86
+                return jsonify({"state": state})
+
+            @app.post("/__spike/wsgi-session/oauth-state/consume")
+            def consume_wsgi_oauth_state_probe():
+                consumed = session_interface.consume_oauth_state(
+                    session, request.args.get("state", "")
+                )
+                return jsonify({
+                    "consumed": consumed,
+                    "state_present": "oauth_state" in session,
+                    "verifier_present": "oauth_code_verifier" in session,
+                })
+
             @app.get("/__spike/wsgi-session/read")
             def read_wsgi_session_probe():
                 value = session.get("wsgi_roundtrip_probe")
