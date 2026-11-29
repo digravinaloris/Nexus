@@ -405,7 +405,14 @@ class D1SessionInterface(SessionInterface):
         created_at = session.created_at or now
         expires_at = session.expires_at or (now + self.absolute_timeout)
         if expires_at <= now:
-            response.delete_cookie(cookie_name, path="/", secure=cookie_secure, httponly=True, samesite="Lax")
+            response.delete_cookie(
+                cookie_name,
+                path="/",
+                domain=app.config.get("SESSION_COOKIE_DOMAIN"),
+                secure=cookie_secure,
+                httponly=True,
+                samesite="Lax",
+            )
             return
 
         try:
