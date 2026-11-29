@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import re
@@ -32,6 +33,29 @@ _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
 
 class CloudflareBotServiceError(RuntimeError):
     """Raised when a signed Worker-to-BotService request fails closed."""
+
+
+def _valid_origin_hostname(hostname: str) -> bool:
+    """Accept only unambiguous ASCII DNS names or canonical IP literals."""
+    if not isinstance(hostname, str) or not hostname or not hostname.isascii():
+        return False
+    if len(hostname) > 253 or any(character in hostname for character in ("%", "\\\\")):
+        return False
+    try:
+        ipaddress.ip_address(hostname)
+        return True
+    except ValueError:
+        pass
+
+    dns_name = hostname[:-1] if hostname.endswith(".") else hostname
+    if not dns_name or len(dns_name) > 253:
+        return False
+    labels = dns_name.split(".")
+    label_pattern = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+    return (
+        all(label_pattern.fullmatch(label) is not None for label in labels)
+        and any(character.isalpha() for character in labels[-1])
+    )
 
 def _valid_public_template_detail(item):
     required = {"code", "name", "created_guild_name", "created_at", "snapshot"}
@@ -149,6 +173,7 @@ class CloudflareFetchBotService:
         if (
             parsed is None
             or not parsed.netloc
+            or not _valid_origin_hostname(parsed.hostname)
             or parsed.username is not None
             or parsed.password is not None
             or parsed.path not in ("", "/")
@@ -158,9 +183,11 @@ class CloudflareFetchBotService:
         ):
             raise ValueError("BotService URL must be an HTTPS origin")
         try:
-            _ = parsed.port
+            port = parsed.port
         except ValueError as exc:
             raise ValueError("BotService URL must be an HTTPS origin") from exc
+        if port == 0:
+            raise ValueError("BotService URL must be an HTTPS origin")
         if not isinstance(key_id, str) or not _KEY_ID_RE.fullmatch(key_id):
             raise ValueError("Invalid BotService key ID")
         if not isinstance(secret, bytes) or len(secret) < 32:

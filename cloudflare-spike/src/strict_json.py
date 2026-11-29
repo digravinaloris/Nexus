@@ -18,13 +18,10 @@ def _reject_nonstandard_json_constant(value):
 
 
 def _parse_finite_json_float(value):
-    """Reject JSON floats that overflow or underflow Python's float range."""
+    """Reject valid JSON number tokens that overflow Python's finite float range."""
     parsed = float(value)
-    mantissa = value.lower().split("e", 1)[0]
-    if not math.isfinite(parsed) or (
-        parsed == 0.0 and any(digit in "123456789" for digit in mantissa)
-    ):
-        raise ValueError("JSON number is outside the supported floating-point range")
+    if not math.isfinite(parsed):
+        raise ValueError("JSON number is outside the finite floating-point range")
     return parsed
 
 

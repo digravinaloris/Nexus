@@ -37,6 +37,43 @@ from d1_session_interface import (
 
 
 class SessionMetadataTests(unittest.TestCase):
+    def test_worker_client_accepts_valid_dns_and_ip_origins(self):
+        for base_url in (
+            "https://bot.example.com",
+            "https://bot.example.com.",
+            "https://127.0.0.1:8443",
+            "https://[::1]:8443",
+            "http://localhost:8787",
+        ):
+            with self.subTest(base_url=base_url):
+                options = {"base_url": base_url, "key_id": "test-key", "secret": b"k" * 32}
+                if base_url.startswith("http:"):
+                    options["allow_local_http"] = True
+                client = CloudflareFetchBotService(**options)
+                self.assertTrue(client._base_url.startswith(base_url.split("://", 1)[0] + "://"))
+
+    def test_worker_client_rejects_ambiguous_or_malformed_origin_hosts(self):
+        invalid_urls = (
+            "https://bad..example.com",
+            "https://-bad.example.com",
+            "https://bad-.example.com",
+            "https://127.1",
+            "https://999.999.999.999",
+            "https://%65xample.com",
+            "https://bad host.example.com",
+            "https://example.com:0",
+            "https://example.com\\\\evil.test",
+            "https://example.com\\r\\n.evil.test",
+        )
+        for base_url in invalid_urls:
+            with self.subTest(base_url=base_url):
+                with self.assertRaisesRegex(ValueError, "HTTPS origin"):
+                    CloudflareFetchBotService(
+                        base_url=base_url,
+                        key_id="test-key",
+                        secret=b"k" * 32,
+                    )
+
     def test_response_requires_json_content_type_before_reading_body(self):
         class UnreadableBody:
             def getReader(self):
