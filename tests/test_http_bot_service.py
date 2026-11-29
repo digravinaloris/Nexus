@@ -1414,7 +1414,7 @@ def test_verify_challenge_form_snapshot_uses_signed_transport():
         headers=session.calls[0][1]["headers"])
 
 
-@pytest.mark.parametrize("token", ["", "contains space", "line\\nbreak", "x" * 257, 123])
+@pytest.mark.parametrize("token", ["", "contains space", "line\nbreak", "x" * 257, 123])
 def test_verify_challenge_form_snapshot_rejects_invalid_tokens_before_transport(token):
     session = FakeSession()
     with pytest.raises(ValueError, match="verification form token"):
