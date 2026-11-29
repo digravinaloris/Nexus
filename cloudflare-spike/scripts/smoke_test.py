@@ -123,6 +123,16 @@ def main():
             f"Public liveness endpoint {path} is missing browser security headers: {dict(headers)}",
         )
 
+    for path in ("/", "/health"):
+        head_status, head_content_type, head_body, head_headers = call_text(path, method="HEAD")
+        require(
+            head_status == 200
+            and head_content_type.startswith("application/json")
+            and not head_body
+            and all(head_headers.get(name) == value for name, value in expected_security_headers.items()),
+            f"Public liveness HEAD response for {path} is missing headers or has a body: {dict(head_headers)}",
+        )
+
     status, status_content_type, status_html, status_headers = call_text("/status")
     require(
         status == 200
