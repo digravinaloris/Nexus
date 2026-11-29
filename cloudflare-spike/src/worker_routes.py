@@ -1,9 +1,10 @@
 """Fail-closed route boundary for the isolated Cloudflare Flask Worker.
 
 Only the existing JSON health endpoint and the explicitly served favicon are
-currently exposed by the WSGI Worker. All OAuth, dashboard, REST, webhook,
-verification, appeal, and administrative routes remain disabled until their
-complete authentication, authorization, DTO, and behavior contracts pass.
+exposed by default. OAuth, dashboard, REST, webhook, verification, appeal, and
+administrative routes remain disabled until their complete security and
+behavior contracts pass. Test-only session probes are enabled only by the
+explicit local spike test flag.
 """
 
 from flask import jsonify, request
@@ -15,22 +16,37 @@ WORKER_ENABLED_FLASK_ENDPOINTS = frozenset({
     "favicon",
 })
 
+WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
+    "runtime_import_boundary_probe",
+    "write_wsgi_session_probe",
+    "write_wsgi_oauth_state_probe",
+    "consume_wsgi_oauth_state_probe",
+    "read_wsgi_session_probe",
+    "rotate_wsgi_session_probe",
+    "revoke_wsgi_session_probe",
+    "expire_wsgi_idle_session_probe",
+    "expire_wsgi_absolute_session_probe",
+})
 
-def require_worker_route(endpoint: str | None) -> None:
-    """Reject every Flask endpoint not explicitly approved for Worker exposure."""
-    if endpoint not in WORKER_ENABLED_FLASK_ENDPOINTS:
+
+def require_worker_route(endpoint: str | None, *, local_test_mode: bool = False) -> None:
+    """Reject every Flask endpoint not explicitly approved for this runtime."""
+    allowed = WORKER_ENABLED_FLASK_ENDPOINTS
+    if local_test_mode:
+        allowed = allowed | WORKER_LOCAL_TEST_ENDPOINTS
+    if endpoint not in allowed:
         raise ServiceUnavailable(
             description="This route is not enabled on the Cloudflare Worker."
         )
 
 
-def install_worker_route_gate(app) -> None:
+def install_worker_route_gate(app, *, local_test_mode: bool = False) -> None:
     """Install a default-deny gate before any real Flask route executes."""
 
     @app.before_request
     def enforce_worker_route_capability():
         try:
-            require_worker_route(request.endpoint)
+            require_worker_route(request.endpoint, local_test_mode=local_test_mode)
         except ServiceUnavailable:
             return jsonify({"error": "route_not_available"}), 503
         return None
