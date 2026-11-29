@@ -40,6 +40,10 @@ def require_worker_route(
     public_status_enabled: bool = False,
 ) -> None:
     """Reject every Flask endpoint not explicitly approved for this runtime."""
+    # Let Flask's own not-found handler process unmatched paths; there is no
+    # endpoint code to expose when request.endpoint is None.
+    if endpoint is None:
+        return
     allowed = WORKER_ENABLED_FLASK_ENDPOINTS
     if public_status_enabled:
         allowed = allowed | WORKER_OPTIONAL_PUBLIC_ENDPOINTS
