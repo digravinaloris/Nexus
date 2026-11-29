@@ -653,7 +653,7 @@ def main():
     invalid_route_bodies = (
         b'{"state":',
         b'{"state":"first","state":"second"}',
-        b'{"state":"\\xff"}',
+        b'{"state":"\xff"}',
         b'[]',
         b'null',
     )
