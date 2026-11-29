@@ -67,6 +67,30 @@ The existing Worker spike's verification snapshot endpoint does not by itself mi
 
 Likewise, public appeal GET now uses the safe form snapshot, but appeal POST/review and the kill-switch flow still require separate remote-service security and parity work.
 
+## Worker source-packaging constraint (verified against Cloudflare documentation)
+
+The current spike entry point is `cloudflare-spike/src/worker.py`, while the production Flask modules live in repository-root directories such as `web/`, `localization/`, `security/`, `helpers/`, and `audit_helpers/`. The current Worker configuration does not define a custom build step or a source-staging process that copies those modules into the Worker package.
+
+Cloudflare's Python Worker packaging model vendors runtime dependencies under `python_modules/`; Wrangler's Python Worker configuration describes that directory as the dependency bundle. The Worker entry point and application source therefore need an explicit, reproducible packaging step. Merely adding the repository root to `sys.path` in local CPython would not prove those source files are uploaded to the Worker.
+
+The supported Flask integration itself is straightforward: Cloudflare documents Flask through `workers.wsgi` and `wsgi.entrypoint(app)`. That confirms Flask is a viable framework, but it does not automatically package Nexus's existing source tree, Jinja templates, YAML locales, or static files.
+
+### Required packaging design before the real-app smoke test
+
+1. Add a deterministic build/staging script that copies only the reviewed production import closure into a dedicated Worker source package. Do not copy the repository wholesale.
+2. Preserve package boundaries and absolute imports used by the current application, or introduce a deliberate namespace/package refactor with parity tests. Do not rely on an untracked local `PYTHONPATH`.
+3. Stage the Jinja templates, `locales/en_us.yml`, `locales/fr_fr.yml`, and `Nexus.png` explicitly. Verify their paths inside the Worker runtime rather than assuming repository-relative paths survive packaging.
+4. Keep `workers-py` and `workers-runtime-sdk` as development tooling. Runtime packages imported by the production app must be declared in `[project].dependencies` and resolved by `pywrangler`; the current spike puts PyYAML and pyotp only in the dev group.
+5. Add a CI check that builds the staged package from a clean checkout, rejects unexpected modules (especially Discord, PyMongo, Waitress, and bot-host internals), then starts the Worker and imports the actual `create_cloudflare_web_app()` factory with test-only session and remote BotService adapters.
+6. Render representative real templates and exercise locale lookup in that same Worker smoke test. A CPython-only import test is insufficient.
+
+Cloudflare's current documentation confirms that Python Workers use Pyodide and that Pywrangler resolves and bundles the project's runtime dependencies. It also documents Flask's WSGI entrypoint. See:
+- https://developers.cloudflare.com/workers/wrangler/configuration/#python-workers
+- https://developers.cloudflare.com/workers/framework-guides/apis/flask/
+- https://developers.cloudflare.com/workers/languages/python/packages/
+
+**Decision:** the next implementation PR should establish the deterministic source-staging/build pipeline and its Worker-runtime smoke test. Do not add PyYAML/pyotp to the existing spike's runtime dependency list until the real app's staged import closure is actually exercised; doing so alone would create the appearance of readiness without making the production source importable.
+
 ## Recommended next steps
 
 1. Add a dedicated Worker dependency lock/manifest for the **real Flask app**, not the isolated spike. Include only dependencies proven necessary by the import graph.
