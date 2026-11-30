@@ -33,9 +33,9 @@ def seed_callback_session(client):
         sess["oauth_state_created_at"] = time.time()
 
 
-def test_callback_uses_injected_transport_for_token_and_identity(env):
+def test_callback_uses_injected_transport_for_token_and_identity(env, monkeypatch):
     client = OAuthClient()
-    env.nexus.api.config["DISCORD_HTTP_CLIENT"] = client
+    monkeypatch.setitem(env.nexus.api.config, "DISCORD_HTTP_CLIENT", client)
     seed_callback_session(env.client)
 
     response = env.client.get("/callback?code=authorization-code&state=valid-state")
@@ -60,7 +60,7 @@ def test_callback_uses_injected_transport_for_token_and_identity(env):
         assert "oauth_code_verifier" not in sess
 
 
-def test_callback_transport_error_fails_closed_and_never_authenticates(env):
+def test_callback_transport_error_fails_closed_and_never_authenticates(env, monkeypatch):
     class BrokenTransport:
         def post(self, *args, **kwargs):
             raise auth.OAuthTransportError("network failure")
@@ -68,7 +68,7 @@ def test_callback_transport_error_fails_closed_and_never_authenticates(env):
         def get(self, *args, **kwargs):
             raise AssertionError("identity lookup must not run after failed token exchange")
 
-    env.nexus.api.config["DISCORD_HTTP_CLIENT"] = BrokenTransport()
+    monkeypatch.setitem(env.nexus.api.config, "DISCORD_HTTP_CLIENT", BrokenTransport())
     seed_callback_session(env.client)
 
     response = env.client.get("/callback?code=authorization-code&state=valid-state")
