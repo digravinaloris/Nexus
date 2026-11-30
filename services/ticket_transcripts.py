@@ -1,5 +1,28 @@
 """HTML rendering and retrieval helpers for ticket transcripts."""
 
+from urllib.parse import urlsplit
+
+
+def _safe_https_url(value):
+    """Return a URL suitable for an HTML link only when it is an absolute HTTPS URL."""
+    if not isinstance(value, str) or not value or len(value) > 2048:
+        return ""
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return ""
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in (None, 443)
+        or any(ord(char) < 0x20 for char in value)
+    ):
+        return ""
+    return value
+
 
 def _render_ticket_transcript(channel_name, messages):
     """Render a self-contained, Discord-inspired HTML transcript."""
@@ -9,7 +32,8 @@ def _render_ticket_transcript(channel_name, messages):
     rows = []
     for message in messages:
         author = _html.escape(str(getattr(message.author, "display_name", message.author)), quote=True)
-        avatar_url = _html.escape(str(getattr(getattr(message.author, "display_avatar", None), "url", "")), quote=True)
+        raw_avatar_url = str(getattr(getattr(message.author, "display_avatar", None), "url", "") or "")
+        avatar_url = _html.escape(_safe_https_url(raw_avatar_url), quote=True)
         timestamp = message.created_at.strftime("%b %d, %Y at %H:%M UTC")
         safe_timestamp = _html.escape(timestamp, quote=True)
         content = _html.escape(message.content or "")
@@ -27,16 +51,22 @@ def _render_ticket_transcript(channel_name, messages):
         attachment_html = []
         for attachment in getattr(message, "attachments", []):
             filename = _html.escape(str(attachment.filename), quote=True)
-            url = _html.escape(str(attachment.url), quote=True)
+            raw_url = str(getattr(attachment, "url", "") or "")
+            safe_url = _html.escape(_safe_https_url(raw_url), quote=True)
             content_type = str(getattr(attachment, "content_type", "") or "")
-            if content_type.startswith("image/"):
+            if not safe_url:
                 attachment_html.append(
-                    f'<a class="attachment image-attachment" href="{url}" target="_blank" rel="noopener noreferrer">'
-                    f'<img src="{url}" alt="{filename}" loading="lazy"><span>{filename}</span></a>'
+                    f'<span class="attachment file-attachment"><span class="file-icon">📎</span>'
+                    f'<span>{filename}</span></span>'
+                )
+            elif content_type.startswith("image/"):
+                attachment_html.append(
+                    f'<a class="attachment image-attachment" href="{safe_url}" target="_blank" rel="noopener noreferrer">'
+                    f'<img src="{safe_url}" alt="{filename}" loading="lazy"><span>{filename}</span></a>'
                 )
             else:
                 attachment_html.append(
-                    f'<a class="attachment file-attachment" href="{url}" target="_blank" rel="noopener noreferrer">'
+                    f'<a class="attachment file-attachment" href="{safe_url}" target="_blank" rel="noopener noreferrer">'
                     f'<span class="file-icon">📎</span><span>{filename}</span></a>'
                 )
 
