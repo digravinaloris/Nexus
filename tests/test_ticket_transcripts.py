@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from services.ticket_transcripts import _render_ticket_transcript
 
 
-def _message(*, avatar_url="", attachment_url="", content_type="application/pdf"):
+def _message(*, avatar_url="", attachment_url="", content_type="application/pdf", filename='report"><script>alert(1)</script>.pdf'):
     author = SimpleNamespace(
         display_name='<Admin "test">',
         display_avatar=SimpleNamespace(url=avatar_url),
@@ -16,7 +16,7 @@ def _message(*, avatar_url="", attachment_url="", content_type="application/pdf"
     if attachment_url:
         attachments.append(
             SimpleNamespace(
-                filename='report"><script>alert(1)</script>.pdf',
+                filename=filename,
                 url=attachment_url,
                 content_type=content_type,
             )
@@ -72,6 +72,7 @@ def test_transcript_rejects_credentials_and_invalid_ports_in_urls():
             _message(
                 avatar_url="https://user:pass@cdn.example/avatar.png",
                 attachment_url="https://cdn.example:444/report.pdf",
+                filename="report.pdf",
             )
         ],
     )
