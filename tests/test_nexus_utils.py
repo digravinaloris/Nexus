@@ -1,0 +1,111 @@
+"""Tests for the standalone Nexus Utils transcript API."""
+
+from datetime import datetime, timezone
+
+from nexus_utils.app import create_app
+
+
+class MemoryCollection:
+    def __init__(self):
+        self.documents = {}
+
+    def insert_one(self, document):
+        self.documents[document["transcript_id"]] = dict(document)
+
+    def find_one(self, query, projection=None):
+        document = self.documents.get(query["transcript_id"])
+        if document is None:
+            return None
+        result = dict(document)
+        if projection and projection.get("_id") is False:
+            result.pop("_id", None)
+        return result
+
+
+def _client(collection=None, **config):
+    values = {"TESTING": True, "NEXUS_UTILS_API_KEY": "k" * 40}
+    values.update(config)
+    return create_app(config=values, collection=collection).test_client()
+
+
+def _headers(key="k" * 40):
+    return {"Authorization": f"Bearer {key}"}
+
+
+def _payload(**overrides):
+    value = {
+        "guild_id": "123456789012345678",
+        "channel_id": "223456789012345678",
+        "ticket_name": "ticket-support",
+        "html": "<!DOCTYPE html><html><body>Transcript</body></html>",
+    }
+    value.update(overrides)
+    return value
+
+
+def test_health_is_public_and_does_not_require_database():
+    client = _client()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.get_json() == {"service": "nexus-utils", "status": "ok"}
+    assert client.get("/healthz").status_code == 200
+
+
+def test_transcript_upload_requires_authentication():
+    client = _client(MemoryCollection())
+    response = client.post("/api/v1/transcripts", json=_payload())
+    assert response.status_code == 401
+
+
+def test_transcript_upload_and_retrieval_round_trip():
+    collection = MemoryCollection()
+    client = _client(collection)
+    created = client.post("/api/v1/transcripts", json=_payload(), headers=_headers())
+    assert created.status_code == 201
+    transcript_id = created.get_json()["transcript_id"]
+    assert len(transcript_id) == 32
+
+    fetched = client.get(f"/api/v1/transcripts/{transcript_id}", headers=_headers())
+    assert fetched.status_code == 200
+    body = fetched.get_json()
+    assert body["guild_id"] == "123456789012345678"
+    assert body["channel_id"] == "223456789012345678"
+    assert body["ticket_name"] == "ticket-support"
+    assert body["html"] == _payload()["html"]
+    assert datetime.fromisoformat(body["created_at"]).tzinfo == timezone.utc
+
+
+def test_transcript_retrieval_requires_authentication():
+    collection = MemoryCollection()
+    client = _client(collection)
+    created = client.post("/api/v1/transcripts", json=_payload(), headers=_headers())
+    transcript_id = created.get_json()["transcript_id"]
+    response = client.get(f"/api/v1/transcripts/{transcript_id}")
+    assert response.status_code == 401
+
+
+def test_transcript_payload_is_validated():
+    client = _client(MemoryCollection())
+    invalid_payloads = [
+        _payload(guild_id="not-a-discord-id"),
+        _payload(channel_id=223),
+        _payload(ticket_name=" " * 101),
+        _payload(html="<html>not a complete document</html>"),
+        _payload(html="<!DOCTYPE html>" + "x" * 1_000_000),
+    ]
+    for payload in invalid_payloads:
+        response = client.post("/api/v1/transcripts", json=payload, headers=_headers())
+        assert response.status_code == 400
+
+
+def test_missing_storage_configuration_fails_closed():
+    client = _client()
+    response = client.post("/api/v1/transcripts", json=_payload(), headers=_headers())
+    assert response.status_code == 503
+
+
+def test_short_or_missing_api_key_fails_closed():
+    collection = MemoryCollection()
+    client = _client(collection, NEXUS_UTILS_API_KEY="short")
+    response = client.post("/api/v1/transcripts", json=_payload(), headers={"Authorization": "Bearer short"})
+    assert response.status_code == 401
