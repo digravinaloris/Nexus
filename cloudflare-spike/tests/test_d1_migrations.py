@@ -81,7 +81,7 @@ class D1SessionMigrationTests(unittest.TestCase):
         invalid_rows = (
             {"session_hash": "z" * 64},
             {"ciphertext_hex": "not-hex"},
-            {"nonce_hex": "d" * 24},
+            {"nonce_hex": "g" * 24},
         )
         for overrides in invalid_rows:
             with self.subTest(overrides=overrides):
