@@ -6,6 +6,7 @@ but only permits the exact Discord OAuth/profile endpoints.
 from __future__ import annotations
 
 import json
+import math
 import re
 from urllib.parse import urlencode
 
@@ -55,7 +56,11 @@ def _encode_form(data):
 
 def _response_json(response):
     status = response.status
-    if isinstance(status, bool) or not isinstance(status, int) or status < 100 or status > 599:
+    if isinstance(status, bool) or not isinstance(status, (int, float)) or not math.isfinite(status):
+        raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
+    if isinstance(status, float) and not status.is_integer():
+        raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
+    if status < 100 or status > 599:
         raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
     if status in _REDIRECT_STATUSES:
         raise OAuthFetchTransportError("Discord redirects are not accepted")
@@ -123,9 +128,9 @@ def _fetch_api(url, *, method, headers, body=None, timeout=10):
             options["body"] = body
         try:
             response = _run_sync(fetch(url, **options))
+            return _response_json(response)
         finally:
             clearTimeout(timer)
-        return _response_json(response)
     except OAuthFetchTransportError:
         raise
     except Exception as exc:
