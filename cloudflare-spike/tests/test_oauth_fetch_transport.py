@@ -1,6 +1,7 @@
 """Contract and unit tests for the Workers OAuth Fetch transport."""
 import pathlib
 import sys
+import types
 from unittest.mock import patch
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src"
@@ -11,7 +12,7 @@ from oauth_fetch_transport import (  # noqa: E402
 )
 
 def test_form_encoding_and_timeout_bounds():
-    encoded = _encode_form({"client_id": "id", "code": "a+b", "redirect_uri": "https://site/callback"})
+    encoded = _encode_form({"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code", "code": "a+b", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43})
     assert "code=a%2Bb" in encoded
     assert _validate_timeout(10) == 10.0
     for value in (0, 10.1, True, "10"):
