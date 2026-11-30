@@ -109,6 +109,8 @@ def test_response_reader_accepts_json_and_keeps_non_200_for_auth_logic(monkeypat
     assert parsed.status_code == 200 and parsed.json()["error"] == "invalid_grant"
     bad_status = _FakeFetchResponse(status=400, chunks=[b'{"error":"invalid_grant"}'])
     assert transport._response_json(bad_status).status_code == 400
+    js_numeric_status = _FakeFetchResponse(status=200.0, chunks=[b'{"ok":true}'])
+    assert transport._response_json(js_numeric_status).status_code == 200
 
 def test_response_reader_rejects_redirect_non_json_invalid_json_and_oversize(monkeypatch):
     import oauth_fetch_transport as transport
