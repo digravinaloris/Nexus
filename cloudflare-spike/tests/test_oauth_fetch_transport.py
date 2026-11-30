@@ -152,12 +152,11 @@ def test_fetch_transport_uses_manual_redirect_no_store_and_deadline(monkeypatch)
         @staticmethod
         def new():
             return _Controller()
-    fake_js = types.SimpleNamespace(
-        AbortController=_AbortFactory,
-        setTimeout=lambda callback, ms: timers.append((callback, ms)) or "timer-id",
-        clearTimeout=lambda timer: cleared.append(timer),
-    )
-    fake_workers = types.SimpleNamespace(fetch=None)
+    fake_js = types.ModuleType("js")
+    fake_js.AbortController = _AbortFactory
+    fake_js.setTimeout = lambda callback, ms: timers.append((callback, ms)) or "timer-id"
+    fake_js.clearTimeout = lambda timer: cleared.append(timer
+    fake_workers = types.ModuleType("workers")
     async def fake_fetch(url, **options):
         fake_workers.last_url = url
         fake_workers.last_options = options
