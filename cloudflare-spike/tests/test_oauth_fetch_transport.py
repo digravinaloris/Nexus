@@ -23,7 +23,7 @@ def test_form_encoding_and_timeout_bounds():
             raise AssertionError(f"timeout {value!r} should be rejected")
 
 def test_oauth_form_rejects_unknown_fields_and_non_string_values():
-    for payload in ({"evil": "x"}, {"code": 42}, []):
+    for payload in ({"evil": "x"}, {"code": 42}, [], {"code": "only"}):
         try:
             _encode_form(payload)
         except ValueError:
@@ -35,12 +35,12 @@ def test_adapter_endpoint_and_header_allowlist():
     client = CloudflareFetchOAuthTransport()
     with patch("oauth_fetch_transport._fetch_api") as call:
         call.return_value = OAuthFetchResponse(200, {"ok": True})
-        response = client.post("https://discord.com/api/oauth2/token", data={"code": "abc"})
+        response = client.post("https://discord.com/api/oauth2/token", data={"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code", "code": "abc", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43})
         assert isinstance(response, OAuthFetchResponse)
         call.assert_called_once()
     for bad_url in ("https://discord.com/api/oauth2/token?redirect=evil", "https://example.org/token"):
         try:
-            client.post(bad_url, data={"code": "abc"})
+            client.post(bad_url, data={"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code", "code": "abc", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43})
         except OAuthFetchTransportError:
             pass
         else:
@@ -63,3 +63,73 @@ def test_response_adapter_json_is_requests_compatible():
     response = OAuthFetchResponse(200, {"ok": True})
     assert response.status_code == 200
     assert response.json() == {"ok": True}
+
+class _FakeHeaders:
+    def __init__(self, values):
+        self._values = values
+    def get(self, name):
+        return self._values.get(name.lower())
+
+class _FakeReader:
+    def __init__(self, chunks):
+        self.chunks = list(chunks)
+        self.cancelled = False
+    async def read(self):
+        if not self.chunks:
+            return types.SimpleNamespace(done=True, value=None)
+        return types.SimpleNamespace(done=False, value=self.chunks.pop(0))
+    async def cancel(self):
+        self.cancelled = True
+
+class _FakeBody:
+    def __init__(self, chunks):
+        self.reader = _FakeReader(chunks)
+    def getReader(self):
+        return self.reader
+
+class _FakeFetchResponse:
+    def __init__(self, status=200, content_type="application/json", chunks=None, content_length=None):
+        self.status = status
+        values = {"content-type": content_type}
+        if content_length is not None:
+            values["content-length"] = content_length
+        self.headers = _FakeHeaders(values)
+        self.body = _FakeBody(chunks or [])
+
+def _native_run_sync(promise):
+    import asyncio
+    return asyncio.run(promise)
+
+def test_response_reader_accepts_json_and_keeps_non_200_for_auth_logic(monkeypatch):
+    import oauth_fetch_transport as transport
+    monkeypatch.setattr(transport, "_run_sync", _native_run_sync)
+    response = _FakeFetchResponse(chunks=[b'{"error":"invalid_grant"}'])
+    parsed = transport._response_json(response)
+    assert parsed.status_code == 200 and parsed.json()["error"] == "invalid_grant"
+    bad_status = _FakeFetchResponse(status=400, chunks=[b'{"error":"invalid_grant"}'])
+    assert transport._response_json(bad_status).status_code == 400
+
+def test_response_reader_rejects_redirect_non_json_invalid_json_and_oversize(monkeypatch):
+    import oauth_fetch_transport as transport
+    monkeypatch.setattr(transport, "_run_sync", _native_run_sync)
+    cases = [
+        _FakeFetchResponse(status=302, chunks=[b'{"ok":false}']),
+        _FakeFetchResponse(content_type="text/html", chunks=[b"oops"]),
+        _FakeFetchResponse(chunks=[b"{not-json"]),
+        _FakeFetchResponse(content_length="65537", chunks=[b"{}"]),
+    ]
+    for response in cases:
+        try:
+            transport._response_json(response)
+        except OAuthFetchTransportError:
+            pass
+        else:
+            raise AssertionError("invalid Fetch response accepted")
+    oversized = _FakeFetchResponse(chunks=[b"x" * 65537])
+    try:
+        transport._response_json(oversized)
+    except OAuthFetchTransportError:
+        pass
+    else:
+        raise AssertionError("oversized response accepted")
+    assert oversized.body.reader.cancelled
