@@ -13,6 +13,7 @@ from pyodide.ffi import run_sync
 from workers import wsgi
 
 from bot_service_client import CloudflareFetchBotService
+from oauth_fetch_transport import CloudflareFetchOAuthTransport
 from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
 from worker_routes import install_worker_route_gate
@@ -116,6 +117,8 @@ class _LazyFlaskWSGI:
             environ=runtime_env,
             bot_service=_RequestBotService(),
         )
+        # Worker OAuth routes use the Fetch API rather than socket-backed requests.
+        app.config["DISCORD_HTTP_CLIENT"] = CloudflareFetchOAuthTransport()
 
         if _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true":
             @app.get("/__spike/runtime/import-boundary")
