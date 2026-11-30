@@ -134,3 +134,49 @@ def test_response_reader_rejects_redirect_non_json_invalid_json_and_oversize(mon
     else:
         raise AssertionError("oversized response accepted")
     assert oversized.body.reader.cancelled
+
+def test_fetch_transport_uses_manual_redirect_no_store_and_deadline(monkeypatch):
+    import asyncio
+    import oauth_fetch_transport as transport
+    import sys
+
+    timers = []
+    cleared = []
+    class _Controller:
+        def __init__(self):
+            self.signal = "fake-abort-signal"
+            self.aborted = False
+        def abort(self):
+            self.aborted = True
+    class _AbortFactory:
+        @staticmethod
+        def new():
+            return _Controller()
+    fake_js = types.SimpleNamespace(
+        AbortController=_AbortFactory,
+        setTimeout=lambda callback, ms: timers.append((callback, ms)) or "timer-id",
+        clearTimeout=lambda timer: cleared.append(timer),
+    )
+    fake_workers = types.SimpleNamespace(fetch=None)
+    async def fake_fetch(url, **options):
+        fake_workers.last_url = url
+        fake_workers.last_options = options
+        return _FakeFetchResponse(chunks=[b'{"access_token":"token","expires_in":3600}'])
+    fake_workers.fetch = fake_fetch
+    monkeypatch.setitem(sys.modules, "js", fake_js)
+    monkeypatch.setitem(sys.modules, "workers", fake_workers)
+    monkeypatch.setattr(transport, "_run_sync", lambda promise: asyncio.run(promise))
+    client = CloudflareFetchOAuthTransport()
+    response = client.post(
+        "https://discord.com/api/oauth2/token",
+        data={"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code",
+              "code": "code", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43},
+    )
+    assert response.status_code == 200 and response.json()["access_token"] == "token"
+    assert fake_workers.last_url == "https://discord.com/api/oauth2/token"
+    assert fake_workers.last_options["redirect"] == "manual"
+    assert fake_workers.last_options["cache"] == "no-store"
+    assert fake_workers.last_options["method"] == "POST"
+    assert "code=code" in fake_workers.last_options["body"]
+    assert fake_workers.last_options["signal"] == "fake-abort-signal"
+    assert timers[0][1] == 10_000 and cleared == ["timer-id"]
