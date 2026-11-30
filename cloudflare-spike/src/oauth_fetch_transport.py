@@ -5,10 +5,11 @@ but only permits the exact Discord OAuth/profile endpoints.
 """
 from __future__ import annotations
 
-import json
 import math
 import re
 from urllib.parse import urlencode
+
+from strict_json import strict_json_loads
 
 MAX_RESPONSE_BYTES = 65_536
 MAX_TIMEOUT_SECONDS = 10
@@ -60,7 +61,7 @@ def _response_json(response):
         raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
     if isinstance(status, float) and not status.is_integer():
         raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
-    if status < 100 or status > 599:
+    if status < 200 or status > 599:
         raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
     if 300 <= status < 400:
         raise OAuthFetchTransportError("Discord redirects are not accepted")
@@ -98,8 +99,8 @@ def _response_json(response):
             raise OAuthFetchTransportError("Discord response exceeded the size limit")
         chunks.append(chunk)
     try:
-        payload = json.loads(b"".join(chunks).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        payload = strict_json_loads(b"".join(chunks))
+    except (UnicodeDecodeError, ValueError) as exc:
         raise OAuthFetchTransportError("Discord returned invalid JSON") from exc
     return OAuthFetchResponse(status, payload)
 
