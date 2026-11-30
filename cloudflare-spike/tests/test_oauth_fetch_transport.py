@@ -15,7 +15,7 @@ def test_form_encoding_and_timeout_bounds():
     encoded = _encode_form({"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code", "code": "a+b", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43})
     assert "code=a%2Bb" in encoded
     assert _validate_timeout(10) == 10.0
-    for value in (0, 10.1, True, "10"):
+    for value in (0, 10.1, True, "10", float("nan")):
         try:
             _validate_timeout(value)
         except ValueError:
