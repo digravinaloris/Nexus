@@ -119,6 +119,9 @@ def test_response_reader_rejects_redirect_non_json_invalid_json_and_oversize(mon
         _FakeFetchResponse(status=302, chunks=[b'{"ok":false}']),
         _FakeFetchResponse(content_type="text/html", chunks=[b"oops"]),
         _FakeFetchResponse(chunks=[b"{not-json"]),
+        _FakeFetchResponse(chunks=[b'{"ok":true,"ok":false}']),
+        _FakeFetchResponse(chunks=[b'{"value":NaN}']),
+        _FakeFetchResponse(status=101, chunks=[b'{"ok":false}']),
         _FakeFetchResponse(content_length="65537", chunks=[b"{}"]),
     ]
     for response in cases:
