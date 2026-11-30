@@ -44,8 +44,10 @@ def _validate_timeout(timeout):
 
 def _encode_form(data):
     allowed = {"client_id", "client_secret", "grant_type", "code", "redirect_uri", "code_verifier"}
-    if not isinstance(data, dict) or set(data) - allowed:
+    if not isinstance(data, dict) or set(data) - allowed or set(data) != allowed:
         raise ValueError("Invalid OAuth form fields")
+    if data.get("grant_type") != "authorization_code":
+        raise ValueError("Unsupported OAuth grant type")
     if any(not isinstance(key, str) or not isinstance(value, str) for key, value in data.items()):
         raise ValueError("OAuth form values must be strings")
     return urlencode(data)
