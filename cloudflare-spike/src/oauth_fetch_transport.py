@@ -38,7 +38,7 @@ class OAuthFetchResponse:
 def _validate_timeout(timeout):
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
         raise ValueError("OAuth timeout must be a positive number")
-    if timeout <= 0 or timeout > MAX_TIMEOUT_SECONDS:
+    if not math.isfinite(timeout) or timeout <= 0 or timeout > MAX_TIMEOUT_SECONDS:
         raise ValueError("OAuth timeout exceeds the Worker transport limit")
     return float(timeout)
 
@@ -62,7 +62,7 @@ def _response_json(response):
         raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
     if status < 100 or status > 599:
         raise OAuthFetchTransportError("Discord returned an invalid HTTP status")
-    if status in _REDIRECT_STATUSES:
+    if 300 <= status < 400:
         raise OAuthFetchTransportError("Discord redirects are not accepted")
 
     headers = response.headers
