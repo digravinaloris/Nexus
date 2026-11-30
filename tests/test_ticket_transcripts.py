@@ -1,0 +1,83 @@
+"""Security tests for rendered ticket transcript HTML."""
+
+import datetime
+from types import SimpleNamespace
+
+from services.ticket_transcripts import _render_ticket_transcript
+
+
+def _message(*, avatar_url="", attachment_url="", content_type="application/pdf"):
+    author = SimpleNamespace(
+        display_name='<Admin "test">',
+        display_avatar=SimpleNamespace(url=avatar_url),
+        bot=False,
+    )
+    attachments = []
+    if attachment_url:
+        attachments.append(
+            SimpleNamespace(
+                filename='report"><script>alert(1)</script>.pdf',
+                url=attachment_url,
+                content_type=content_type,
+            )
+        )
+    return SimpleNamespace(
+        author=author,
+        created_at=datetime.datetime(2026, 1, 2, 3, 4, tzinfo=datetime.timezone.utc),
+        content='<script>alert("x")</script>',
+        attachments=attachments,
+        embeds=[],
+        edited_at=None,
+    )
+
+
+def test_transcript_rejects_javascript_and_non_https_media_urls():
+    html = _render_ticket_transcript(
+        "support",
+        [
+            _message(
+                avatar_url="javascript:alert(1)",
+                attachment_url="javascript:alert(document.cookie)",
+            )
+        ],
+    )
+
+    assert "javascript:" not in html
+    assert "src=\"javascript:" not in html
+    assert "href=\"javascript:" not in html
+    assert "avatar-fallback" in html
+    assert "report&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;.pdf" in html
+    assert "<script>alert(\"x\")</script>" not in html
+
+
+def test_transcript_keeps_absolute_https_media_urls():
+    html = _render_ticket_transcript(
+        "support",
+        [
+            _message(
+                avatar_url="https://cdn.example/avatar.png",
+                attachment_url="https://cdn.example/files/report.pdf",
+            )
+        ],
+    )
+
+    assert 'src="https://cdn.example/avatar.png"' in html
+    assert 'href="https://cdn.example/files/report.pdf"' in html
+
+
+def test_transcript_rejects_credentials_and_invalid_ports_in_urls():
+    html = _render_ticket_transcript(
+        "support",
+        [
+            _message(
+                avatar_url="https://user:pass@cdn.example/avatar.png",
+                attachment_url="https://cdn.example:444/report.pdf",
+            )
+        ],
+    )
+
+    assert "user:pass@" not in html
+    assert ":444" not in html
+    assert "avatar-fallback" in html
+    assert "report.pdf" in html
+    assert 'href="https://cdn.example:444/report.pdf"' not in html
