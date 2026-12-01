@@ -103,6 +103,15 @@ def main():
         and body.startswith(b"\x89PNG\r\n\x1a\n"),
         "Real Nexus Flask favicon route did not serve the staged PNG asset",
     )
+    require(
+        headers.get("X-Content-Type-Options") == "nosniff"
+        and headers.get("X-Frame-Options") == "DENY"
+        and headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+        and headers.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
+        and headers.get("Content-Security-Policy")
+        == "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+        f"Worker ASSETS favicon response is missing security headers: {dict(headers)}",
+    )
 
 
     # Public read-only routes must not accidentally expose write methods.
