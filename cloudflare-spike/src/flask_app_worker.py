@@ -18,6 +18,7 @@ from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
 from worker_routes import install_worker_route_gate
 from web.app_factory import create_cloudflare_web_app
+from web.auth import get_user_admin_guilds
 
 
 _RUNTIME_SETTINGS = (
@@ -87,14 +88,20 @@ class _LocalOAuthTestTransport:
         )
 
     def get(self, url, *, headers=None, timeout=10):
-        if url != "https://discord.com/api/users/@me":
-            raise RuntimeError("Unexpected local OAuth GET endpoint")
         if headers != {"Authorization": "Bearer local-spike-access-token"}:
             return self._Response(401, {"error": "invalid_token"})
-        return self._Response(
-            200,
-            {"id": "123456789012345678", "username": "cloudflare-spike-test"},
-        )
+        if url == "https://discord.com/api/users/@me":
+            return self._Response(
+                200,
+                {"id": "123456789012345678", "username": "cloudflare-spike-test"},
+            )
+        if url == "https://discord.com/api/users/@me/guilds":
+            return self._Response(200, [
+                {"id": "123456789012345678", "name": "Admin Guild", "permissions": "8"},
+                {"id": "223456789012345678", "name": "Member Guild", "permissions": "4"},
+                {"id": "not-a-snowflake", "name": "Malformed", "permissions": "8"},
+            ])
+        raise RuntimeError("Unexpected local OAuth GET endpoint")
 
 
 class _RequestBotService:
@@ -197,6 +204,13 @@ class _LazyFlaskWSGI:
                     "user_id": (session.get("dash_user") or {}).get("id"),
                     "csrf_token": session.get("csrf_token"),
                 })
+
+            @app.get("/__spike/wsgi-oauth/admin-guilds")
+            def oauth_admin_guilds_probe():
+                guilds = get_user_admin_guilds()
+                if guilds is None:
+                    return jsonify({"error": "Unable to verify Discord server permissions"}), 503
+                return jsonify({"guild_ids": [guild["id"] for guild in guilds]})
 
             @app.post("/__spike/wsgi-session/write")
             def write_wsgi_session_probe():
