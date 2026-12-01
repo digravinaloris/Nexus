@@ -58,6 +58,10 @@ WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
     "revoke_wsgi_session_probe",
     "expire_wsgi_idle_session_probe",
     "expire_wsgi_absolute_session_probe",
+    "oauth_session_probe",
+    "dash_login",
+    "dash_callback",
+    "dash_logout",
 })
 
 

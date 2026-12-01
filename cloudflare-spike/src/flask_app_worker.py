@@ -60,6 +60,43 @@ def _session_key(version: int) -> bytes:
     return key
 
 
+class _LocalOAuthTestTransport:
+    """Deterministic Discord OAuth responses for the local D1 lifecycle smoke test."""
+
+    class _Response:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    def post(self, url, *, data, headers=None, timeout=10):
+        if url != "https://discord.com/api/oauth2/token":
+            raise RuntimeError("Unexpected local OAuth POST endpoint")
+        if (
+            not isinstance(data, dict)
+            or data.get("grant_type") != "authorization_code"
+            or not isinstance(data.get("code_verifier"), str)
+            or len(data["code_verifier"]) < 43
+        ):
+            return self._Response(400, {"error": "invalid_request"})
+        return self._Response(
+            200,
+            {"access_token": "local-spike-access-token", "expires_in": 3600},
+        )
+
+    def get(self, url, *, headers=None, timeout=10):
+        if url != "https://discord.com/api/users/@me":
+            raise RuntimeError("Unexpected local OAuth GET endpoint")
+        if headers != {"Authorization": "Bearer local-spike-access-token"}:
+            return self._Response(401, {"error": "invalid_token"})
+        return self._Response(
+            200,
+            {"id": "123456789012345678", "username": "cloudflare-spike-test"},
+        )
+
+
 class _RequestBotService:
     """Resolve the signed Worker Fetch client from the current request bindings."""
 
@@ -118,7 +155,12 @@ class _LazyFlaskWSGI:
             bot_service=_RequestBotService(),
         )
         # Worker OAuth routes use the Fetch API rather than socket-backed requests.
-        app.config["DISCORD_HTTP_CLIENT"] = CloudflareFetchOAuthTransport()
+        local_test_mode = _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true"
+        app.config["DISCORD_HTTP_CLIENT"] = (
+            _LocalOAuthTestTransport()
+            if local_test_mode
+            else CloudflareFetchOAuthTransport()
+        )
 
         if _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true":
             @app.get("/__spike/runtime/import-boundary")
@@ -147,6 +189,14 @@ class _LazyFlaskWSGI:
                            for root in forbidden_roots)
                 )
                 return jsonify({"forbidden_modules_loaded": loaded})
+
+            @app.get("/__spike/wsgi-oauth/auth-session")
+            def oauth_session_probe():
+                return jsonify({
+                    "authenticated": bool(session.get("access_token")),
+                    "user_id": (session.get("dash_user") or {}).get("id"),
+                    "csrf_token": session.get("csrf_token"),
+                })
 
             @app.post("/__spike/wsgi-session/write")
             def write_wsgi_session_probe():

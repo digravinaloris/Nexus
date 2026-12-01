@@ -6,18 +6,29 @@ import json
 import os
 import time
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from http.cookies import SimpleCookie
+from urllib.parse import parse_qs, urlencode, urlparse
 from concurrent.futures import ThreadPoolExecutor
 
 
 BASE_URL = os.environ.get("NEXUS_FLASK_SPIKE_URL", "http://127.0.0.1:8788")
 
 
-def call(path: str, *, method: str = "GET"):
-    request = Request(f"{BASE_URL}{path}", method=method)
+class _NoRedirect(HTTPRedirectHandler):
+    """Keep OAuth redirects visible to the smoke test instead of following them."""
+
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+_OPENER = build_opener(_NoRedirect)
+
+
+def call(path: str, *, method: str = "GET", headers=None, data=None):
+    request = Request(f"{BASE_URL}{path}", data=data, headers=headers or {}, method=method)
     try:
-        with urlopen(request, timeout=15) as response:
+        with _OPENER.open(request, timeout=15) as response:
             return response.status, response.headers, response.read()
     except HTTPError as error:
         return error.code, error.headers, error.read()
@@ -102,18 +113,9 @@ def main():
             f"Public read-only Worker route accepted POST: {public_path} ({method_status})",
         )
 
-    # OAuth routes are deliberately default-denied in the staged Worker.
-    # Verify the real WSGI route gate blocks them before any OAuth config or
-    # transport can execute, independently of helper-level contract tests.
-    for oauth_path in ("/login", "/callback"):
-        blocked_status, blocked_headers, blocked_body = call(oauth_path)
-        require(
-            blocked_status == 503
-            and blocked_headers.get("Content-Type", "").startswith("application/json")
-            and json.loads(blocked_body.decode("utf-8")) == {"error": "route_not_available"},
-            f"Cloudflare WSGI exposed the default-denied OAuth route {oauth_path}: "
-            f"{blocked_status} {blocked_body!r}",
-        )
+    # This smoke test runs with SPIKE_LOCAL_TEST_MODE=true so it can exercise
+    # the real OAuth lifecycle below. Default-deny behavior outside that exact
+    # local-only mode is covered by the dedicated route-gate contract tests.
 
     # Persist encrypted session state in D1, then recover it on a separate request.
     write_request = Request(f"{BASE_URL}/__spike/wsgi-session/write", method="POST")
@@ -191,6 +193,8 @@ def main():
 
     # Submit two callback-consume requests simultaneously using copies of the same
     # opaque cookie. D1 revision CAS must allow exactly one to consume the state.
+    # The losing request can fail closed with 503 when its stale session revision
+    # reaches save_session; that is expected and must never become a second success.
     def consume_once():
         request = Request(
             f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
@@ -202,18 +206,36 @@ def main():
                 status, body = response.status, response.read()
         except HTTPError as error:
             status, body = error.code, error.read()
-        require(status == 200, f"Concurrent OAuth callback returned HTTP {status}")
-        return json.loads(body.decode("utf-8"))
+        payload = json.loads(body.decode("utf-8"))
+        require(
+            (status == 200 and payload.get("consumed") in (True, False))
+            or (
+                status == 503
+                and payload == {"error": "session storage unavailable"}
+            ),
+            f"Concurrent OAuth callback returned unexpected result: {status} {payload}",
+        )
+        return status, payload
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         callbacks = list(pool.map(lambda _index: consume_once(), range(2)))
+    successful_consumes = [
+        payload for status, payload in callbacks
+        if status == 200 and payload.get("consumed") is True
+    ]
+    failed_closed = [
+        payload for status, payload in callbacks
+        if status == 503
+    ]
     require(
-        sorted(item.get("consumed") is True for item in callbacks) == [False, True]
-        and all(item.get("state_present") is False and item.get("verifier_present") is False
-                for item in callbacks),
+        len(successful_consumes) == 1
+        and len(failed_closed) <= 1
+        and sum(status == 200 for status, _payload in callbacks) >= 1,
         f"Concurrent real WSGI callbacks did not produce exactly one consume: {callbacks}",
     )
 
+    # Re-read the same persisted session after the race. Whether the losing
+    # request returned false or failed closed, the consumed state must be gone.
     oauth_replay = Request(
         f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
         headers={"Cookie": oauth_cookie_header},
@@ -369,6 +391,106 @@ def main():
             and json.loads(expired_body.decode("utf-8")) == {"value": None, "persisted": False},
             f"Expired D1 session was still accepted after {expiry_path}",
         )
+
+    # Exercise the actual production OAuth handlers over the real D1 session
+    # adapter. The local-only transport returns deterministic Discord responses;
+    # no external OAuth request or real credential is used by this smoke test.
+    login_status, login_headers, _ = call("/login")
+    require(login_status == 302, f"Real Flask OAuth login did not redirect: {login_status}")
+    authorize = urlparse(login_headers.get("Location", ""))
+    authorize_query = parse_qs(authorize.query)
+    require(
+        authorize.netloc == "discord.com"
+        and authorize.path == "/api/oauth2/authorize"
+        and len(authorize_query.get("state", [])) == 1
+        and authorize_query.get("code_challenge_method") == ["S256"],
+        "Real Flask OAuth login did not create a valid state/PKCE authorization request",
+    )
+    preauth_cookie = SimpleCookie()
+    preauth_cookie.load(login_headers.get("Set-Cookie", ""))
+    require(len(preauth_cookie) == 1, "OAuth login did not issue one pre-auth session cookie")
+    preauth_morsel = next(iter(preauth_cookie.values()))
+    preauth_cookie_header = f"{preauth_morsel.key}={preauth_morsel.value}"
+    state = authorize_query["state"][0]
+
+    callback_status, callback_headers, _ = call(
+        f"/callback?{urlencode({'code': 'local-spike-authorization-code', 'state': state})}",
+        headers={"Cookie": preauth_cookie_header},
+    )
+    require(
+        callback_status == 302
+        and callback_headers.get("Location", "").endswith("/dashboard"),
+        f"Real D1-backed OAuth callback did not authenticate successfully: {callback_status}",
+    )
+    authenticated_cookie = SimpleCookie()
+    authenticated_cookie.load(callback_headers.get("Set-Cookie", ""))
+    require(len(authenticated_cookie) == 1, "OAuth callback did not issue one authenticated cookie")
+    authenticated_morsel = next(iter(authenticated_cookie.values()))
+    authenticated_cookie_header = f"{authenticated_morsel.key}={authenticated_morsel.value}"
+    require(
+        authenticated_morsel.value != preauth_morsel.value
+        and len(authenticated_morsel.value) == 43
+        and authenticated_morsel["secure"]
+        and authenticated_morsel["httponly"]
+        and authenticated_morsel["samesite"].lower() == "lax",
+        "OAuth callback did not rotate to a fresh secure opaque session ID",
+    )
+
+    auth_status, _, auth_body = call(
+        "/__spike/wsgi-oauth/auth-session", headers={"Cookie": authenticated_cookie_header}
+    )
+    auth_state = json.loads(auth_body.decode("utf-8"))
+    csrf_token = auth_state.get("csrf_token")
+    require(
+        auth_status == 200
+        and auth_state.get("authenticated") is True
+        and auth_state.get("user_id") == "123456789012345678"
+        and isinstance(csrf_token, str)
+        and len(csrf_token) >= 32,
+        f"OAuth callback did not persist authenticated identity and CSRF state in D1: {auth_state}",
+    )
+
+    # The pre-auth cookie is revoked after successful callback rotation.
+    old_auth_status, _, old_auth_body = call(
+        "/__spike/wsgi-oauth/auth-session", headers={"Cookie": preauth_cookie_header}
+    )
+    require(
+        old_auth_status == 200
+        and json.loads(old_auth_body.decode("utf-8")).get("authenticated") is False,
+        "Pre-authentication session remained authenticated after OAuth rotation",
+    )
+
+    replay_status, _, replay_body = call(
+        f"/callback?{urlencode({'code': 'local-spike-authorization-code', 'state': state})}",
+        headers={"Cookie": preauth_cookie_header},
+    )
+    require(
+        replay_status == 403
+        and json.loads(replay_body.decode("utf-8")) == {"error": "Invalid state"},
+        "A consumed OAuth state was accepted on callback replay",
+    )
+
+    logout_status, logout_headers, _ = call(
+        "/logout",
+        method="POST",
+        headers={
+            "Cookie": authenticated_cookie_header,
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        data=urlencode({"csrf_token": csrf_token}).encode("ascii"),
+    )
+    require(
+        logout_status == 302 and logout_headers.get("Location", "").endswith("/login"),
+        f"Real D1-backed OAuth logout failed: {logout_status}",
+    )
+    after_logout_status, _, after_logout_body = call(
+        "/__spike/wsgi-oauth/auth-session", headers={"Cookie": authenticated_cookie_header}
+    )
+    require(
+        after_logout_status == 200
+        and json.loads(after_logout_body.decode("utf-8")).get("authenticated") is False,
+        "Authenticated D1 session remained valid after CSRF-protected logout",
+    )
 
     status, headers, _ = call("/__wsgi_missing_route_probe__")
     require(
