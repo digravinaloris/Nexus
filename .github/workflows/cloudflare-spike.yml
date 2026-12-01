@@ -46,6 +46,9 @@ jobs:
           printf 'NEXUS_SESSION_ACTIVE_KEY_VERSION=2\n' >> .dev.vars
           printf 'FLASK_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" >> .dev.vars
           printf 'NEXUS_REQUIRE_SERVER_SIDE_SESSIONS=true\n' >> .dev.vars
+          printf 'DISCORD_CLIENT_ID=local-spike-client-id\n' >> .dev.vars
+          printf 'DISCORD_CLIENT_SECRET=local-spike-client-secret\n' >> .dev.vars
+          printf 'DISCORD_REDIRECT_URI=https://nexus.local/callback\n' >> .dev.vars
           test_hmac_secret="$(openssl rand -hex 32)"
           printf 'SPIKE_TEST_BOT_SERVICE_HMAC_SECRET=%s\n' "$test_hmac_secret" >> .dev.vars
           printf '%s\n' 'NEXUS_PUBLIC_STATUS_ENABLED=true' >> .dev.vars
