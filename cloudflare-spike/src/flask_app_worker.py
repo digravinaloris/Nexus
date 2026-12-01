@@ -214,6 +214,15 @@ class _LazyFlaskWSGI:
             def expire_wsgi_absolute_session_probe():
                 return expire_wsgi_session_probe("expires_at")
 
+        install_worker_route_gate(
+            app,
+            local_test_mode=(
+                _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true"
+            ),
+            public_status_enabled=(
+                _string_setting(worker_env, "NEXUS_PUBLIC_STATUS_ENABLED") == "true"
+            ),
+        )
         @app.before_request
         def serve_favicon_from_worker_assets():
             if request.path != "/favicon.ico":
@@ -230,15 +239,6 @@ class _LazyFlaskWSGI:
                 headers={"Content-Type": content_type},
             )
 
-        install_worker_route_gate(
-            app,
-            local_test_mode=(
-                _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true"
-            ),
-            public_status_enabled=(
-                _string_setting(worker_env, "NEXUS_PUBLIC_STATUS_ENABLED") == "true"
-            ),
-        )
         return app
 
     def __call__(self, environ, start_response):
