@@ -193,6 +193,8 @@ def main():
 
     # Submit two callback-consume requests simultaneously using copies of the same
     # opaque cookie. D1 revision CAS must allow exactly one to consume the state.
+    # The losing request can fail closed with 503 when its stale session revision
+    # reaches save_session; that is expected and must never become a second success.
     def consume_once():
         request = Request(
             f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
@@ -204,18 +206,36 @@ def main():
                 status, body = response.status, response.read()
         except HTTPError as error:
             status, body = error.code, error.read()
-        require(status == 200, f"Concurrent OAuth callback returned HTTP {status}")
-        return json.loads(body.decode("utf-8"))
+        payload = json.loads(body.decode("utf-8"))
+        require(
+            (status == 200 and payload.get("consumed") in (True, False))
+            or (
+                status == 503
+                and payload == {"error": "session storage unavailable"}
+            ),
+            f"Concurrent OAuth callback returned unexpected result: {status} {payload}",
+        )
+        return status, payload
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         callbacks = list(pool.map(lambda _index: consume_once(), range(2)))
+    successful_consumes = [
+        payload for status, payload in callbacks
+        if status == 200 and payload.get("consumed") is True
+    ]
+    failed_closed = [
+        payload for status, payload in callbacks
+        if status == 503
+    ]
     require(
-        sorted(item.get("consumed") is True for item in callbacks) == [False, True]
-        and all(item.get("state_present") is False and item.get("verifier_present") is False
-                for item in callbacks),
+        len(successful_consumes) == 1
+        and len(failed_closed) <= 1
+        and sum(status == 200 for status, _payload in callbacks) >= 1,
         f"Concurrent real WSGI callbacks did not produce exactly one consume: {callbacks}",
     )
 
+    # Re-read the same persisted session after the race. Whether the losing
+    # request returned false or failed closed, the consumed state must be gone.
     oauth_replay = Request(
         f"{BASE_URL}/__spike/wsgi-session/oauth-state/consume?state={oauth_state}",
         headers={"Cookie": oauth_cookie_header},
