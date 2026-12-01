@@ -450,6 +450,16 @@ def main():
         f"OAuth callback did not persist authenticated identity and CSRF state in D1: {auth_state}",
     )
 
+    guilds_status, _, guilds_body = call(
+        "/__spike/wsgi-oauth/admin-guilds", headers={"Cookie": authenticated_cookie_header}
+    )
+    guilds_payload = json.loads(guilds_body.decode("utf-8"))
+    require(
+        guilds_status == 200
+        and guilds_payload == {"guild_ids": ["123456789012345678"]},
+        f"Real Flask OAuth transport did not return only current administrator guilds: {guilds_payload}",
+    )
+
     # The pre-auth cookie is revoked after successful callback rotation.
     old_auth_status, _, old_auth_body = call(
         "/__spike/wsgi-oauth/auth-session", headers={"Cookie": preauth_cookie_header}
