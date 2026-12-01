@@ -175,6 +175,7 @@ def test_fetch_transport_uses_manual_redirect_no_store_and_deadline(monkeypatch)
         "https://discord.com/api/oauth2/token",
         data={"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code",
               "code": "code", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43},
+        timeout=0.0001,
     )
     assert response.status_code == 200 and response.json()["access_token"] == "token"
     assert fake_workers.last_url == "https://discord.com/api/oauth2/token"
@@ -183,4 +184,4 @@ def test_fetch_transport_uses_manual_redirect_no_store_and_deadline(monkeypatch)
     assert fake_workers.last_options["method"] == "POST"
     assert "code=code" in fake_workers.last_options["body"]
     assert fake_workers.last_options["signal"] == "fake-abort-signal"
-    assert timers[0][1] == 10_000 and cleared == ["timer-id"]
+    assert timers[0][1] == 1 and cleared == ["timer-id"]
