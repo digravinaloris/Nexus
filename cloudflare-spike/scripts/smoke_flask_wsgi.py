@@ -14,8 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 BASE_URL = os.environ.get("NEXUS_FLASK_SPIKE_URL", "http://127.0.0.1:8788")
 
 
-def call(path: str):
-    request = Request(f"{BASE_URL}{path}")
+def call(path: str, *, method: str = "GET"):
+    request = Request(f"{BASE_URL}{path}", method=method)
     try:
         with urlopen(request, timeout=15) as response:
             return response.status, response.headers, response.read()
@@ -93,6 +93,14 @@ def main():
         "Real Nexus Flask favicon route did not serve the staged PNG asset",
     )
 
+
+    # Public read-only routes must not accidentally expose write methods.
+    for public_path in ("/", "/status", "/favicon.ico"):
+        method_status, _, _ = call(public_path, method="POST")
+        require(
+            method_status == 405,
+            f"Public read-only Worker route accepted POST: {public_path} ({method_status})",
+        )
 
     # OAuth routes are deliberately default-denied in the staged Worker.
     # Verify the real WSGI route gate blocks them before any OAuth config or
