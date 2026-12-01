@@ -6,7 +6,7 @@ import json
 import os
 import time
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlencode, urlparse
 from concurrent.futures import ThreadPoolExecutor
@@ -15,10 +15,20 @@ from concurrent.futures import ThreadPoolExecutor
 BASE_URL = os.environ.get("NEXUS_FLASK_SPIKE_URL", "http://127.0.0.1:8788")
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    """Keep OAuth redirects visible to the smoke test instead of following them."""
+
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+_OPENER = build_opener(_NoRedirect)
+
+
 def call(path: str, *, method: str = "GET", headers=None, data=None):
     request = Request(f"{BASE_URL}{path}", data=data, headers=headers or {}, method=method)
     try:
-        with urlopen(request, timeout=15) as response:
+        with _OPENER.open(request, timeout=15) as response:
             return response.status, response.headers, response.read()
     except HTTPError as error:
         return error.code, error.headers, error.read()
