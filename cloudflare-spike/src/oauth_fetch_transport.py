@@ -83,21 +83,30 @@ def _response_json(response):
     reader = body.getReader()
     chunks = []
     total = 0
-    while True:
-        part = _run_sync(reader.read())
-        if bool(part.done):
-            break
-        chunk_value = part.value
-        if isinstance(chunk_value, bytes):
-            chunk = chunk_value
-        else:
-            from js import Uint8Array
-            chunk = Uint8Array.new(chunk_value).to_bytes()
-        total += len(chunk)
-        if total > MAX_RESPONSE_BYTES:
+    try:
+        while True:
+            part = _run_sync(reader.read())
+            if bool(part.done):
+                break
+            chunk_value = part.value
+            if isinstance(chunk_value, bytes):
+                chunk = chunk_value
+            else:
+                from js import Uint8Array
+                chunk = Uint8Array.new(chunk_value).to_bytes()
+            total += len(chunk)
+            if total > MAX_RESPONSE_BYTES:
+                _run_sync(reader.cancel())
+                raise OAuthFetchTransportError("Discord response exceeded the size limit")
+            chunks.append(chunk)
+    except Exception:
+        # A failed/aborted stream may still hold its reader lock. Best-effort
+        # cancellation releases the body; preserve the original failure.
+        try:
             _run_sync(reader.cancel())
-            raise OAuthFetchTransportError("Discord response exceeded the size limit")
-        chunks.append(chunk)
+        except Exception:
+            pass
+        raise
     try:
         payload = strict_json_loads(b"".join(chunks))
     except (UnicodeDecodeError, ValueError) as exc:

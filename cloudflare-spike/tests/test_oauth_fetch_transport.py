@@ -292,3 +292,67 @@ def test_fetch_response_validation_failure_clears_timeout(monkeypatch):
 
     assert timers[0][1] == 10
     assert cleared == ["response-timer"]
+
+def test_fetch_stream_abort_cancels_reader_and_clears_timeout(monkeypatch):
+    import asyncio
+    import oauth_fetch_transport as transport
+    import sys
+
+    timers = []
+    cleared = []
+    controllers = []
+
+    class _Controller:
+        def __init__(self):
+            self.signal = "stream-signal"
+            self.aborted = False
+            controllers.append(self)
+
+        def abort(self):
+            self.aborted = True
+
+    class _AbortFactory:
+        @staticmethod
+        def new():
+            return _Controller()
+
+    fake_js = types.ModuleType("js")
+    fake_js.AbortController = _AbortFactory
+    fake_js.setTimeout = lambda callback, ms: timers.append((callback, ms)) or "stream-timer"
+    fake_js.clearTimeout = lambda timer: cleared.append(timer)
+    fake_workers = types.ModuleType("workers")
+
+    response = _FakeFetchResponse(chunks=[b'{"ok":true}'])
+
+    async def aborted_read():
+        timers[0][0]()
+        raise RuntimeError("response body stream aborted")
+
+    response.body.reader.read = aborted_read
+
+    async def response_fetch(_url, **options):
+        assert options["signal"] == "stream-signal"
+        return response
+
+    fake_workers.fetch = response_fetch
+    monkeypatch.setitem(sys.modules, "js", fake_js)
+    monkeypatch.setitem(sys.modules, "workers", fake_workers)
+    monkeypatch.setattr(transport, "_run_sync", lambda promise: asyncio.run(promise))
+
+    try:
+        transport._fetch_api(
+            "https://discord.com/api/users/@me",
+            method="GET",
+            headers={"Authorization": "Bearer token"},
+            timeout=0.01,
+        )
+    except OAuthFetchTransportError:
+        pass
+    else:
+        raise AssertionError("aborted response body did not fail closed")
+
+    assert timers[0][1] == 10
+    assert controllers[0].aborted
+    assert response.body.reader.cancelled
+    assert cleared == ["stream-timer"]
+
