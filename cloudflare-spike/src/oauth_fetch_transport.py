@@ -117,7 +117,9 @@ def _fetch_api(url, *, method, headers, body=None, timeout=10):
         from js import AbortController, clearTimeout, setTimeout
         from workers import fetch
         controller = AbortController.new()
-        timer = setTimeout(lambda: controller.abort(), int(timeout * 1000))
+        # JavaScript timers take integer milliseconds; round up so a valid
+        # sub-millisecond timeout never becomes an immediate zero-ms abort.
+        timer = setTimeout(lambda: controller.abort(), max(1, math.ceil(timeout * 1000)))
         options = {
             "method": method,
             "headers": headers,
