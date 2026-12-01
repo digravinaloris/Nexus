@@ -7,7 +7,7 @@ behavioral or transitive-helper parity.
 """
 
 from flask import jsonify, request
-from werkzeug.exceptions import ServiceUnavailable
+from werkzeug.exceptions import MethodNotAllowed, ServiceUnavailable
 
 
 _PUBLIC_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -99,6 +99,9 @@ def install_worker_route_gate(
                 local_test_mode=local_test_mode,
                 public_status_enabled=public_status_enabled,
             )
+            contract = WORKER_ROUTE_CONTRACTS.get(request.endpoint)
+            if contract and request.method not in contract["methods"]:
+                raise MethodNotAllowed(valid_methods=sorted(contract["methods"]))
         except ServiceUnavailable:
             return jsonify({"error": "route_not_available"}), 503
         return None
