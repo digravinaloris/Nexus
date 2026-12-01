@@ -94,6 +94,19 @@ def main():
     )
 
 
+    # OAuth routes are deliberately default-denied in the staged Worker.
+    # Verify the real WSGI route gate blocks them before any OAuth config or
+    # transport can execute, independently of helper-level contract tests.
+    for oauth_path in ("/login", "/callback"):
+        blocked_status, blocked_headers, blocked_body = call(oauth_path)
+        require(
+            blocked_status == 503
+            and blocked_headers.get("Content-Type", "").startswith("application/json")
+            and json.loads(blocked_body.decode("utf-8")) == {"error": "route_not_available"},
+            f"Cloudflare WSGI exposed the default-denied OAuth route {oauth_path}: "
+            f"{blocked_status} {blocked_body!r}",
+        )
+
     # Persist encrypted session state in D1, then recover it on a separate request.
     write_request = Request(f"{BASE_URL}/__spike/wsgi-session/write", method="POST")
     try:
