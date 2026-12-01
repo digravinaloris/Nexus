@@ -470,6 +470,53 @@ def test_dashboard_guild_guard_uses_bot_service_and_fails_closed(env, monkeypatc
         assert response.get_json() == {"error": "Bot not present on this server"}
 
 
+def test_dashboard_guild_guard_denies_guild_without_admin_permission(env, monkeypatch):
+    from flask import session
+
+    calls = []
+    monkeypatch.setattr(auth, "get_user_admin_guilds", lambda: [
+        {"id": "223456789012345678", "permissions": "4"}
+    ])
+    monkeypatch.setattr(
+        auth, "get_bot_service",
+        lambda: pytest.fail("BotService must not be queried for a non-admin guild"),
+    )
+
+    @auth.dash_guild_admin_required
+    def protected(guild_id):
+        calls.append(guild_id)
+        return "allowed"
+
+    with env.nexus.api.test_request_context("/dashboard/123456789012345678"):
+        session["access_token"] = "valid-access-token"
+        response, status = protected("123456789012345678")
+
+    assert status == 403
+    assert response.get_json() == {"error": "Forbidden"}
+    assert calls == []
+
+
+def test_dashboard_guild_guard_rejects_malformed_id_before_permission_lookup(env, monkeypatch):
+    monkeypatch.setattr(
+        auth, "get_user_admin_guilds",
+        lambda: pytest.fail("Discord permissions must not be queried for malformed IDs"),
+    )
+    monkeypatch.setattr(
+        auth, "get_bot_service",
+        lambda: pytest.fail("BotService must not be queried for malformed IDs"),
+    )
+
+    @auth.dash_guild_admin_required
+    def protected(guild_id):
+        return "allowed"
+
+    with env.nexus.api.test_request_context("/dashboard/not-a-snowflake"):
+        response, status = protected("not-a-snowflake")
+
+    assert status == 400
+    assert response.get_json() == {"error": "Invalid guild id"}
+
+
 def test_dashboard_guild_guard_allows_present_guild_through_bot_service(env, monkeypatch):
     from flask import session
 
