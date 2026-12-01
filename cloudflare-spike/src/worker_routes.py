@@ -7,7 +7,7 @@ behavioral or transitive-helper parity.
 """
 
 from flask import jsonify, request
-from werkzeug.exceptions import ServiceUnavailable
+from werkzeug.exceptions import MethodNotAllowed, ServiceUnavailable
 
 
 _PUBLIC_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -93,12 +93,21 @@ def install_worker_route_gate(
 
     @app.before_request
     def enforce_worker_route_capability():
+        # Flask leaves request.endpoint unset when URL matching fails because
+        # the path exists but the HTTP method is not allowed. Re-raise that
+        # routing error before asset hooks can return a response.
+        routing_error = request.routing_exception
+        if isinstance(routing_error, MethodNotAllowed):
+            raise routing_error
         try:
             require_worker_route(
                 request.endpoint,
                 local_test_mode=local_test_mode,
                 public_status_enabled=public_status_enabled,
             )
+            contract = WORKER_ROUTE_CONTRACTS.get(request.endpoint)
+            if contract and request.method not in contract["methods"]:
+                raise MethodNotAllowed(valid_methods=sorted(contract["methods"]))
         except ServiceUnavailable:
             return jsonify({"error": "route_not_available"}), 503
         return None
