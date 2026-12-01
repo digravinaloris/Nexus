@@ -185,3 +185,60 @@ def test_fetch_transport_uses_manual_redirect_no_store_and_deadline(monkeypatch)
     assert "code=code" in fake_workers.last_options["body"]
     assert fake_workers.last_options["signal"] == "fake-abort-signal"
     assert timers[0][1] == 1 and cleared == ["timer-id"]
+
+
+
+def test_fetch_timeout_abort_clears_timer_and_fails_closed(monkeypatch):
+    import asyncio
+    import oauth_fetch_transport as transport
+    import sys
+
+    timers = []
+    cleared = []
+    controllers = []
+
+    class _Controller:
+        def __init__(self):
+            self.signal = "abort-signal"
+            self.aborted = False
+            controllers.append(self)
+
+        def abort(self):
+            self.aborted = True
+
+    class _AbortFactory:
+        @staticmethod
+        def new():
+            return _Controller()
+
+    fake_js = types.ModuleType("js")
+    fake_js.AbortController = _AbortFactory
+    fake_js.setTimeout = lambda callback, ms: timers.append((callback, ms)) or "timeout-id"
+    fake_js.clearTimeout = lambda timer: cleared.append(timer)
+    fake_workers = types.ModuleType("workers")
+
+    async def timed_out_fetch(_url, **options):
+        assert options["signal"] == "abort-signal"
+        timers[0][0]()
+        raise RuntimeError("Fetch aborted by deadline")
+
+    fake_workers.fetch = timed_out_fetch
+    monkeypatch.setitem(sys.modules, "js", fake_js)
+    monkeypatch.setitem(sys.modules, "workers", fake_workers)
+    monkeypatch.setattr(transport, "_run_sync", lambda promise: asyncio.run(promise))
+
+    try:
+        transport._fetch_api(
+            "https://discord.com/api/users/@me",
+            method="GET",
+            headers={"Authorization": "Bearer token"},
+            timeout=0.0001,
+        )
+    except OAuthFetchTransportError:
+        pass
+    else:
+        raise AssertionError("aborted Fetch request did not fail closed")
+
+    assert timers[0][1] == 1
+    assert controllers[0].aborted
+    assert cleared == ["timeout-id"]
