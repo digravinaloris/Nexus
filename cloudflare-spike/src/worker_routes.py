@@ -93,6 +93,12 @@ def install_worker_route_gate(
 
     @app.before_request
     def enforce_worker_route_capability():
+        # Flask leaves request.endpoint unset when URL matching fails because
+        # the path exists but the HTTP method is not allowed. Re-raise that
+        # routing error before asset hooks can return a response.
+        routing_error = request.routing_exception
+        if isinstance(routing_error, MethodNotAllowed):
+            raise routing_error
         try:
             require_worker_route(
                 request.endpoint,
