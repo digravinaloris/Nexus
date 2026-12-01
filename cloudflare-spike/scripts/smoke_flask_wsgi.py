@@ -113,18 +113,9 @@ def main():
             f"Public read-only Worker route accepted POST: {public_path} ({method_status})",
         )
 
-    # OAuth routes are deliberately default-denied in the staged Worker.
-    # Verify the real WSGI route gate blocks them before any OAuth config or
-    # transport can execute, independently of helper-level contract tests.
-    for oauth_path in ("/login", "/callback"):
-        blocked_status, blocked_headers, blocked_body = call(oauth_path)
-        require(
-            blocked_status == 503
-            and blocked_headers.get("Content-Type", "").startswith("application/json")
-            and json.loads(blocked_body.decode("utf-8")) == {"error": "route_not_available"},
-            f"Cloudflare WSGI exposed the default-denied OAuth route {oauth_path}: "
-            f"{blocked_status} {blocked_body!r}",
-        )
+    # This smoke test runs with SPIKE_LOCAL_TEST_MODE=true so it can exercise
+    # the real OAuth lifecycle below. Default-deny behavior outside that exact
+    # local-only mode is covered by the dedicated route-gate contract tests.
 
     # Persist encrypted session state in D1, then recover it on a separate request.
     write_request = Request(f"{BASE_URL}/__spike/wsgi-session/write", method="POST")
