@@ -470,6 +470,33 @@ def main():
         "A consumed OAuth state was accepted on callback replay",
     )
 
+    # Missing and attacker-controlled CSRF tokens must be rejected without
+    # destroying the still-valid authenticated session.
+    for invalid_form in ({}, {"csrf_token": "attacker-controlled-token"}):
+        denied_status, _, denied_body = call(
+            "/logout",
+            method="POST",
+            headers={
+                "Cookie": authenticated_cookie_header,
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            data=urlencode(invalid_form).encode("ascii"),
+        )
+        require(
+            denied_status == 403
+            and json.loads(denied_body.decode("utf-8")) == {"error": "Invalid CSRF token"},
+            f"Logout accepted an invalid CSRF token: {denied_status}",
+        )
+        still_auth_status, _, still_auth_body = call(
+            "/__spike/wsgi-oauth/auth-session",
+            headers={"Cookie": authenticated_cookie_header},
+        )
+        require(
+            still_auth_status == 200
+            and json.loads(still_auth_body.decode("utf-8")).get("authenticated") is True,
+            "Rejected CSRF logout unexpectedly invalidated the authenticated session",
+        )
+
     logout_status, logout_headers, _ = call(
         "/logout",
         method="POST",
