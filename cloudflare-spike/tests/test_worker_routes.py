@@ -78,6 +78,21 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json(), {"error": "route_not_available"})
 
+    def test_public_contract_methods_are_enforced_before_handler(self):
+        app = Flask(__name__)
+        app.config["TESTING"] = True
+        calls = []
+
+        @app.route("/favicon.ico", methods=["GET", "POST"])
+        def favicon():
+            calls.append("called")
+            return "icon"
+
+        install_worker_route_gate(app)
+        response = app.test_client().post("/favicon.ico")
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(calls, [])
+
     def test_local_test_routes_only_run_when_explicitly_enabled(self):
         app = Flask(__name__)
 
