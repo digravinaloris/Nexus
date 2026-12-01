@@ -435,6 +435,15 @@ def main():
         and authenticated_morsel["samesite"].lower() == "lax",
         "OAuth callback did not rotate to a fresh secure opaque session ID",
     )
+    # The browser receives only the opaque session ID. OAuth credentials and
+    # authenticated identity must remain in the encrypted server-side D1 record.
+    authenticated_cookie_value = authenticated_morsel.value
+    require(
+        "local-spike-access-token" not in authenticated_cookie_value
+        and "123456789012345678" not in authenticated_cookie_value
+        and "cloudflare-spike-test" not in authenticated_cookie_value,
+        "OAuth access token or authenticated identity leaked into the browser cookie",
+    )
 
     auth_status, _, auth_body = call(
         "/__spike/wsgi-oauth/auth-session", headers={"Cookie": authenticated_cookie_header}
