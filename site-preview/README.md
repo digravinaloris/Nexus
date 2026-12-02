@@ -10,7 +10,9 @@ Open `index.html` directly in a modern browser. No Python environment, Flask ser
 
 - Responsive dashboard shell with mobile navigation.
 - Overview, moderation, tickets, AutoMod, verification, settings, and integrations screens.
-- Local-only interactions: navigation, theme switch, demonstration notices, and switches.
+- OLED-black dark theme with a contrasting violet accent, plus a clean light theme.
+- French / English language selector.
+- Local-only interactions: navigation, theme and language switches, demonstration notices, and switches.
 - All displayed server names, counts, users, and activity are fictional.
 
 ## Important
