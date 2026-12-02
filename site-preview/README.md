@@ -8,10 +8,10 @@ Open `index.html` directly in a modern browser. No Python environment, Flask ser
 
 ## Scope
 
-- Responsive dashboard shell with mobile navigation.
+- Responsive desktop and mobile dashboard, with a slide-in mobile navigation.
 - Overview, moderation, tickets, AutoMod, verification, settings, and integrations screens.
-- OLED-black dark theme with a contrasting violet accent, plus a clean light theme.
-- French / English language selector.
+- True OLED-black dark theme with a blue accent, plus a clean light theme.
+- French / English language selector and the official Nexus bot logo.
 - Local-only interactions: navigation, theme and language switches, demonstration notices, and switches.
 - All displayed server names, counts, users, and activity are fictional.
 
