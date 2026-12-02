@@ -134,3 +134,17 @@ This checkpoint records the additional merged route-operation scanner regression
 This is test-only evidence. It does not change the Worker capability surface, enable additional Flask routes, implement missing BotService operations, integrate production sessions, or prove production readiness.
 
 **Production decision remains NO-GO.** No Cloudflare resources, production secrets, D1 databases, DNS, OAuth redirect settings, deployments, or traffic cutovers were changed.
+
+
+## Evidence checkpoint (2026-12-02 — main `5b06b98ed14c33a2741544e84cdab945ab793717`)
+
+This checkpoint records the completion of PRs #582 and #583 and their post-merge CI. It does not represent a full readiness audit or close any production migration gate.
+
+- PR #582 records the PR #581 scanner evidence. Its post-merge `Tests` workflow completed successfully (run 46974768082).
+- PR #583 adds `web/github_webhook.py` to the AST route-operation scanner's six-module inventory and asserts that `github_release_webhook` calls exactly `api_handle_github_release`.
+- PR #583 was squash-merged as `5b06b98ed14c33a2741544e84cdab945ab793717`.
+- PR #583 post-merge `Tests` workflow (run 46975433965) and `Cloudflare Worker Spike` workflow (run 46975433894) both completed successfully. The latter ran 108 unit tests, 5 staged Flask smoke tests, the local Worker smoke tests, and the real Nexus Flask WSGI smoke test successfully.
+
+The scanner now explicitly includes all six documented Flask route modules. Its AST analysis remains limited to direct BotService calls and local aliases; it does not cover transitive helper calls or prove behavioral parity. The historical method counts and Worker coverage percentage above remain unrefreshed and must not be used as current measurements.
+
+**Production decision remains NO-GO.** These changes are test and evidence improvements only. They do not add Worker capabilities, enable new routes, integrate production D1 sessions, create Cloudflare resources, provision production secrets, change DNS/OAuth settings, deploy Workers/Pages, or move production traffic.
