@@ -94,3 +94,28 @@ The current frontend is server-rendered Jinja with session-dependent data and CS
 ## Scope of this checkpoint
 
 This document is documentation-only. It does not create Cloudflare resources, provision secrets or D1, modify DNS/OAuth settings, deploy Workers or Pages, alter the current hosting service, or move production traffic.
+
+
+## Evidence checkpoint (2026-12-02 — main `15c09688e5d08ffdf3b2afb200d65cff1a86b7fe`)
+
+This checkpoint supersedes the audited commit reference above for the listed CI evidence only. It does not claim that the full readiness audit has been rerun or that any production gate has closed.
+
+### Additional merged Cloudflare hardening
+
+- PR #576 added an asset security-header smoke test.
+- PR #577 added Worker public-route `HEAD` semantics coverage.
+- PR #578 added a public-route `OPTIONS` method-policy smoke test.
+- PR #579 added a regression test proving rejected methods advertise only the contract's `GET`, `HEAD`, and `OPTIONS` methods and do not invoke the route handler.
+- PR #579 was squash-merged as commit `15c09688e5d08ffdf3b2afb200d65cff1a86b7fe`. Its post-merge `Tests` workflow (run 46971269512) and `Cloudflare Worker Spike` workflow (run 46971269480) both completed successfully.
+
+These are route/asset contract and regression-test improvements. They do not prove general asset fallback, complete route parity, production session integration, or deployment readiness.
+
+### Remaining status
+
+**Production decision remains NO-GO.** The blocking gates A–E above remain open unless separately supported by new implementation and verification evidence. In particular:
+- The Worker Fetch adapter remains a partial, explicitly allowlisted transport; method-name overlap is not functional parity.
+- The D1 session implementation remains a Cloudflare spike and is not, by this evidence, the production session backend.
+- The current persistent Flask/bot hosting path remains authoritative.
+- No Cloudflare resources, production secrets, D1 databases, DNS, OAuth redirect settings, deployments, or traffic cutovers were changed.
+
+The method counts and missing-operation list in this document are historical inventory figures, not a verified 2026-12-02 measurement. Refresh the route-to-service inventory from current `main` before using any coverage percentage or selecting a new transport operation.
