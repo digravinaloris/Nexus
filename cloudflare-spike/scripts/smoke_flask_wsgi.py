@@ -148,7 +148,7 @@ def main():
     require(
         options_status == 200
         and options_headers.get("Content-Type", "").startswith("image/png")
-        and options_body.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        and options_body.startswith(b"\x89PNG\r\n\x1a\n")
         and "Access-Control-Allow-Origin" not in options_headers
         and options_headers.get("X-Content-Type-Options") == "nosniff"
         and options_headers.get("X-Frame-Options") == "DENY",
