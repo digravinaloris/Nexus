@@ -29,6 +29,65 @@ ROUTE_MODULES = (
 )
 
 
+def _assigned_names(target):
+    if isinstance(target, ast.Name):
+        return {target.id}
+    if isinstance(target, (ast.Tuple, ast.List)):
+        names = set()
+        for item in target.elts:
+            names.update(_assigned_names(item))
+        return names
+    return set()
+
+
+def _is_service_factory_call(node):
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "get_bot_service"
+    )
+
+
+def _route_operations(route_node):
+    """Return direct BotService calls, including local service aliases."""
+    aliases = set()
+
+    class AliasCollector(ast.NodeVisitor):
+        def visit_FunctionDef(self, node):
+            # A nested function has its own local namespace.
+            return
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+        visit_Lambda = visit_FunctionDef
+
+        def visit_Assign(self, node):
+            if _is_service_factory_call(node.value):
+                for target in node.targets:
+                    aliases.update(_assigned_names(target))
+            self.generic_visit(node)
+
+        def visit_AnnAssign(self, node):
+            if _is_service_factory_call(node.value):
+                aliases.update(_assigned_names(node.target))
+            self.generic_visit(node)
+
+    collector = AliasCollector()
+    for statement in route_node.body:
+        collector.visit(statement)
+
+    operations = set()
+    for statement in route_node.body:
+        for call in ast.walk(statement):
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+                continue
+            receiver = call.func.value
+            if _is_service_factory_call(receiver) or (
+                isinstance(receiver, ast.Name) and receiver.id in aliases
+            ):
+                operations.add(call.func.attr)
+    return operations
+
+
 def _route_operation_map():
     """Return endpoint names mapped to direct BotService operations."""
     endpoint_operations = {}
@@ -44,22 +103,19 @@ def _route_operation_map():
                 and decorator.func.attr == "route"
                 for decorator in node.decorator_list
             )
-            if not is_route:
-                continue
-            operations = {
-                call.func.attr
-                for call in ast.walk(node)
-                if isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Attribute)
-                and isinstance(call.func.value, ast.Call)
-                and isinstance(call.func.value.func, ast.Name)
-                and call.func.value.func.id == "get_bot_service"
-            }
-            endpoint_operations[node.name] = operations
+            if is_route:
+                endpoint_operations[node.name] = _route_operations(node)
     return endpoint_operations
 
-
 class WorkerRouteOperationContractTests(unittest.TestCase):
+    def test_route_operation_scanner_recognizes_local_service_aliases(self):
+        route = ast.parse(
+            "def route():\n"
+            "    service = get_bot_service()\n"
+            "    service.health_snapshot()\n"
+        ).body[0]
+        self.assertEqual(_route_operations(route), {"health_snapshot"})
+
     @classmethod
     def setUpClass(cls):
         cls.route_operations = _route_operation_map()
