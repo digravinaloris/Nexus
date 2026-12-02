@@ -122,6 +122,40 @@ def main():
             f"Public read-only Worker route accepted POST: {public_path} ({method_status})",
         )
 
+    # Flask's dynamic public routes use automatic OPTIONS responses. They
+    # must advertise only the supported read methods and never enable CORS.
+    for public_path in ("/", "/status"):
+        options_status, options_headers, options_body = call(public_path, method="OPTIONS")
+        allowed_methods = {
+            method.strip().upper()
+            for method in options_headers.get("Allow", "").split(",")
+        }
+        require(
+            options_status == 200
+            and options_body == b""
+            and {"GET", "HEAD", "OPTIONS"}.issubset(allowed_methods)
+            and "POST" not in allowed_methods
+            and "Access-Control-Allow-Origin" not in options_headers,
+            f"Public Flask OPTIONS response exposed an unsafe method or CORS policy: "
+            f"{public_path} ({options_status}, {dict(options_headers)}, {options_body!r})",
+        )
+
+    # The favicon is served by the Cloudflare ASSETS binding, not Flask.
+    # Wrangler's local ASSETS handler returns the asset representation for
+    # OPTIONS; assert that this path still carries no permissive CORS header
+    # and retains its image content type and security headers.
+    options_status, options_headers, options_body = call("/favicon.ico", method="OPTIONS")
+    require(
+        options_status == 200
+        and options_headers.get("Content-Type", "").startswith("image/png")
+        and options_body.startswith(b"\x89PNG\r\n\x1a\n")
+        and "Access-Control-Allow-Origin" not in options_headers
+        and options_headers.get("X-Content-Type-Options") == "nosniff"
+        and options_headers.get("X-Frame-Options") == "DENY",
+        f"ASSETS favicon OPTIONS response exposed unsafe headers: "
+        f"({options_status}, {dict(options_headers)})",
+    )
+
     # HEAD is part of the public-route allowlist. It must preserve the GET
     # representation metadata while returning no response body.
     expected_head_types = {
