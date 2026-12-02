@@ -119,3 +119,18 @@ These are route/asset contract and regression-test improvements. They do not pro
 - No Cloudflare resources, production secrets, D1 databases, DNS, OAuth redirect settings, deployments, or traffic cutovers were changed.
 
 The method counts and missing-operation list in this document are historical inventory figures, not a verified 2026-12-02 measurement. Refresh the route-to-service inventory from current `main` before using any coverage percentage or selecting a new transport operation.
+
+
+## Evidence checkpoint (2026-12-02 — main `f1fdd8f238daa9438406d1f52b35cf1691125cfe`)
+
+This checkpoint records the additional merged route-operation scanner regression coverage. It does not represent a full route inventory refresh or close any production migration gate.
+
+- PR #581 extends the AST route-operation contract scanner to recognize a local alias assigned from `get_bot_service()`.
+- Its regression test proves that `service = get_bot_service(); service.health_snapshot()` is recorded as a direct `health_snapshot` operation.
+- The scanner remains intentionally limited: it does not claim transitive-helper coverage or behavioral parity.
+- PR #581 was squash-merged at `f1fdd8f238daa9438406d1f52b35cf1691125cfe`.
+- Post-merge `Tests` workflow run 46974011740 and `Cloudflare Worker Spike` workflow run 46974011929 both completed successfully.
+
+This is test-only evidence. It does not change the Worker capability surface, enable additional Flask routes, implement missing BotService operations, integrate production sessions, or prove production readiness.
+
+**Production decision remains NO-GO.** No Cloudflare resources, production secrets, D1 databases, DNS, OAuth redirect settings, deployments, or traffic cutovers were changed.
