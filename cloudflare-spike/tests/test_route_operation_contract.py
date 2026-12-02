@@ -26,6 +26,7 @@ ROUTE_MODULES = (
     "web/public.py",
     "web/rest_api.py",
     "web/verify.py",
+    "web/github_webhook.py",
 )
 
 
@@ -121,6 +122,12 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         cls.route_operations = _route_operation_map()
         cls.worker_routes = (
             WORKER_ENABLED_FLASK_ENDPOINTS | WORKER_OPTIONAL_PUBLIC_ENDPOINTS
+        )
+
+    def test_github_release_webhook_operation_is_in_route_inventory(self):
+        self.assertEqual(
+            self.route_operations["github_release_webhook"],
+            {"api_handle_github_release"},
         )
 
     def test_worker_route_names_exist_in_real_flask_route_modules(self):
