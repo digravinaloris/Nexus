@@ -93,6 +93,26 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 405)
         self.assertEqual(calls, [])
 
+    def test_unsupported_method_response_advertises_only_contract_methods(self):
+        app = Flask(__name__)
+        app.config["TESTING"] = True
+        calls = []
+
+        @app.route("/favicon.ico", methods=["GET", "HEAD", "OPTIONS", "POST", "TRACE"])
+        def favicon():
+            calls.append("called")
+            return "icon"
+
+        install_worker_route_gate(app)
+        response = app.test_client().trace("/favicon.ico")
+
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(
+            {method.strip() for method in response.headers["Allow"].split(",")},
+            {"GET", "HEAD", "OPTIONS"},
+        )
+        self.assertEqual(calls, [])
+
     def test_local_test_routes_only_run_when_explicitly_enabled(self):
         app = Flask(__name__)
 
