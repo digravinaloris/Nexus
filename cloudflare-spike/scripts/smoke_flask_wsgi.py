@@ -122,6 +122,25 @@ def main():
             f"Public read-only Worker route accepted POST: {public_path} ({method_status})",
         )
 
+    # HEAD is part of the public-route allowlist. It must preserve the GET
+    # representation metadata while returning no response body.
+    expected_head_types = {
+        "/": "application/json",
+        "/status": "text/html",
+        "/favicon.ico": "image/png",
+    }
+    for public_path, expected_type in expected_head_types.items():
+        head_status, head_headers, head_body = call(public_path, method="HEAD")
+        require(
+            head_status == 200
+            and head_body == b""
+            and head_headers.get("Content-Type", "").startswith(expected_type)
+            and head_headers.get("X-Content-Type-Options") == "nosniff"
+            and head_headers.get("X-Frame-Options") == "DENY",
+            f"Public HEAD route did not preserve safe empty-body semantics: "
+            f"{public_path} ({head_status}, {dict(head_headers)}, {head_body!r})",
+        )
+
     # This smoke test runs with SPIKE_LOCAL_TEST_MODE=true so it can exercise
     # the real OAuth lifecycle below. Default-deny behavior outside that exact
     # local-only mode is covered by the dedicated route-gate contract tests.
