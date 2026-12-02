@@ -110,9 +110,9 @@ def _route_operation_map():
 class WorkerRouteOperationContractTests(unittest.TestCase):
     def test_route_operation_scanner_recognizes_local_service_aliases(self):
         route = ast.parse(
-            "def route():\\n"
-            "    service = get_bot_service()\\n"
-            "    service.health_snapshot()\\n"
+            "def route():\n"
+            "    service = get_bot_service()\n"
+            "    service.health_snapshot()\n"
         ).body[0]
         self.assertEqual(_route_operations(route), {"health_snapshot"})
 
