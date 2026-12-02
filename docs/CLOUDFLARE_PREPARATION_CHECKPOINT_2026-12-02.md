@@ -10,7 +10,7 @@
 ## Audited repository baseline
 
 - Main commit at this checkpoint: `e2d374d7b8370f2277ec5f1407a4404e068d7c25`.
-- The dashboard design branch is `preview/cloudflare-dashboard-static-design`; latest reviewed preview commit at checkpoint time: `ca3aaf04e88267efa55363c09a636166fbd1de7c7`.
+- The dashboard design branch is `preview/cloudflare-dashboard-static-design`; latest reviewed preview commit at checkpoint time: `ca3aaf04e88267efa55363c09a636166fbd1de7c`.
 - The preview PR is intentionally unmerged and has no verified CI run for its latest head. Its branch is one commit behind main and GitHub reports the refs as diverged; reconcile against current main before any future merge.
 - The visual preview is a direction reference, not a production-ready static build artifact.
 
