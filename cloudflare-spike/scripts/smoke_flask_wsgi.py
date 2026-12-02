@@ -122,6 +122,25 @@ def main():
             f"Public read-only Worker route accepted POST: {public_path} ({method_status})",
         )
 
+    # OPTIONS is permitted for public routes, but must not silently enable
+    # cross-origin access. Flask's automatic response should advertise only
+    # the supported read methods and must not include a response body.
+    for public_path in ("/", "/status", "/favicon.ico"):
+        options_status, options_headers, options_body = call(public_path, method="OPTIONS")
+        allowed_methods = {
+            method.strip().upper()
+            for method in options_headers.get("Allow", "").split(",")
+        }
+        require(
+            options_status == 200
+            and options_body == b""
+            and {"GET", "HEAD", "OPTIONS"}.issubset(allowed_methods)
+            and "POST" not in allowed_methods
+            and "Access-Control-Allow-Origin" not in options_headers,
+            f"Public OPTIONS response exposed an unsafe method or CORS policy: "
+            f"{public_path} ({options_status}, {dict(options_headers)}, {options_body!r})",
+        )
+
     # HEAD is part of the public-route allowlist. It must preserve the GET
     # representation metadata while returning no response body.
     expected_head_types = {
