@@ -144,10 +144,11 @@ def main():
     # Wrangler's local ASSETS handler returns the asset representation for
     # OPTIONS; assert that this path still carries no permissive CORS header
     # and retains its image content type and security headers.
-    options_status, options_headers, _ = call("/favicon.ico", method="OPTIONS")
+    options_status, options_headers, options_body = call("/favicon.ico", method="OPTIONS")
     require(
         options_status == 200
         and options_headers.get("Content-Type", "").startswith("image/png")
+        and options_body.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
         and "Access-Control-Allow-Origin" not in options_headers
         and options_headers.get("X-Content-Type-Options") == "nosniff"
         and options_headers.get("X-Frame-Options") == "DENY",
