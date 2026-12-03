@@ -361,6 +361,48 @@
     .appeal-actions form, .appeal-actions button { width: 100%; min-width: 0; }
   }
 
+
+  /* Public status and appeal pages share the OLED dashboard visual language. */
+  .public-status-page { width: min(100% - 32px, 560px); min-height: 100vh; display: flex; flex-direction: column; justify-content: center; margin: 0 auto; padding: 48px 0; }
+  .public-page-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 22px; color: var(--text); font-size: 17px; font-weight: 800; letter-spacing: -.03em; }
+  .public-brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--raspberry); }
+  .public-page-card { padding: 30px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 18px 60px #00000033; }
+  .public-page-eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .13em; text-align: center; }
+  .public-page-card h1 { margin: 12px 0 8px; color: var(--text); font-size: clamp(24px, 5vw, 31px); line-height: 1.15; letter-spacing: -.045em; text-align: center; overflow-wrap: anywhere; }
+  .public-page-lead { max-width: 430px; margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: center; overflow-wrap: anywhere; }
+  .public-status-indicator { display: grid; place-items: center; width: 52px; height: 52px; margin: 22px auto 0; border-radius: 16px; background: var(--surface-2); }
+  .public-status-indicator span { width: 12px; height: 12px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 6px var(--amber-dim); }
+  .public-status-indicator.is-online span { background: var(--lime); box-shadow: 0 0 0 6px var(--lime-dim); }
+  .public-status-indicator.is-offline span { background: var(--amber); box-shadow: 0 0 0 6px var(--amber-dim); }
+  .public-status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 24px; }
+  .public-status-metric { min-width: 0; padding: 13px 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); text-align: center; }
+  .public-status-metric span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 10px; }
+  .public-status-metric strong { display: block; color: var(--text); font-size: 16px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .public-status-metric small { margin-left: 3px; color: var(--muted); font-size: 10px; }
+  .public-page-footer { margin: 18px 0 0; color: var(--muted); font-size: 10px; text-align: center; }
+  .public-appeal-card h1 { margin-bottom: 8px; }
+  .public-appeal-case { display: flex; align-items: center; justify-content: space-between; margin-top: 22px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 12px; }
+  .public-appeal-case strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .public-appeal-reason { margin-top: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; }
+  .public-appeal-reason > span { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+  .public-appeal-reason p { margin: 7px 0 0; color: var(--text); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+  .public-appeal-form { margin-top: 22px; }
+  .public-appeal-form label { color: var(--text); font-size: 12px; }
+  .public-appeal-form textarea { min-height: 150px; resize: vertical; }
+  .public-appeal-form button { width: 100%; margin-top: 12px; }
+  .public-appeal-help { margin-top: 6px; color: var(--muted); font-size: 10px; text-align: right; }
+  .public-result-mark { display: grid; place-items: center; width: 48px; height: 48px; margin: 22px auto 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface-2); color: var(--raspberry); font-size: 22px; font-weight: 800; }
+  .public-result-mark.is-success { color: var(--lime); }
+  .public-result-mark.is-warning { color: var(--amber); }
+  .public-result-card .public-page-lead { margin-top: 10px; }
+  @media (max-width: 520px) {
+    .public-status-page { width: min(100% - 24px, 560px); padding: 28px 0; }
+    .public-page-card { padding: 22px 18px; border-radius: 14px; }
+    .public-status-grid { gap: 6px; }
+    .public-status-metric { padding: 11px 5px; }
+    .public-status-metric strong { font-size: 14px; }
+  }
+
 </style>
 <script>
   function toggleKey(btn) {
