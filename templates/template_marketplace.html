@@ -1,34 +1,74 @@
 {% extends "_dashboard.html" %}
 {% block page %}
-<div class="wrap">
+<div class="wrap template-marketplace-page">
   <a class="back" href="{{ url_for('dash_guild_page', guild_id=guild_id) }}">&larr; {{ guild_name }}</a>
-  <div class="eyebrow">Marketplace</div>
-  <h1>Config Templates</h1>
-  <p class="lead">Import another server's automod/feature setup into <strong>{{ guild_name }}</strong>. Role-based command permissions get mapped to your own roles before anything is applied.</p>
+  <div class="eyebrow">MARKETPLACE</div>
+  <h1>Config templates</h1>
+  <p class="lead">Browse reusable server configurations and import one into <strong>{{ guild_name }}</strong>. Role-based command permissions are mapped to your own roles before anything is applied.</p>
 
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
 
   {% if templates %}
-  <div class="panel">
+  <div class="template-marketplace-toolbar">
+    <label for="template-search">Find a template</label>
+    <input id="template-search" class="template-search" type="search" autocomplete="off" placeholder="Search by template or source server…">
+    <span id="template-count" aria-live="polite">{{ templates|length }} available</span>
+  </div>
+  <div class="template-marketplace-grid" id="template-marketplace-grid">
     {% for tpl in templates %}
-    <div class="audit-entry">
-      <div class="audit-meta"><strong>{{ tpl.name }}</strong> · from {{ tpl.created_guild_name }} · {{ tpl.created_at.strftime('%Y-%m-%d') }}</div>
-      <div class="audit-action">
-        {{ tpl.feature_toggle_count }} toggles, {{ tpl.command_role_count }} role permission(s)
-        <a class="btn ghost" style="margin-left:10px;" href="{{ url_for('dash_template_import', guild_id=guild_id, code=tpl.code) }}">Import</a>
+    <article class="panel template-card" data-search="{{ (tpl.name ~ ' ' ~ tpl.created_guild_name ~ ' ' ~ tpl.feature_toggle_count|string ~ ' ' ~ tpl.command_role_count|string)|lower|e }}">
+      <div class="template-card-top">
+        <span class="template-card-icon" aria-hidden="true">▧</span>
+        <span class="template-card-date">{{ tpl.created_at.strftime('%Y-%m-%d') }}</span>
       </div>
-    </div>
+      <h2>{{ tpl.name }}</h2>
+      <p class="template-card-source">From <strong>{{ tpl.created_guild_name }}</strong></p>
+      <div class="template-card-stats">
+        <span><strong>{{ tpl.feature_toggle_count }}</strong> feature toggles</span>
+        <span><strong>{{ tpl.command_role_count }}</strong> role permissions</span>
+      </div>
+      <a class="btn template-import-link" href="{{ url_for('dash_template_import', guild_id=guild_id, code=tpl.code) }}">Import template <span aria-hidden="true">→</span></a>
+    </article>
     {% endfor %}
   </div>
+  <div class="template-marketplace-empty" id="template-no-results" hidden>No templates match your search.</div>
   {% else %}
-  <div class="no-perms">No public templates yet. Create one with <code>/template create name:"..." public:True</code> on any of your servers.</div>
+  <div class="template-marketplace-empty template-marketplace-empty-state">
+    <span class="template-card-icon" aria-hidden="true">▧</span>
+    <h2>No public templates yet</h2>
+    <p>Create one with <code>/template create name:"..." public:True</code> on any of your servers.</p>
+  </div>
   {% endif %}
 
-  <div style="height:20px;"></div>
-  <p class="lead">Got a code directly instead?</p>
-  <form method="GET" action="{{ url_for('dash_template_import', guild_id=guild_id, code='_') }}" onsubmit="this.action = this.action.replace('_', document.getElementById('code-input').value.trim()); return true;">
-    <input id="code-input" type="text" placeholder="Template code" style="width:200px;">
-    <button type="submit">Import by code</button>
-  </form>
+  <section class="template-code-panel">
+    <div><h2>Have a template code?</h2><p>Import a template directly using its code.</p></div>
+    <form method="GET" action="{{ url_for('dash_template_import', guild_id=guild_id, code='_') }}" onsubmit="this.action = this.action.replace('_', document.getElementById('code-input').value.trim()); return true;">
+      <label class="sr-only" for="code-input">Template code</label>
+      <input id="code-input" type="text" placeholder="Enter template code" required>
+      <button type="submit">Import by code</button>
+    </form>
+  </section>
 </div>
+{% if templates %}
+<script>
+  (function () {
+    const input = document.getElementById('template-search');
+    const cards = Array.from(document.querySelectorAll('.template-card'));
+    const count = document.getElementById('template-count');
+    const empty = document.getElementById('template-no-results');
+    if (!input || !count || !empty) return;
+    input.addEventListener('input', function () {
+      const query = input.value.trim().toLocaleLowerCase();
+      let visible = 0;
+      cards.forEach(function (card) {
+        const match = (card.dataset.search || '').includes(query);
+        card.hidden = !match;
+        if (match) visible += 1;
+      });
+      count.textContent = visible + ' available';
+      empty.hidden = visible !== 0;
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}
