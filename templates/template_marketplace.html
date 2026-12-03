@@ -3,8 +3,7 @@
 <div class="wrap template-page">
   <a class="back" href="{{ url_for('dash_guild_page', guild_id=guild_id) }}">&larr; {{ guild_name }}</a>
   <header class="template-header"><div>
-    <div class="eyebrow">Marketplace</div>
-    <h1>Config Templates</h1>
+    <div class="eyebrow">Marketplace</div><h1>Config Templates</h1>
     <p class="lead">Browse public configurations and import one into <strong>{{ guild_name }}</strong>. Role-based command permissions are mapped to your own roles before applying.</p>
   </div></header>
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
@@ -16,13 +15,9 @@
   <div class="template-grid" id="template-grid">
     {% for tpl in templates %}
     <article class="template-card" data-template-search="{{ (tpl.name ~ ' ' ~ tpl.created_guild_name)|lower }}">
-      <div class="eyebrow">Public configuration</div>
-      <h2>{{ tpl.name }}</h2>
+      <div class="eyebrow">Public configuration</div><h2>{{ tpl.name }}</h2>
       <p class="template-card-meta">From {{ tpl.created_guild_name }} · {{ tpl.created_at.strftime('%Y-%m-%d') }}</p>
-      <div class="template-card-stats">
-        <span class="template-stat">{{ tpl.feature_toggle_count }} feature toggles</span>
-        <span class="template-stat">{{ tpl.command_role_count }} role permissions</span>
-      </div>
+      <div class="template-card-stats"><span class="template-stat">{{ tpl.feature_toggle_count }} feature toggles</span><span class="template-stat">{{ tpl.command_role_count }} role permissions</span></div>
       <div class="template-card-actions"><a class="btn ghost" href="{{ url_for('dash_template_import', guild_id=guild_id, code=tpl.code) }}">Import template</a></div>
     </article>
     {% endfor %}
@@ -31,8 +26,7 @@
   {% else %}
   <div class="template-empty"><h2>No public templates yet</h2><p>Create one with <code>/template create name:"..." public:True</code> on any of your servers.</p></div>
   {% endif %}
-  <section class="template-code-panel">
-    <h2>Import with a code</h2><p class="lead">Already have a template code? Enter it here.</p>
+  <section class="template-code-panel"><h2>Import with a code</h2><p class="lead">Already have a template code? Enter it here.</p>
     <form class="template-code-form" method="GET" action="{{ url_for('dash_template_import', guild_id=guild_id, code='_') }}" onsubmit="this.action = this.action.replace('_', document.getElementById('code-input').value.trim()); return true;">
       <input id="code-input" type="text" placeholder="Template code" aria-label="Template code"><button type="submit">Import by code</button>
     </form>
