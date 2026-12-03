@@ -110,3 +110,39 @@ def test_template_snapshot_uses_defaults_for_missing_values(monkeypatch):
     assert snapshot["feature_toggles"] == {"tickets": False}
     assert snapshot["warn_escalation_enabled"] is False
     assert snapshot["command_roles_by_name"] == {}
+
+
+def test_dashboard_template_marketplace_preserves_import_routes_and_fields():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    marketplace = (root / "templates" / "template_marketplace.html").read_text(encoding="utf-8")
+    assert "url_for('dash_guild_page', guild_id=guild_id)" in marketplace
+    assert "url_for('dash_template_import', guild_id=guild_id, code=tpl.code)" in marketplace
+    assert "tpl.created_guild_name" in marketplace
+    assert "tpl.feature_toggle_count" in marketplace
+    assert "tpl.command_role_count" in marketplace
+    assert 'method="GET"' in marketplace
+    assert 'id="template-search"' in marketplace
+
+
+def test_dashboard_template_import_preserves_post_csrf_and_role_mapping_contract():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates" / "template_import.html").read_text(encoding="utf-8")
+    assert 'method="POST"' in template
+    assert 'name="csrf_token" value="{{ csrf_token }}"' in template
+    assert 'name="map__{{ loop.index0 }}"' in template
+    assert "{{ role.id }}" in template
+    assert "{{ role.name }}" in template
+    assert "url_for('dash_template_marketplace', guild_id=guild_id)" in template
+
+
+def test_dashboard_template_marketplace_uses_responsive_theme_styles():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "templates" / "_layout.html").read_text(encoding="utf-8")
+    assert ".template-grid" in layout
+    assert ".template-role-card" in layout
+    assert "@media(max-width:560px)" in layout
+    assert "var(--surface)" in layout
+    assert "linear-gradient" not in layout
