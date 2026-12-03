@@ -130,6 +130,8 @@
     transition: filter .15s, transform .1s; display: inline-flex; align-items: center; gap: 6px;
   }
   button:hover, .btn:hover { filter: brightness(1.1); }
+  button:not(.ghost):not(.stop), .btn:not(.ghost) { color: #ffffff; }
+  button.warn { color: #241807; }
   button:active, .btn:active { transform: scale(.97); }
   button.ghost, a.ghost.btn { background: transparent; border: 1px solid var(--line); color: var(--text); }
   button.ghost:hover, a.ghost.btn:hover { border-color: var(--raspberry); }
