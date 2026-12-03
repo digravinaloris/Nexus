@@ -2,10 +2,11 @@
 
 
 def test_server_dashboard_has_responsive_overview_and_existing_actions():
+    import re
     from pathlib import Path
 
     template = (Path(__file__).parents[1] / "templates" / "dashboard_guild.html").read_text()
-    assert 'class="guild-overview"' in template
+    assert re.search(r'class="[^"]*\\bguild-overview\\b[^"]*"', template)
     assert 'class="guild-stat-grid"' in template
     assert 'class="guild-stat"' in template
     assert 'class="guild-quick-links"' in template
