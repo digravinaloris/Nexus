@@ -1,32 +1,26 @@
 {% extends "_dashboard.html" %}
 {% block page %}
-<div class="wrap">
+<div class="wrap template-import-page">
   <a class="back" href="{{ url_for('dash_template_marketplace', guild_id=guild_id) }}">&larr; Marketplace</a>
-  <div class="eyebrow">Import Template</div>
-  <h1>{{ tpl.name }}</h1>
-  <p class="lead">From <strong>{{ tpl.created_guild_name }}</strong>. The base config (feature toggles, automod, warn escalation) applies automatically. Map any role-based command permissions below before confirming.</p>
-
+  <div class="eyebrow">Import Template</div><h1>{{ tpl.name }}</h1>
+  <div class="template-import-notice"><strong>From {{ tpl.created_guild_name }}</strong><p>The base config (feature toggles, automod, warn escalation) applies automatically. Review the role mapping below before confirming.</p></div>
   <form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if distinct_names %}
-    <div class="panel">
-      <h2>Map roles</h2>
-      {% for name in distinct_names %}
-      <div class="field">
-        <label>Old role: <strong>{{ name }}</strong></label>
-        <select name="map__{{ loop.index0 }}">
-          <option value="">— skip this role —</option>
-          {% for role in roles %}
-          <option value="{{ role.id }}">{{ role.name }}</option>
-          {% endfor %}
-        </select>
+    <section class="panel template-role-panel">
+      <div class="eyebrow">Role mapping</div><h2>Match roles from the source server</h2><p class="lead">Choose a role on this server for each source role, or skip it.</p>
+      <div class="template-role-list">
+        {% for name in distinct_names %}
+        <div class="template-role-row">
+          <div class="template-role-source"><span class="eyebrow">Source role</span><strong>{{ name }}</strong></div><span class="template-role-arrow" aria-hidden="true">→</span>
+          <div class="template-role-target"><label for="map-{{ loop.index0 }}">Your server role</label><select id="map-{{ loop.index0 }}" name="map__{{ loop.index0 }}"><option value="">— skip this role —</option>{% for role in roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select></div>
+        </div>
+        {% endfor %}
       </div>
-      {% endfor %}
-    </div>
+    </section>
     {% else %}
-    <div class="no-perms">No role-based command permissions in this template — nothing to map.</div>
+    <div class="template-marketplace-empty"><h2>No role mapping needed</h2><p>This template has no role-based command permissions. You can apply it directly.</p></div>
     {% endif %}
-    <div style="height:14px;"></div>
-    <button type="submit">Apply Template</button>
+    <div class="template-import-actions"><a class="btn ghost" href="{{ url_for('dash_template_marketplace', guild_id=guild_id) }}">Cancel</a><button type="submit">Apply template</button></div>
   </form>
 </div>
 {% endblock %}
