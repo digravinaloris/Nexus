@@ -90,9 +90,9 @@ def main():
         status == 200
         and headers.get("Content-Type", "").startswith("text/html")
         and "All systems operational" in html
-        and "12 servers" in html
-        and "31ms latency" in html
-        and "Up 3h 12m" in html,
+        and '<span>Servers</span><strong>12</strong>' in html
+        and '<span>Latency</span><strong>31<small>ms</small></strong>' in html
+        and '<span>Uptime</span><strong>3h 12m</strong>' in html,
         "Real Nexus Flask /status page did not render the signed BotService snapshot",
     )
 
