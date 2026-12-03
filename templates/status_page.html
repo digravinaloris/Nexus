@@ -1,16 +1,22 @@
 {% extends "_layout.html" %}
 {% block content %}
-<div class="wrap" style="max-width:480px; margin:60px auto;">
-  <div class="eyebrow">Nexus</div>
-  <h1>{{ '🟢 All systems operational' if online else '🔴 Bot is offline' }}</h1>
-  {% if online %}
-  <div class="status-strip" style="margin-top:20px;">
-    <span class="pill"><span class="pip"></span> {{ guild_count }} servers</span>
-    <span class="pill"><span class="pip"></span> {{ latency_ms }}ms latency</span>
-    <span class="pill"><span class="pip"></span> Up {{ uptime }}</span>
-  </div>
-  {% else %}
-  <p class="lead">The bot's Discord connection isn't ready yet. If this persists, check the hosting dashboard.</p>
-  {% endif %}
-</div>
+<main class="public-status-page">
+  <div class="public-page-brand"><span class="public-brand-mark">N</span><span>Nexus</span></div>
+  <section class="public-page-card status-page-card" aria-labelledby="status-title">
+    <div class="public-page-eyebrow">SERVICE STATUS</div>
+    <div class="public-status-indicator {{ 'is-online' if online else 'is-offline' }}" aria-hidden="true"><span></span></div>
+    <h1 id="status-title">{{ 'All systems operational' if online else 'Bot is offline' }}</h1>
+    {% if online %}
+    <p class="public-page-lead">Nexus is connected and responding.</p>
+    <div class="public-status-grid">
+      <div class="public-status-metric"><span>Servers</span><strong>{{ guild_count }}</strong></div>
+      <div class="public-status-metric"><span>Latency</span><strong>{{ latency_ms }}<small>ms</small></strong></div>
+      <div class="public-status-metric"><span>Uptime</span><strong>{{ uptime }}</strong></div>
+    </div>
+    {% else %}
+    <p class="public-page-lead">The bot's Discord connection isn't ready yet. If this persists, check the hosting dashboard.</p>
+    {% endif %}
+  </section>
+  <p class="public-page-footer">Nexus · Discord server management</p>
+</main>
 {% endblock %}
