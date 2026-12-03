@@ -58,3 +58,12 @@
 ## Safety boundary
 
 No deployment, Cloudflare account/resource creation, D1 production database creation, production secret changes, DNS changes, OAuth redirect URI changes, bot-host migration, or traffic cutover is part of this preparation checkpoint.
+
+
+## Follow-up verification (2026-12-03)
+
+The route-to-service inventory was rerun against `main` at `e2d374d7b8370f2277ec5f1407a4404e068d7c25` and refreshed in [CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-11-28.md](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-11-28.md).
+
+The verified method-name counts remain 83 interface operations, 78 distinct operations referenced by the six Flask route modules, 40 signed HTTP operations, and 39 Worker Fetch operations. The Worker client overlaps 35 of the 78 route-used operations; 43 remain absent. The Worker route gate remains default-deny and only the explicitly declared health/favicon endpoints are enabled by default. This is not behavioral parity or a production readiness claim.
+
+Next implementation work should begin with a bounded, read-only route DTO whose consumer and authorization contract are explicit. Do not port privileged mutations to improve the coverage ratio.
