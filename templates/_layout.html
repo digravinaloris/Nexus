@@ -435,6 +435,28 @@
     .public-status-metric strong { font-size: 14px; }
   }
 
+
+  /* Public verification pages. Keep Turnstile's provider-owned widget intact. */
+  .public-verify-page { width: min(100% - 32px, 520px); min-height: 100vh; display: flex; flex-direction: column; justify-content: center; margin: 0 auto; padding: 48px 0; }
+  .public-verify-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 22px; color: var(--text); font-size: 17px; font-weight: 800; letter-spacing: -.03em; }
+  .public-verify-mark { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--raspberry); }
+  .public-verify-card { padding: 30px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 18px 60px #00000033; }
+  .public-verify-eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .13em; text-align: center; text-transform: uppercase; }
+  .public-verify-card h1 { margin: 12px 0 8px; color: var(--text); font-size: clamp(24px, 5vw, 31px); line-height: 1.15; letter-spacing: -.045em; text-align: center; overflow-wrap: anywhere; }
+  .public-verify-lead { max-width: 430px; margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: center; overflow-wrap: anywhere; }
+  .public-verify-error { margin: 18px 0 0; padding: 11px 13px; border: 1px solid var(--amber); border-radius: 10px; background: var(--amber-dim); color: var(--amber); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .public-verify-widget { display: flex; justify-content: center; margin: 24px 0 18px; min-height: 65px; }
+  .public-verify-form button { width: 100%; justify-content: center; min-height: 44px; }
+  .public-verify-attempts { margin: 16px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; text-align: center; }
+  .public-verify-footer { margin: 18px 0 0; color: var(--muted); font-size: 10px; text-align: center; }
+  .public-verify-result-mark { display: grid; place-items: center; width: 48px; height: 48px; margin: 22px auto 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface-2); color: var(--raspberry); font-size: 22px; font-weight: 800; }
+  .public-verify-result-card .public-verify-lead { margin-top: 10px; }
+  @media (max-width: 520px) {
+    .public-verify-page { width: min(100% - 24px, 520px); padding: 28px 0; }
+    .public-verify-card { padding: 22px 18px; border-radius: 14px; }
+    .public-verify-widget { overflow-x: auto; }
+  }
+
 </style>
 <script>
   function toggleKey(btn) {
