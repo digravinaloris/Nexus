@@ -1,25 +1,108 @@
 {% extends "_layout.html" %}
 {% block content %}
-<div class="topbar">
-  <div class="brand"><span class="dot"></span> Nexus</div>
-  <div class="user-chip">
-    <div class="lang-switch">
-      <form method="post" action="{{ url_for('dash_set_lang', lang_code='en', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('lang', 'en')=='en' else '' }}">EN</button></form>
-      <form method="post" action="{{ url_for('dash_set_lang', lang_code='fr', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('lang', 'en')=='fr' else '' }}">FR</button></form>
+<div class="nexus-dashboard-shell" id="nexus-dashboard-shell">
+  <aside class="dashboard-sidebar" id="nexus-dashboard-sidebar" aria-label="Nexus dashboard navigation">
+    <a class="dashboard-brand" href="{{ url_for('dash_home') }}">
+      <img src="https://raw.githubusercontent.com/digravinaloris/Nexus/main/Nexus.png" alt="Nexus">
+      <span>Nexus</span>
+    </a>
+
+    <nav class="dashboard-nav" aria-label="Main navigation">
+      <div class="dashboard-nav-label">{{ 'WORKSPACE' if lang() == 'en' else 'ESPACE DE TRAVAIL' }}</div>
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_home' else '' }}" href="{{ url_for('dash_home') }}" {% if request.endpoint == 'dash_home' %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">⌂</span>
+        {{ 'Dashboard' if lang() == 'en' else 'Tableau de bord' }}
+      </a>
+      {% if guild is defined %}
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_guild_page' else '' }}" href="{{ url_for('dash_guild_page', guild_id=guild.id) }}" {% if request.endpoint == 'dash_guild_page' %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">▦</span>
+        {{ 'Overview' if lang() == 'en' else 'Vue générale' }}
+      </a>
+      {% set nav_guild_id = guild.id %}
+      {% elif guild_id is defined %}
+      {% set nav_guild_id = guild_id %}
+      {% endif %}
+      {% if guild is defined or guild_id is defined %}
+      <div class="dashboard-nav-label" style="margin-top:14px;">{{ 'MANAGE' if lang() == 'en' else 'GESTION' }}</div>
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_cases_page' else '' }}" href="{{ url_for('dash_cases_page', guild_id=nav_guild_id) }}" {% if request.endpoint == 'dash_cases_page' %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">▤</span>
+        {{ 'Cases' if lang() == 'en' else 'Dossiers' }}
+      </a>
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_appeals_page' else '' }}" href="{{ url_for('dash_appeals_page', guild_id=nav_guild_id) }}" {% if request.endpoint == 'dash_appeals_page' %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">◇</span>
+        {{ 'Appeals' if lang() == 'en' else 'Appels' }}
+      </a>
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_template_marketplace' or request.endpoint == 'dash_template_import' else '' }}" href="{{ url_for('dash_template_marketplace', guild_id=nav_guild_id) }}" {% if request.endpoint in ('dash_template_marketplace', 'dash_template_import') %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">▧</span>
+        {{ 'Templates' if lang() == 'en' else 'Modèles' }}
+      </a>
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_features_page' else '' }}" href="{{ url_for('dash_features_page', guild_id=nav_guild_id) }}" {% if request.endpoint == 'dash_features_page' %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">✧</span>
+        {{ 'Features' if lang() == 'en' else 'Fonctionnalités' }}
+      </a>
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_settings_page' else '' }}" href="{{ url_for('dash_settings_page', guild_id=nav_guild_id) }}" {% if request.endpoint == 'dash_settings_page' %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">⚙</span>
+        {{ 'Settings' if lang() == 'en' else 'Paramètres' }}
+      </a>
+      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_calendar_page' else '' }}" href="{{ url_for('dash_calendar_page', guild_id=nav_guild_id) }}" {% if request.endpoint == 'dash_calendar_page' %}aria-current="page"{% endif %}>
+        <span class="dashboard-nav-icon" aria-hidden="true">▦</span>
+        {{ 'Calendar' if lang() == 'en' else 'Calendrier' }}
+      </a>
+      {% endif %}
+    </nav>
+
+    <div class="dashboard-sidebar-bottom">
+      <strong>{% if guild is defined %}{{ guild.name }}{% elif guild_name is defined %}{{ guild_name }}{% else %}Nexus{% endif %}</strong>
+      {{ 'Discord server workspace' if lang() == 'en' else 'Espace de gestion du serveur Discord' }}
     </div>
-    <div class="lang-switch">
-      <form method="post" action="{{ url_for('dash_set_theme', theme_name='dark', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('theme', 'dark')=='dark' else '' }}">🌙</button></form>
-      <form method="post" action="{{ url_for('dash_set_theme', theme_name='light', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('theme', 'dark')=='light' else '' }}">☀️</button></form>
+  </aside>
+
+  <button class="sidebar-backdrop" type="button" aria-label="{{ 'Close navigation' if lang() == 'en' else 'Fermer la navigation' }}" onclick="toggleNexusSidebar(false)"></button>
+
+  <div class="dashboard-main">
+    <div class="topbar">
+      <div class="dashboard-topbar-left">
+        <button class="sidebar-toggle" type="button" aria-label="{{ 'Open navigation' if lang() == 'en' else 'Ouvrir la navigation' }}" aria-controls="nexus-dashboard-sidebar" aria-expanded="false" onclick="toggleNexusSidebar()">
+          <span aria-hidden="true">☰</span>
+        </button>
+        <div class="dashboard-topbar-title">Nexus <span aria-hidden="true">/</span> {{ 'Dashboard' if lang() == 'en' else 'Tableau de bord' }}</div>
+      </div>
+      <div class="user-chip">
+        <div class="lang-switch">
+          <form method="post" action="{{ url_for('dash_set_lang', lang_code='en', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('lang', 'en')=='en' else '' }}" aria-label="English">EN</button></form>
+          <form method="post" action="{{ url_for('dash_set_lang', lang_code='fr', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('lang', 'en')=='fr' else '' }}" aria-label="Français">FR</button></form>
+        </div>
+        <div class="lang-switch">
+          <form method="post" action="{{ url_for('dash_set_theme', theme_name='dark', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('theme', 'dark')=='dark' else '' }}" aria-label="{{ 'Dark theme' if lang() == 'en' else 'Thème sombre' }}">🌙</button></form>
+          <form method="post" action="{{ url_for('dash_set_theme', theme_name='light', next=request.path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="{{ 'active' if session.get('theme', 'dark')=='light' else '' }}" aria-label="{{ 'Light theme' if lang() == 'en' else 'Thème clair' }}">☀️</button></form>
+        </div>
+        {% if user and user.avatar %}
+          <img src="https://cdn.discordapp.com/avatars/{{ user.id }}/{{ user.avatar }}.png" alt="">
+        {% endif %}
+        {{ user.global_name or user.username }}
+        <form class="logout-form" method="post" action="{{ url_for('dash_logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
+          <button class="logout" type="submit">{{ t('logout') }}</button>
+        </form>
+      </div>
     </div>
-    {% if user and user.avatar %}
-      <img src="https://cdn.discordapp.com/avatars/{{ user.id }}/{{ user.avatar }}.png" alt="">
-    {% endif %}
-    {{ user.global_name or user.username }}
-    <form class="logout-form" method="post" action="{{ url_for('dash_logout') }}">
-      <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
-      <button class="logout" type="submit">{{ t('logout') }}</button>
-    </form>
+    <main class="dashboard-page">
+      {% block page %}{% endblock %}
+    </main>
   </div>
 </div>
-{% block page %}{% endblock %}
+<script>
+  function toggleNexusSidebar(forceOpen) {
+    const shell = document.getElementById('nexus-dashboard-shell');
+    const toggle = document.querySelector('.sidebar-toggle');
+    if (!shell || !toggle) return;
+    const open = typeof forceOpen === 'boolean' ? forceOpen : !shell.classList.contains('sidebar-open');
+    shell.classList.toggle('sidebar-open', open);
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.setAttribute('aria-label', open ? '{{ 'Close navigation' if lang() == 'en' else 'Fermer la navigation' }}' : '{{ 'Open navigation' if lang() == 'en' else 'Ouvrir la navigation' }}');
+  }
+  document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') toggleNexusSidebar(false);
+  });
+</script>
 {% endblock %}
