@@ -324,6 +324,43 @@
     .settings-page .settings-jump-nav { grid-template-columns: minmax(0, 1fr); }
   }
 
+
+  /* Moderation appeals review page. */
+  .appeals-page { max-width: 1120px; }
+  .appeals-page > .lead { max-width: 720px; }
+  .appeals-toolbar { display: flex; align-items: center; gap: 14px; margin: 24px 0 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .appeals-toolbar label { margin: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .appeals-search { width: min(100%, 430px); margin: 0 !important; }
+  .appeals-count { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .appeals-list { display: grid; gap: 14px; }
+  .appeal-card { padding: 22px; margin: 0; }
+  .appeal-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .appeal-card-head .eyebrow { margin-bottom: 5px; }
+  .appeal-card-head h2 { margin: 0; font-size: 19px; }
+  .appeal-user { margin-top: 6px; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+  .appeal-user span { color: var(--muted); font-size: 11px; }
+  .appeal-type { padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface-2); font-size: 10px; text-transform: uppercase; }
+  .appeal-detail { margin-top: 18px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .appeal-detail h3 { margin: 0 0 7px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+  .appeal-detail p { margin: 0; color: var(--text); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .appeal-message { border-color: var(--raspberry-dim); }
+  .appeal-actions { display: flex; gap: 10px; margin-top: 17px; }
+  .appeal-actions form { margin: 0; }
+  .appeal-actions button { min-width: 112px; }
+  .appeals-empty, .appeals-no-results { padding: 38px 22px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; }
+  .appeals-empty h2 { margin: 12px 0 5px; color: var(--text); font-size: 17px; }
+  .appeals-empty p { margin: 0; font-size: 12px; }
+  .appeals-empty-icon { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--surface-2); color: var(--raspberry); font-size: 20px; }
+  .appeal-card[hidden], .appeals-no-results[hidden] { display: none; }
+  @media (max-width: 640px) {
+    .appeals-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+    .appeals-search { width: 100%; }
+    .appeals-count { margin-left: 0; }
+    .appeal-card { padding: 17px; }
+    .appeal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .appeal-actions form, .appeal-actions button { width: 100%; min-width: 0; }
+  }
+
 </style>
 <script>
   function toggleKey(btn) {
