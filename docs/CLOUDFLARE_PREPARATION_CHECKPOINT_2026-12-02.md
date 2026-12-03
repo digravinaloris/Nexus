@@ -67,3 +67,14 @@ The route-to-service inventory was rerun against `main` at `e2d374d7b8370f2277ec
 The verified method-name counts remain 83 interface operations, 78 distinct operations referenced by the six Flask route modules, 40 signed HTTP operations, and 39 Worker Fetch operations. The Worker client overlaps 35 of the 78 route-used operations; 43 remain absent. The Worker route gate remains default-deny and only the explicitly declared health/favicon endpoints are enabled by default. This is not behavioral parity or a production readiness claim.
 
 Next implementation work should begin with a bounded, read-only route DTO whose consumer and authorization contract are explicit. Do not port privileged mutations to improve the coverage ratio.
+
+
+## Follow-up verification (2026-12-03 — main `28572f8037e4130ffd1e76c6c73b01d976f0bdc8`)
+
+- Public-page presentation PR #601 (status/appeal pages) and PR #602 (Turnstile verification pages) are merged. They changed templates and focused template tests only; no route handlers, BotService operations, Worker transport, route gate, or Cloudflare runtime configuration changed.
+- PR #602 was merged after its complete pull-request test job succeeded. The post-merge `push` workflow run `47207353365` also completed successfully; its `test` job and all steps were green.
+- The route-to-service scan was rerun against this exact `main` SHA. Counts remain: 83 BotService interface operations, 83 in-process adapter operations, 78 distinct route-used operations, 40 signed HTTP operations, 39 Worker Fetch operations, and 39 Worker capability names. The Worker client overlaps 35/78 route-used operations (44.9%); 43 remain absent.
+- The Worker route gate remains default-deny: only the health and favicon endpoints are enabled by default; public status remains opt-in. Capability membership does not enable a route.
+- No production session backend, D1 resource, Worker route, DNS, OAuth redirect, secret, or deployment was changed by these presentation PRs.
+
+The migration remains **NO-GO for production**. Continue with per-route session, authorization, DTO, error/timeout, asset/template, and end-to-end parity evidence. Do not treat method-name overlap as readiness.
