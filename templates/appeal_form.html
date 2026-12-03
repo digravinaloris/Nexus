@@ -1,13 +1,20 @@
 {% extends "_layout.html" %}
 {% block content %}
-<div class="wrap" style="max-width:480px; margin:60px auto;">
-  <div class="eyebrow">Ban Appeal</div>
-  <h1>{{ guild_name }}</h1>
-  <p class="lead">You were banned from this server. Case #{{ case_id }}.<br>Reason given: {{ ban_reason }}</p>
-  <form method="POST">
-    <label for="appeal_text">Why should this ban be reconsidered?</label>
-    <textarea name="appeal_text" id="appeal_text" maxlength="1000" required placeholder="Explain your side..."></textarea>
-    <button type="submit">Submit appeal</button>
-  </form>
-</div>
+<main class="public-status-page">
+  <div class="public-page-brand"><span class="public-brand-mark">N</span><span>Nexus</span></div>
+  <section class="public-page-card public-appeal-card" aria-labelledby="appeal-title">
+    <div class="public-page-eyebrow">BAN APPEAL</div>
+    <h1 id="appeal-title">{{ guild_name }}</h1>
+    <p class="public-page-lead">You were banned from this server. Submit a message to ask the moderation team to reconsider.</p>
+    <div class="public-appeal-case"><span>Case</span><strong>#{{ case_id }}</strong></div>
+    <div class="public-appeal-reason"><span>Reason given</span><p>{{ ban_reason }}</p></div>
+    <form method="POST" class="public-appeal-form">
+      <label for="appeal_text">Why should this ban be reconsidered?</label>
+      <textarea name="appeal_text" id="appeal_text" maxlength="1000" required placeholder="Explain your side..." aria-describedby="appeal-help"></textarea>
+      <div id="appeal-help" class="public-appeal-help">Maximum 1,000 characters.</div>
+      <button type="submit">Submit appeal</button>
+    </form>
+  </section>
+  <p class="public-page-footer">Nexus · Appeals are reviewed by the server's moderation team</p>
+</main>
 {% endblock %}
