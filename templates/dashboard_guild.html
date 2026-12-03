@@ -1,10 +1,29 @@
 {% extends "_dashboard.html" %}
 {% block page %}
-<div class="wrap">
-  <a class="back" href="{{ url_for('dash_home') }}">{{ t('back_all_servers')|safe }}</a>
-  <div class="eyebrow">{{ t('config_eyebrow') }}</div>
-  <h1>{{ guild.name }}</h1>
-  <p class="lead mono">{{ guild.id }}</p>
+<div class="wrap guild-overview">
+  <style>
+    .guild-overview .guild-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+    .guild-overview .guild-heading{min-width:0}
+    .guild-overview .guild-heading .back{display:inline-flex;margin-bottom:18px}
+    .guild-overview .guild-heading .eyebrow{margin-bottom:8px}
+    .guild-overview .guild-heading h1{margin:0;overflow-wrap:anywhere}
+    .guild-overview .guild-id{margin:8px 0 0;color:var(--muted);font:500 13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+    .guild-overview .guild-quick-links{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 22px}
+    .guild-overview .guild-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 22px}
+    .guild-overview .guild-stat{min-width:0;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--panel)}
+    .guild-overview .guild-stat strong{display:block;font-size:clamp(20px,3vw,27px);line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums}
+    .guild-overview .guild-stat span{display:block;margin-top:5px;color:var(--muted);font-size:12px}
+    @media(max-width:640px){.guild-overview .guild-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.guild-overview .guild-stat{padding:12px 9px}.guild-overview .guild-stat span{font-size:11px}}
+    @media(max-width:380px){.guild-overview .guild-stat-grid{grid-template-columns:1fr}}
+  </style>
+  <header class="guild-hero">
+    <div class="guild-heading">
+      <a class="back" href="{{ url_for('dash_home') }}">{{ t('back_all_servers')|safe }}</a>
+      <div class="eyebrow">{{ t('config_eyebrow') }}</div>
+      <h1>{{ guild.name }}</h1>
+      <p class="guild-id">{{ guild.id }}</p>
+    </div>
+  </header>
 
   <div class="status-strip">
     <span class="pill {{ 'locked' if is_locked else '' }}"><span class="pip"></span> Bot {{ t('status_locked') if is_locked else t('status_active') }}</span>
@@ -14,14 +33,20 @@
     <span class="pill" id="presence-widget" style="display:none;"><span class="pip" style="background: var(--lime);"></span> <span id="presence-names"></span></span>
   </div>
 
-  <div class="row" style="margin-top:16px;">
+  <div class="guild-stat-grid" aria-label="{{ 'Server overview' if lang() == 'en' else 'Vue générale du serveur' }}">
+    <div class="guild-stat"><strong>{{ channels|length }}</strong><span>{{ t('status_text_channels') }}</span></div>
+    <div class="guild-stat"><strong>{{ roles|length }}</strong><span>{{ t('status_roles') }}</span></div>
+    <div class="guild-stat"><strong>{{ 'Owner' if is_owner and lang() == 'en' else ('Propriétaire' if is_owner else ('Admin' if lang() == 'en' else 'Admin')) }}</strong><span>{{ 'Access level' if lang() == 'en' else 'Niveau d’accès' }}</span></div>
+  </div>
+
+  <nav class="guild-quick-links" aria-label="{{ 'Server sections' if lang() == 'en' else 'Sections du serveur' }}">
     <a class="btn ghost" href="{{ url_for('dash_cases_page', guild_id=guild.id) }}">{{ t('nav_cases') }}</a>
     <a class="btn ghost" href="{{ url_for('dash_appeals_page', guild_id=guild.id) }}">{{ t('nav_appeals') }}</a>
     <a class="btn ghost" href="{{ url_for('dash_template_marketplace', guild_id=guild.id) }}">Templates</a>
     <a class="btn ghost" href="{{ url_for('dash_features_page', guild_id=guild.id) }}">{{ t('nav_features') }}</a>
     <a class="btn ghost" href="{{ url_for('dash_settings_page', guild_id=guild.id) }}">{{ t('nav_settings') }}</a>
     <a class="btn ghost" href="{{ url_for('dash_calendar_page', guild_id=guild.id) }}">{{ t('nav_calendar') }}</a>
-  </div>
+  </nav>
 
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
 
