@@ -324,6 +324,64 @@
     .settings-page .settings-jump-nav { grid-template-columns: minmax(0, 1fr); }
   }
 
+
+  /* Config template marketplace and import review. */
+  .template-marketplace-page, .template-import-page { max-width: 1160px; }
+  .template-marketplace-page > .lead, .template-import-page > .lead { max-width: 760px; line-height: 1.65; }
+  .template-marketplace-toolbar { display: flex; align-items: center; gap: 14px; margin: 24px 0 14px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .template-marketplace-toolbar label { margin: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .template-search { width: min(100%, 430px); margin: 0 !important; }
+  .template-marketplace-toolbar > span { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .template-marketplace-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .template-card { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 19px; }
+  .template-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .template-card-icon { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--surface-2); color: var(--raspberry); font-size: 18px; }
+  .template-card-date { color: var(--muted); font-size: 10px; }
+  .template-card h2 { margin: 16px 0 5px; font-size: 16px; overflow-wrap: anywhere; }
+  .template-card-source { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .template-card-source strong { color: var(--text); }
+  .template-card-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 17px 0; }
+  .template-card-stats span { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 10px; }
+  .template-card-stats strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .template-import-link { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin-top: auto; }
+  .template-card[hidden], .template-marketplace-empty[hidden] { display: none; }
+  .template-marketplace-empty { padding: 32px 22px; border: 1px dashed var(--line); border-radius: 13px; color: var(--muted); text-align: center; }
+  .template-marketplace-empty h2 { margin: 12px 0 6px; color: var(--text); font-size: 17px; }
+  .template-marketplace-empty p { margin: 0; font-size: 12px; }
+  .template-code-panel { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 24px; padding: 19px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+  .template-code-panel h2 { margin: 0 0 4px; font-size: 15px; }
+  .template-code-panel p { margin: 0; color: var(--muted); font-size: 12px; }
+  .template-code-panel form { display: flex; gap: 8px; align-items: center; margin: 0; }
+  .template-code-panel input { width: 210px; margin: 0; }
+  .template-import-notice { margin: 20px 0; padding: 16px 18px; border: 1px solid var(--line); border-left: 3px solid var(--raspberry); border-radius: 10px; background: var(--surface); }
+  .template-import-notice strong { font-size: 13px; }
+  .template-import-notice p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .template-role-panel { padding: 21px; }
+  .template-role-count { color: var(--muted); font-size: 11px; }
+  .template-role-list { display: grid; gap: 10px; margin-top: 18px; }
+  .template-role-row { display: grid; grid-template-columns: minmax(0, .8fr) 28px minmax(0, 1.2fr); align-items: center; gap: 13px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .template-role-source { min-width: 0; display: grid; gap: 5px; }
+  .template-role-source .eyebrow { margin: 0; font-size: 9px; }
+  .template-role-source strong { overflow-wrap: anywhere; font-size: 13px; }
+  .template-role-arrow { color: var(--muted); text-align: center; }
+  .template-role-target label { margin-bottom: 6px; font-size: 11px; }
+  .template-role-target select { margin: 0; width: 100%; }
+  .template-import-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 17px; }
+  @media (max-width: 980px) { .template-marketplace-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) {
+    .template-marketplace-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+    .template-search { width: 100%; }
+    .template-marketplace-toolbar > span { margin-left: 0; }
+    .template-marketplace-grid { grid-template-columns: minmax(0, 1fr); }
+    .template-code-panel { align-items: stretch; flex-direction: column; }
+    .template-code-panel form { align-items: stretch; flex-direction: column; }
+    .template-code-panel input, .template-code-panel button { width: 100%; }
+    .template-role-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .template-role-arrow { text-align: left; transform: rotate(90deg); transform-origin: left center; width: 14px; }
+    .template-import-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .template-import-actions > * { width: 100%; text-align: center; }
+  }
+
 </style>
 <script>
   function toggleKey(btn) {
