@@ -194,6 +194,10 @@
   .switch input:focus-visible + .slider { box-shadow: 0 0 0 3px rgba(255,95,143,.25); }
   .field { margin-bottom: 4px; }
   .panel[id^="sec-"] { scroll-margin-top: 90px; }
+  .settings-jump-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 22px 0 18px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  .settings-jump-nav a { display: flex; align-items: center; min-height: 38px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 600; transition: border-color .15s, color .15s, background .15s; }
+  .settings-jump-nav a:hover, .settings-jump-nav a:focus-visible { color: var(--text); border-color: var(--raspberry); background: var(--raspberry-dim); }
+  .settings-jump-nav a:focus-visible { outline: 2px solid var(--raspberry); outline-offset: 2px; }
 
   /* Responsive layout and accessible motion defaults */
   html { color-scheme: dark; }
