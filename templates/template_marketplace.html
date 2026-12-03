@@ -1,73 +1,63 @@
 {% extends "_dashboard.html" %}
 {% block page %}
-<div class="wrap template-marketplace-page">
+<div class="wrap template-page">
   <a class="back" href="{{ url_for('dash_guild_page', guild_id=guild_id) }}">&larr; {{ guild_name }}</a>
-  <div class="eyebrow">MARKETPLACE</div>
-  <h1>Config templates</h1>
-  <p class="lead">Browse reusable server configurations and import one into <strong>{{ guild_name }}</strong>. Role-based command permissions are mapped to your own roles before anything is applied.</p>
-
+  <header class="template-header"><div>
+    <div class="eyebrow">Marketplace</div>
+    <h1>Config Templates</h1>
+    <p class="lead">Browse public configurations and import one into <strong>{{ guild_name }}</strong>. Role-based command permissions are mapped to your own roles before applying.</p>
+  </div></header>
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
-
   {% if templates %}
-  <div class="template-marketplace-toolbar">
-    <label for="template-search">Find a template</label>
-    <input id="template-search" class="template-search" type="search" autocomplete="off" placeholder="Search by template or source server…">
-    <span id="template-count" aria-live="polite">{{ templates|length }} available</span>
+  <div class="template-toolbar">
+    <input class="template-search" id="template-search" type="search" placeholder="Search templates or source servers" aria-label="Search templates">
+    <span class="template-count" id="template-count" aria-live="polite">{{ templates|length }} templates</span>
   </div>
-  <div class="template-marketplace-grid" id="template-marketplace-grid">
+  <div class="template-grid" id="template-grid">
     {% for tpl in templates %}
-    <article class="panel template-card" data-search="{{ (tpl.name ~ ' ' ~ tpl.created_guild_name ~ ' ' ~ tpl.feature_toggle_count|string ~ ' ' ~ tpl.command_role_count|string)|lower|e }}">
-      <div class="template-card-top">
-        <span class="template-card-icon" aria-hidden="true">▧</span>
-        <span class="template-card-date">{{ tpl.created_at.strftime('%Y-%m-%d') }}</span>
-      </div>
+    <article class="template-card" data-template-search="{{ (tpl.name ~ ' ' ~ tpl.created_guild_name)|lower }}">
+      <div class="eyebrow">Public configuration</div>
       <h2>{{ tpl.name }}</h2>
-      <p class="template-card-source">From <strong>{{ tpl.created_guild_name }}</strong></p>
+      <p class="template-card-meta">From {{ tpl.created_guild_name }} · {{ tpl.created_at.strftime('%Y-%m-%d') }}</p>
       <div class="template-card-stats">
-        <span><strong>{{ tpl.feature_toggle_count }}</strong> feature toggles</span>
-        <span><strong>{{ tpl.command_role_count }}</strong> role permissions</span>
+        <span class="template-stat">{{ tpl.feature_toggle_count }} feature toggles</span>
+        <span class="template-stat">{{ tpl.command_role_count }} role permissions</span>
       </div>
-      <a class="btn template-import-link" href="{{ url_for('dash_template_import', guild_id=guild_id, code=tpl.code) }}">Import template <span aria-hidden="true">→</span></a>
+      <div class="template-card-actions"><a class="btn ghost" href="{{ url_for('dash_template_import', guild_id=guild_id, code=tpl.code) }}">Import template</a></div>
     </article>
     {% endfor %}
   </div>
-  <div class="template-marketplace-empty" id="template-no-results" hidden>No templates match your search.</div>
+  <div class="template-no-results" id="template-no-results" hidden><h2>No matching templates</h2><p>Try another name or source server.</p></div>
   {% else %}
-  <div class="template-marketplace-empty template-marketplace-empty-state">
-    <span class="template-card-icon" aria-hidden="true">▧</span>
-    <h2>No public templates yet</h2>
-    <p>Create one with <code>/template create name:"..." public:True</code> on any of your servers.</p>
-  </div>
+  <div class="template-empty"><h2>No public templates yet</h2><p>Create one with <code>/template create name:"..." public:True</code> on any of your servers.</p></div>
   {% endif %}
-
   <section class="template-code-panel">
-    <div><h2>Have a template code?</h2><p>Import a template directly using its code.</p></div>
-    <form method="GET" action="{{ url_for('dash_template_import', guild_id=guild_id, code='_') }}" onsubmit="this.action = this.action.replace('_', document.getElementById('code-input').value.trim()); return true;">
-      <label class="sr-only" for="code-input">Template code</label>
-      <input id="code-input" type="text" placeholder="Enter template code" required>
-      <button type="submit">Import by code</button>
+    <h2>Import with a code</h2><p class="lead">Already have a template code? Enter it here.</p>
+    <form class="template-code-form" method="GET" action="{{ url_for('dash_template_import', guild_id=guild_id, code='_') }}" onsubmit="this.action = this.action.replace('_', document.getElementById('code-input').value.trim()); return true;">
+      <input id="code-input" type="text" placeholder="Template code" aria-label="Template code"><button type="submit">Import by code</button>
     </form>
   </section>
 </div>
 {% if templates %}
 <script>
-  (function () {
-    const input = document.getElementById('template-search');
-    const cards = Array.from(document.querySelectorAll('.template-card'));
+  (() => {
+    const search = document.getElementById('template-search');
+    const cards = Array.from(document.querySelectorAll('[data-template-search]'));
     const count = document.getElementById('template-count');
     const empty = document.getElementById('template-no-results');
-    if (!input || !count || !empty) return;
-    input.addEventListener('input', function () {
-      const query = input.value.trim().toLocaleLowerCase();
+    if (!search || !count || !empty) return;
+    const update = () => {
+      const query = search.value.trim().toLocaleLowerCase();
       let visible = 0;
-      cards.forEach(function (card) {
-        const match = (card.dataset.search || '').includes(query);
+      cards.forEach(card => {
+        const match = card.dataset.templateSearch.includes(query);
         card.hidden = !match;
         if (match) visible += 1;
       });
-      count.textContent = visible + ' available';
+      count.textContent = visible + (visible === 1 ? ' template' : ' templates');
       empty.hidden = visible !== 0;
-    });
+    };
+    search.addEventListener('input', update);
   })();
 </script>
 {% endif %}
