@@ -119,3 +119,49 @@ The route call-site scan was rerun against the current `main` source. The scan r
 - Production OAuth server-side sessions, remote adapter injection, full template/static asset parity, and route-level end-to-end parity remain separate release blockers.
 
 This checkpoint updates the baseline and method-name counts only; it does not claim that the 35 overlapping operations are production-ready on Workers.
+
+
+## Current-baseline verification (2026-12-03 — main `e2d374d7b8370f2277ec5f1407a4404e068d7c25`)
+
+The route/service scan was rerun against the current `main` source after the route-registration cleanup. It includes direct `get_bot_service().operation(...)` calls and local aliases assigned from `get_bot_service()`, intersected with the `BotService` interface.
+
+| Surface | Current public operation count |
+| --- | ---: |
+| `BotService` interface | 83 |
+| `InProcessBotService` | 83 |
+| Flask route-used operations across six route modules | 78 |
+| `SignedHttpBotService` | 40 |
+| `CloudflareFetchBotService` | 39 |
+| Route-used names present in Worker Fetch client | 35 / 78 |
+| Route-used names absent from Worker Fetch client | 43 / 78 |
+
+**Worker Fetch name coverage remains 44.9% of route-used operation names.** This is a static name comparison only. It does not establish route enablement, runtime parity, DTO safety, authorization equivalence, error mapping, durability, idempotency, or production readiness.
+
+### Route modules scanned
+
+| Flask module | Distinct interface operations referenced |
+| --- | ---: |
+| `web/dashboard.py` | 35 |
+| `web/public.py` | 15 |
+| `web/verify.py` | 6 |
+| `web/rest_api.py` | 34 |
+| `web/auth.py` | 1 |
+| `web/github_webhook.py` | 1 |
+
+The module counts overlap; the union is 78 distinct operations.
+
+### Route-used operations still absent from Worker Fetch
+
+`api_accept_appeal`, `api_announce_calendar_event`, `api_ban_member`, `api_broadcast`, `api_claim_appeal`, `api_claim_appeal_by_case`, `api_faq_add_entry`, `api_faq_remove_entry`, `api_faq_set_enabled`, `api_get_appeal`, `api_grant_verified`, `api_handle_github_release`, `api_kick_member`, `api_log_dashboard_action`, `api_mute_member`, `api_notify_appeal_result`, `api_post_appeal_for_review`, `api_record_audit`, `api_release_appeal_claim`, `api_release_appeal_claim_by_case`, `api_resolve_appeal`, `api_resolve_appeal_by_case`, `api_submitted_appeals`, `api_unmute_member`, `api_unwarn_member`, `api_update_config`, `api_warn_member`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_calendar_delete_event`, `dashboard_calendar_insert_event`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `public_submit_ban_appeal`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
+
+### Security and sequencing decisions
+
+- The 39 Worker methods remain a transport surface, not 39 production-enabled routes. `worker_routes.py` continues to default-deny all Flask endpoints except the explicitly declared health and favicon routes; public status remains opt-in.
+- `worker_capabilities.py` contains 39 operation names and each is implemented by the Worker client. This allowlist is a separate boundary from Flask route registration and from the signed bot-host dispatch allowlist.
+- Keep privileged mutations, appeals, kill-switch token operations, verification writes/consumption, moderation, configuration writes, calendar writes, role changes, and webhook delivery on the persistent bot host until each operation has its own authorization, argument/response DTO, audit, idempotency, timeout, and failure contract.
+- Continue prioritizing bounded read-only DTOs only where the consumer, data classification, and permission checks are explicit. Do not add operations merely to increase the coverage percentage.
+- Production opaque/encrypted OAuth sessions, remote adapter injection, template/static asset parity, and end-to-end route parity remain independent migration gates.
+
+### Reproducibility
+
+Source baseline: `e2d374d7b8370f2277ec5f1407a4404e068d7c25`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`. Counts are method-name evidence only and must be regenerated after route or service contract changes.
