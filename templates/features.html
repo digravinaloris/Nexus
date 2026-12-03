@@ -8,8 +8,23 @@
 
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
 
+  {% set feature_counts = namespace(enabled=0, total=0) %}
+  {% for row in rows %}
+    {% set feature_counts.total = feature_counts.total + 1 %}
+    {% if row.enabled %}{% set feature_counts.enabled = feature_counts.enabled + 1 %}{% endif %}
+  {% endfor %}
+  <div class="feature-overview" aria-label="{{ 'Feature overview' if lang() == 'en' else 'Résumé des fonctionnalités' }}">
+    <div>
+      <span class="feature-overview-label">{{ 'Enabled features' if lang() == 'en' else 'Fonctionnalités activées' }}</span>
+      <strong>{{ feature_counts.enabled }} <span>/ {{ feature_counts.total }}</span></strong>
+    </div>
+    <div class="feature-overview-track" role="progressbar" aria-valuemin="0" aria-valuemax="{{ feature_counts.total }}" aria-valuenow="{{ feature_counts.enabled }}" aria-label="{{ 'Enabled features' if lang() == 'en' else 'Fonctionnalités activées' }}">
+      <span style="width: {{ (feature_counts.enabled * 100 / feature_counts.total) if feature_counts.total else 0 }}%;"></span>
+    </div>
+  </div>
+
   <form method="POST" action="{{ url_for('dash_features_page', guild_id=guild_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="panel">
+    <div class="panel feature-settings-panel">
       <div class="panel-head"><h2>{{ t('features_panel_title') }}</h2><span class="badge admin">{{ t('badge_admin') }}</span></div>
       <div class="desc">{{ t('features_panel_desc') }}</div>
       {% for row in rows %}
