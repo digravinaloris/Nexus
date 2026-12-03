@@ -165,3 +165,29 @@ The module counts overlap; the union is 78 distinct operations.
 ### Reproducibility
 
 Source baseline: `e2d374d7b8370f2277ec5f1407a4404e068d7c25`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`. Counts are method-name evidence only and must be regenerated after route or service contract changes.
+
+
+## Current-baseline verification (2026-12-03 — main `28572f8037e4130ffd1e76c6c73b01d976f0bdc8`)
+
+The inventory was rechecked against the current `main` after public-page presentation PRs #601 and #602. Those PRs changed Jinja templates and template contract tests only; they did not alter the BotService interface, route call sites, Worker client, or Worker capability manifest.
+
+| Surface | Current public operation count |
+| --- | ---: |
+| `BotService` interface | 83 |
+| `InProcessBotService` | 83 |
+| Flask route-used operations across six route modules | 78 |
+| `SignedHttpBotService` | 40 |
+| `CloudflareFetchBotService` | 39 |
+| Route-used names present in Worker Fetch client | 35 / 78 |
+| Route-used names absent from Worker Fetch client | 43 / 78 |
+| Worker capability allowlist | 39 |
+
+**Worker Fetch name coverage remains 44.9%.** This is method-name overlap, not behavioral parity, route enablement, or a production-readiness metric.
+
+The six route-module call-site counts remain: `web/dashboard.py` 35, `web/public.py` 15, `web/verify.py` 6, `web/rest_api.py` 34, `web/auth.py` 1, and `web/github_webhook.py` 1 (overlapping; 78 distinct interface operations in the union).
+
+The Worker route gate remains default-deny. `home` and `favicon` are enabled by default; `public_status_page` remains opt-in. The capability manifest is a separate boundary and does not enable any corresponding Flask route by itself.
+
+### Reproducibility
+
+Source baseline: `28572f8037e4130ffd1e76c6c73b01d976f0bdc8`. Route call sites scanned in `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, `web/auth.py`, and `web/github_webhook.py`; declarations scanned in `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, and `cloudflare-spike/src/bot_service_client.py`; route/capability boundaries reviewed in `cloudflare-spike/src/worker_routes.py` and `cloudflare-spike/src/worker_capabilities.py`. Counts exclude constructors/private helpers and are method-name evidence only.
