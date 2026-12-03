@@ -46,6 +46,16 @@
   <h1>{{ t('settings_title') }}</h1>
   <p class="lead">{{ t('settings_lead') }}</p>
 
+  <nav class="settings-jump-nav" aria-label="{{ 'Settings sections' if lang() == 'en' else 'Sections des paramètres' }}">
+    <a href="#sec-automod">{{ t('sec_automod_title') }}</a>
+    <a href="#sec-protection">{{ t('sec_protect_title') }}</a>
+    <a href="#sec-channels">{{ t('sec_channels_title') }}</a>
+    <a href="#sec-quarantine">{{ t('sec_quarantine_title') }}</a>
+    <a href="#sec-verification">{{ t('sec_verification_title') }}</a>
+    <a href="#sec-lists">{{ t('sec_lists_title') }}</a>
+    {% if is_owner %}<a href="#sec-language">{{ t('sec_language_title') }}</a>{% endif %}
+  </nav>
+
   <div class="row" style="margin-top:16px;">
     <a class="btn ghost" href="{{ url_for('dash_features_page', guild_id=guild.id) }}">{{ t('nav_features') }}</a>
   </div>
