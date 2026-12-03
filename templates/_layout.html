@@ -7,31 +7,36 @@
 <link rel="icon" type="image/png" href="/favicon.ico">
 <style>
   :root {
-    --ink: #0b0c12;
-    --surface: #171a24;
-    --surface-2: #1e2230;
-    --surface-3: #262b3d;
-    --line: #2a2f42;
-    --text: #eceef5;
-    --muted: #8b90a8;
-    --raspberry: #ff5f8f;
-    --raspberry-dim: #3a2230;
-    --lime: #c3f24a;
-    --lime-dim: #26301a;
-    --amber: #ffb84d;
-    --amber-dim: #3a2c14;
+    color-scheme: dark;
+    --ink: #000000;
+    --surface: #000000;
+    --surface-2: #080808;
+    --surface-3: #101010;
+    --line: #1d1d24;
+    --text: #f5f7ff;
+    --muted: #9299aa;
+    --raspberry: #3b82f6;
+    --raspberry-dim: #0b1b35;
+    --lime: #60a5fa;
+    --lime-dim: #081a30;
+    --amber: #f5bd72;
+    --amber-dim: #251b0c;
   }
-  /* Thème clair : mêmes accents (raspberry/lime/amber), juste les neutres inversés. */
+  /* Light mode remains available; the default dark palette is true OLED black. */
   html[data-theme="light"] {
-    --ink: #f4f5fa;
+    color-scheme: light;
+    --ink: #f4f5f8;
     --surface: #ffffff;
-    --surface-2: #f1f1f6;
-    --surface-3: #e6e7f0;
-    --line: #dcdde8;
-    --text: #15161e;
-    --muted: #5c6079;
-    --raspberry-dim: #ffe0ea;
-    --lime-dim: #eaf7cf;
+    --surface-2: #f0f1f5;
+    --surface-3: #e5e7ee;
+    --line: #d9dce5;
+    --text: #191923;
+    --muted: #686879;
+    --raspberry: #2563eb;
+    --raspberry-dim: #e8f0ff;
+    --lime: #087ea8;
+    --lime-dim: #e4f4f9;
+    --amber: #a96612;
     --amber-dim: #fff0d9;
   }
   * { box-sizing: border-box; }
