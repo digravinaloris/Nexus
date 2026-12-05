@@ -1006,6 +1006,25 @@ class SessionMetadataTests(unittest.TestCase):
                     idle_expires_at=250,
                 )
 
+    def test_session_encryption_accepts_creation_timestamp_at_now(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=Mock(),
+            key_getter=lambda _version: b"k" * 32,
+        )
+        with patch("d1_session_interface.time.time", return_value=150):
+            session_hash, ciphertext_hex, nonce_hex, key_version = interface._encrypt(
+                "S" * 43,
+                {"user_id": "123"},
+                created_at=150,
+                expires_at=300,
+                idle_expires_at=250,
+            )
+        self.assertEqual(session_hash, interface._digest("S" * 43))
+        self.assertTrue(ciphertext_hex)
+        self.assertEqual(len(nonce_hex), 24)
+        self.assertEqual(key_version, interface.active_key_version)
+
     def test_accepts_canonical_oauth_state(self):
         state = "A" * 43
         self.assertTrue(D1SessionInterface._valid_oauth_state(state))
