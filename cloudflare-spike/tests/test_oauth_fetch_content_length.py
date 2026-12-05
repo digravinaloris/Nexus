@@ -1,7 +1,10 @@
 """Validation tests for the OAuth Fetch Content-Length header."""
+import asyncio
 import pathlib
 import sys
+import types
 from unittest import TestCase
+from unittest.mock import patch
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
@@ -22,17 +25,20 @@ class _Headers:
 
 
 class _Reader:
-    def __init__(self):
+    def __init__(self, chunks=None):
+        self.chunks = list(chunks or [])
         self.read_called = False
 
     async def read(self):
         self.read_called = True
-        raise AssertionError("invalid Content-Length must be rejected before reading")
+        if not self.chunks:
+            return types.SimpleNamespace(done=True, value=None)
+        return types.SimpleNamespace(done=False, value=self.chunks.pop(0))
 
 
 class _Body:
-    def __init__(self):
-        self.reader = _Reader()
+    def __init__(self, chunks=None):
+        self.reader = _Reader(chunks)
 
     def getReader(self):
         return self.reader
@@ -41,9 +47,9 @@ class _Body:
 class _Response:
     status = 200
 
-    def __init__(self, content_length):
+    def __init__(self, content_length, chunks=None):
         self.headers = _Headers(content_length)
-        self.body = _Body()
+        self.body = _Body(chunks)
 
 
 class OAuthFetchContentLengthTests(TestCase):
@@ -61,15 +67,14 @@ class OAuthFetchContentLengthTests(TestCase):
         )
         for value in malformed_values:
             with self.subTest(content_length=value):
-                response = _Response(value)
+                response = _Response(value, [b"{}"])
                 with self.assertRaises(OAuthFetchTransportError):
                     _response_json(response)
                 self.assertFalse(response.body.reader.read_called)
 
     def test_accepts_decimal_content_length_with_leading_zeroes(self):
-        # The header is syntactically valid; the body is deliberately left
-        # unread here because this test isolates header validation only.
-        response = _Response("0000000002")
-        response.body = None
-        with self.assertRaises(OAuthFetchTransportError):
-            _response_json(response)
+        response = _Response("0000000002", [b"{}"])
+        with patch("oauth_fetch_transport._run_sync", lambda promise: asyncio.run(promise)):
+            parsed = _response_json(response)
+        self.assertEqual(parsed.status_code, 200)
+        self.assertEqual(parsed.json(), {})
