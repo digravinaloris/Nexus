@@ -1306,6 +1306,7 @@ class SessionMetadataTests(unittest.TestCase):
 
     def test_rejects_inconsistent_or_expired_timestamps(self):
         rows = (
+            {"created_at": 151, "expires_at": 300, "idle_expires_at": 250, "revision": 0},
             {"created_at": 200, "expires_at": 200, "idle_expires_at": 180, "revision": 0},
             {"created_at": 201, "expires_at": 200, "idle_expires_at": 180, "revision": 0},
             {"created_at": 100, "expires_at": 150, "idle_expires_at": 140, "revision": 0},
