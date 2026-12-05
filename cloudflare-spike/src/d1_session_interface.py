@@ -171,7 +171,8 @@ class D1SessionInterface(SessionInterface):
         idle_expires_at = cls._row_integer(row, "idle_expires_at", minimum=1)
         revision = cls._row_integer(row, "revision", minimum=0)
         if (
-            expires_at <= created_at
+            created_at > now
+            or expires_at <= created_at
             or expires_at <= now
             or idle_expires_at <= now
             or idle_expires_at > expires_at
