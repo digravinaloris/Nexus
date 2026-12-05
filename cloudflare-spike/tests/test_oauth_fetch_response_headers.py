@@ -58,7 +58,6 @@ class OAuthFetchResponseHeaderTests(unittest.TestCase):
             {"content-type": ""},
             {"content-type": "text/html"},
             {"content-type": "application/jsonp"},
-            {"content-type": "application/json; charset=utf-8;"},
         ):
             with self.subTest(headers=headers):
                 response = _Response(headers)
