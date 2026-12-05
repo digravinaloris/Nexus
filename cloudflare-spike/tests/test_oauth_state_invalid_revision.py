@@ -94,7 +94,7 @@ class OAuthStateInvalidRevisionTests(unittest.TestCase):
         self.assertIn("revision = ?", database.statement.sql)
         self.assertEqual(
             database.statement.params,
-            ("bb" * 32, "cc" * 12, 2, interface._digest(session.sid), 7, 1000, 1000, 4000),
+            ("bb" * 32, "cc" * 12, 2, "aa" * 32, 7, 1000, 1000, 4000),
         )
         self.assertEqual(session.get("oauth_state"), state)
         self.assertEqual(session.get("oauth_state_created_at"), 950.0)
