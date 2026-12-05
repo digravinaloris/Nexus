@@ -86,7 +86,11 @@ class OAuthStateTimestampValidationTests(unittest.TestCase):
 
                 encrypt.assert_not_called()
                 self.assertEqual(session.get("oauth_state"), state)
-                self.assertEqual(session.get("oauth_state_created_at"), timestamp)
+                stored_timestamp = session.get("oauth_state_created_at")
+                if isinstance(timestamp, float) and math.isnan(timestamp):
+                    self.assertTrue(math.isnan(stored_timestamp))
+                else:
+                    self.assertEqual(stored_timestamp, timestamp)
                 self.assertEqual(session.get("oauth_code_verifier"), verifier)
                 self.assertEqual(session.get("user_id"), "123")
                 self.assertEqual(session.revision, 7)
