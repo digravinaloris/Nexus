@@ -1012,7 +1012,10 @@ class SessionMetadataTests(unittest.TestCase):
             awaiter=Mock(),
             key_getter=lambda _version: b"k" * 32,
         )
-        with patch("d1_session_interface.time.time", return_value=150):
+        with (
+            patch("d1_session_interface.time.time", return_value=150),
+            patch("d1_session_interface.aes_gcm_encrypt", return_value=b"ciphertext"),
+        ):
             session_hash, ciphertext_hex, nonce_hex, key_version = interface._encrypt(
                 "S" * 43,
                 {"user_id": "123"},
