@@ -990,6 +990,22 @@ class SessionMetadataTests(unittest.TestCase):
                 idle_expires_at=180,
             )
 
+    def test_session_encryption_rejects_future_creation_timestamp(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=Mock(),
+            key_getter=lambda _version: b"k" * 32,
+        )
+        with patch("d1_session_interface.time.time", return_value=150):
+            with self.assertRaisesRegex(ValueError, "creation timestamp is in the future"):
+                interface._encrypt(
+                    "S" * 43,
+                    {"user_id": "123"},
+                    created_at=151,
+                    expires_at=300,
+                    idle_expires_at=250,
+                )
+
     def test_accepts_canonical_oauth_state(self):
         state = "A" * 43
         self.assertTrue(D1SessionInterface._valid_oauth_state(state))
