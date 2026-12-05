@@ -1872,6 +1872,31 @@ class SessionMetadataTests(unittest.TestCase):
             interface.cleanup_expired_sessions(now=1000, limit=10)
 
 
+    def test_session_cleanup_rejects_malformed_d1_result_sets(self):
+        class Statement:
+            def __init__(self, results):
+                self.results = results
+
+            def bind(self, *_params):
+                return self
+
+            def all(self):
+                return {"results": self.results}
+
+        for results in (None, (), [{"session_hash": "a"}] * 3):
+            with self.subTest(results=results):
+                interface = D1SessionInterface(
+                    db_getter=lambda: type(
+                        "Database",
+                        (),
+                        {"prepare": lambda _self, _sql: Statement(results)},
+                    )(),
+                    awaiter=lambda value: value,
+                    key_getter=lambda _version: b"k" * 32,
+                )
+                with self.assertRaisesRegex(SessionStorageUnavailable, "cleanup failed"):
+                    interface.cleanup_expired_sessions(now=1000, limit=2)
+
     def test_bounded_session_cleanup_sqlite_batches_are_idempotent(self):
         import sqlite3
 
