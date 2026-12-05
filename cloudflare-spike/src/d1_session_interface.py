@@ -224,6 +224,8 @@ class D1SessionInterface(SessionInterface):
             or idle_expires_at > expires_at
         ):
             raise ValueError("session lifetime metadata is invalid")
+        if created_at > int(time.time()):
+            raise ValueError("session creation timestamp is in the future")
         session_hash = self._digest(sid)
         key_version = self.active_key_version
         nonce = secrets.token_bytes(12)
