@@ -41,8 +41,6 @@ tmpl_helper: Assistant
 tmpl_dj: DJ
 tmpl_custom_group: Modèles du serveur
 tmpl_builtin_group: Modèles prédéfinis
-panel_apikey_title: Clé API mobile
-panel_apikey_desc: Utilisée par l'app mobile pour gérer ce serveur uniquement.
 no_key_yet: Aucune clé générée pour l'instant.
 btn_show: Afficher
 btn_hide: Masquer
@@ -165,7 +163,6 @@ feat_anti_media_flood: Supprimer le spam d'images et de pièces jointes en rafal
 feat_auto_slowmode: Activer temporairement le slowmode quand un salon s'emballe
 feat_anti_doxx: Détecter les numéros de téléphone et adresses, et agir
 feat_raid_pattern_alert: Alerter sur les arrivées qui ressemblent à un raid coordonné (pseudos similaires)
-feat_auto_translate: Traduire un message via la réaction 🌐 (traduction envoyée en DM)
 feat_remindme: Activer la commande /remindme
 feat_serverinfo_visual: Joindre un graphique d'activité sur 7 jours à /serverinfo
 feat_trap_channel: Tout message dans le salon piège donne un softban instantané (aucune analyse du contenu)
