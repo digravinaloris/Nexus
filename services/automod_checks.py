@@ -15,7 +15,7 @@ INVITE_LINK_RE = re.compile(r"(discord\\.gg/|discord(?:app)?\\.com/invite/)", re
 # Bound both the number of tracked identities and the events retained per identity.
 # These are process-local safety limits; detection thresholds remain configuration-driven.
 MAX_TRACKED_KEYS = 10_000
-MAX_TRACKED_EVENTS = 1_000
+MAX_TRACKED_EVENTS = 1_001
 
 _recent_messages = OrderedDict()
 _recent_joins = OrderedDict()
