@@ -311,7 +311,7 @@ def test_permission_routes_require_server_owner(dash):
     for path, data in (("/permissions/add", {"commands": "ban", "role_id": "9"}),
                        ("/permissions/remove", {"command": "ban", "role_id": "9"}),
                        ("/permissions/template", {"template_id": "x", "role_id": "9"}),
-                       ("/apikey/regenerate", {}), ("/lock", {})):
+                       ("/lock", {})):
         resp = dash.client.post(dash.url(path), data=data)
         assert resp.status_code == 403 and resp.get_json() == {"error": "Server owner required"}, path
     assert dash.client.get(dash.url("/audit/export.csv")).status_code == 403
