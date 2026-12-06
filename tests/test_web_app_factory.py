@@ -288,7 +288,6 @@ blocked = {
     "cogs",
     "audit",
     "audit_export",
-    "calendar_store",
     "template_ops",
     "template_store",
     "killswitch_store",
