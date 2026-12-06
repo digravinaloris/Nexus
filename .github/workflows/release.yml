@@ -1,7 +1,8 @@
 name: Release
 
-# Publish only the release notes explicitly supplied in the annotated tag.
-# GitHub's automatic "What's Changed" / contributor changelog is disabled.
+# Publish release notes from the annotated Git tag itself.
+# Do not generate GitHub's automatic "What's Changed" / contributor changelog.
+# Every release tag must therefore be annotated with its complete Markdown notes.
 on:
   push:
     tags:
@@ -18,22 +19,24 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Prepare concise release notes
+      - name: Read release notes from annotated tag
         shell: bash
         run: |
+          set -euo pipefail
           TAG="$GITHUB_REF_NAME"
-          ANNOTATION=""
-          if [ "$(git cat-file -t "refs/tags/$TAG")" = "tag" ]; then
-            ANNOTATION="$(git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$TAG")"
+
+          if [ "$(git cat-file -t "refs/tags/$TAG")" != "tag" ]; then
+            echo "::error::Release tag '$TAG' is lightweight. Create an annotated tag with the complete release notes as its message."
+            exit 1
           fi
 
-          if [ -z "$ANNOTATION" ]; then
-            ANNOTATION="## Nexus $TAG
-
-          See the repository documentation for feature details."
+          NOTES="$(git tag -l --format='%(contents)' "$TAG")"
+          if [ -z "${NOTES//[[:space:]]/}" ]; then
+            echo "::error::Annotated tag '$TAG' has no release notes. Add the Markdown notes to the tag message."
+            exit 1
           fi
 
-          printf '%s\n' "$ANNOTATION" > release_notes.md
+          printf '%s\n' "$NOTES" > release_notes.md
           cat release_notes.md
 
       - name: Create GitHub Release
