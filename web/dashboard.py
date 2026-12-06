@@ -9,6 +9,7 @@ templates continuent de fonctionner sans modification.
 import datetime
 from functools import wraps
 import secrets
+import threading
 import time
 
 from flask import flash, jsonify, redirect, render_template, request, session, url_for
@@ -372,17 +373,28 @@ def dash_actor():
 
 
 def dash_log_action(guild_id, action, details=""):
-    """Record the dashboard audit event and delegate optional Discord logging."""
+    """Persist the audit event immediately; send the optional Discord copy in the background."""
     actor_id, actor_name = dash_actor()
-    get_bot_service().api_record_audit(guild_id, actor_id, actor_name, action, details)
-    try:
-        posted, error = get_bot_service().api_log_dashboard_action(
-            guild_id, actor_name, action, details
-        )
-        if not posted:
-            print(f"[DASHLOG] Failed to send Discord log: {error}", flush=True)
-    except Exception as e:
-        print(f"[DASHLOG] Failed to send Discord log: {e}", flush=True)
+    service = get_bot_service()
+    service.api_record_audit(guild_id, actor_id, actor_name, action, details)
+
+    def post_discord_log():
+        try:
+            posted, error = service.api_log_dashboard_action(
+                guild_id, actor_name, action, details
+            )
+            if not posted:
+                print(f"[DASHLOG] Failed to send Discord log: {error}", flush=True)
+        except Exception as exc:
+            print(f"[DASHLOG] Failed to send Discord log: {exc}", flush=True)
+
+    # Discord webhook creation/delivery can take several seconds. It is best-effort
+    # and must not hold the dashboard response open after the audit record is saved.
+    threading.Thread(
+        target=post_discord_log,
+        name="nexus-dashboard-discord-log",
+        daemon=True,
+    ).start()
 
 
 def dash_owner_required(f):
