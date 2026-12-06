@@ -20,7 +20,6 @@ Built with Python (discord.py) + Flask, backed by MongoDB Atlas, hosted on Rende
 - **Anti-nuke** — watches Discord's own audit log for a burst of destructive actions (bans, kicks, channel/role deletions) by the same person and quarantines them automatically
 - **Account age gate** — optionally auto-kick accounts younger than a configurable number of days
 - **Cloudflare Turnstile verification** — personal, expiring verification links; Verified/Unverified roles; optional post-verification role; account-age checks and configurable cleanup of members who never verify
-- **Server calendar** — create events with role notifications, timezone-aware dates, and automatic 24-hour / 1-hour reminders; manage events in Discord or the dashboard
 - **Ticket system** — a button opens a private channel (with an optional intake form), a satisfaction survey DM after closing, and optional archiving instead of deletion
 - **Server backups** — snapshot roles, channels, and permissions; restore whatever's missing without ever deleting anything
 - **Global emergency kill-switch** — a daily email with a one-time link, gated behind a 6-digit authenticator code, to lock the bot across every server at once if something goes wrong
@@ -120,22 +119,6 @@ Nexus can gate new members behind Cloudflare Turnstile. Configure the **Verified
 
 In the verification channel, run `/config verification post`, then enable the feature with `/feature enable verification`. Members receive a personal verification link; links expire, are single-use, and have a limited number of attempts. After a successful Cloudflare check, Nexus grants Verified, removes Unverified, and can grant an additional configured role. Optional account-age limits and automatic kicks for members who remain unverified are configurable. Turnstile requires `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, and a public base URL (or a valid `DISCORD_REDIRECT_URI` from which it can be derived). If Turnstile is unavailable or not configured, verification fails closed.
 
-### Server Calendar
-
-The `/calendar` command group manages upcoming server events. Calendar management is available to administrators, configured calendar-manager roles, and members granted the corresponding command permission.
-
-| Command | Description |
-|---|---|
-| `/calendar add <title> <role> <date> [time] [description]` | Create an event and announce it with a role mention |
-| `/calendar list` | List the next 15 upcoming events |
-| `/calendar edit <event_id>` | Edit an event's title, role, date, time, or description |
-| `/calendar delete <event_id>` | Delete an event |
-| `/calendar timezone <timezone>` | Set the server's IANA timezone (default: `Europe/Paris`) |
-| `/calendar channel [channel]` | Set or clear the announcement channel |
-| `/calendar manager <role> <add/remove>` | Manage calendar-manager roles (administrator only) |
-
-Events are stored per server. Nexus sends automatic reminders roughly 24 hours and 1 hour before an event. The dashboard also includes a calendar page for managing events.
-
 ### GitHub Release Announcements
 
 The bot owner can configure one announcement channel on their own server with `/updates channel <channel>`. Nexus posts plain-text announcements for new stable releases; a GitHub webhook can deliver them immediately, with the 10-minute polling check retained as a fallback. Use `/updates check` to publish the latest release immediately, `/updates status` to view the configuration, and `/updates disable` to turn it off. Only the Discord application owner who also owns the configured server can manage this feature.
@@ -169,7 +152,6 @@ If delivery fails, see [GitHub release webhook troubleshooting](docs/github-rele
 | `/config sticky set/remove <channel>` | Administrator | A message that stays pinned to the bottom of a channel |
 | `/config template set/list` | Server owner | Custom, reusable command-permission templates |
 | `/config language <en/fr>` | Server owner | Default dashboard language for this server |
-| `/config apikey` | Administrator | Generate an API key for the mobile app |
 | `/config view` | Administrator | View the current configuration |
 | `/config allow <command> <role>` | **Server owner only** | Let a specific role use a specific command |
 | `/config disallow <command> <role>` | **Server owner only** | Remove that permission |
@@ -212,7 +194,7 @@ Log in with Discord at the bot's URL (`/dashboard`) to manage any server where y
 - A live view of currently open tickets
 - A setup checklist showing what isn't configured yet
 - A multi-admin activity feed (dashboard changes + sanctions, merged)
-- Server lockdown, mobile API key management
+- Server lockdown
 - English and French, switchable per-session or set as a server default
 
 Every dashboard request fetches the user's current server permissions directly from Discord. If Discord cannot confirm them, dashboard access is denied rather than relying on stale cached permissions. OAuth token and identity responses are validated; malformed responses are rejected without creating an authenticated session.
@@ -231,20 +213,12 @@ Every dashboard request fetches the user's current server permissions directly f
 ## Tech Stack
 
 - **Python** + [discord.py](https://discordpy.readthedocs.io/)
-- **Flask** — the web dashboard and the REST API powering the Android companion app
+- **Flask** — the web dashboard
 - **MongoDB Atlas** — cases, config, tickets, backups, appeals, and everything else
 - **pyotp** — the kill-switch's authenticator-app verification
 - **Resend** — transactional email for the kill-switch (Render blocks outbound SMTP)
 - **PyYAML** — dashboard translations (`locales/en_us.yml`, `locales/fr_fr.yml`)
 - **Render** — hosting
-
----
-
-## Companion Android App
-
-Built with Kotlin + Jetpack Compose, connecting to the bot's REST API to let server admins moderate, check stats, and manage configuration from their phone. Each server gets its own API key via `/config apikey`. API keys are checked using constant-time comparisons.
-
-The mobile REST API validates Discord guild and user IDs before processing requests, rejects malformed moderation and broadcast payloads, bounds moderation reasons and message lengths, validates FAQ and feature-toggle payloads, limits mute durations to Discord's 28-day maximum, and clamps audit/case pagination. Appeal reviews are claimed atomically so concurrent dashboard and mobile actions cannot resolve the same appeal twice. Keep each server's API key private and regenerate it from the dashboard or `/config apikey` if it is exposed.
 
 ---
 
