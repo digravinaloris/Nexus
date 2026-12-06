@@ -11,6 +11,16 @@ def create_code_challenge(code_verifier):
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
+def is_finite_number(value):
+    """Return whether value is a finite numeric value without float coercion."""
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and value == value
+        and value not in (float("inf"), float("-inf"))
+    )
+
+
 def is_fresh_state_timestamp(created_at, now, max_age=OAUTH_STATE_MAX_AGE):
     if isinstance(created_at, bool) or not isinstance(created_at, (int, float)):
         return False
