@@ -205,7 +205,9 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     assert payload["allowed_mentions"].roles is False
     assert payload["allowed_mentions"].users is False
     assert len(collection.updates) == 1
-    assert collection.updates[0][1]["$set"]["last_release_id"] == "123"
+    assert collection.updates[0][1]["$set"]["pending_release_id"] == "123"
+    assert collection.updates[1][1]["$set"]["last_release_id"] == "123"
+    assert collection.updates[1][1]["$set"]["last_announcement_confirmed"] is True
 
 
 def test_poll_once_skips_already_announced_release(monkeypatch):
@@ -235,6 +237,7 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
     class FakeCollection:
         def update_one(self, query, update):
             assert query["last_release_id"] == {"$ne": "123"}
+            assert query["pending_release_id"] == {"$ne": "123"}
             return type("UpdateResult", (), {"matched_count": 0})()
 
     class FakeGuild:
