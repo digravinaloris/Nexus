@@ -103,7 +103,7 @@ def _valid_public_template_detail(item):
                 return False
         elif value is not None and (
             isinstance(value, bool) or not isinstance(value, (int, float))
-            or not math.isfinite(value) or not bounds[key][0] <= value <= bounds[key][1]
+            or not bounds[key][0] <= value <= bounds[key][1] or not math.isfinite(value)
         ):
             return False
     roles = snapshot["command_roles_by_name"]
@@ -438,7 +438,6 @@ class CloudflareFetchBotService:
             if (
                 isinstance(status, bool)
                 or not isinstance(status, (int, float))
-                or not math.isfinite(status)
                 or status != 200
             ):
                 raise CloudflareBotServiceError("Internal BotService returned an error")
