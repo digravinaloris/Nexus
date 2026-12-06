@@ -312,7 +312,6 @@ class InProcessBotService(BotService):
             "log_dashboard_actions", "anti_link_global_enabled",
             "anti_mention_spam_enabled", "anti_media_flood_enabled",
             "auto_slowmode_enabled", "anti_doxx_enabled", "raid_pattern_alert_enabled",
-            "remindme_enabled", "serverinfo_visual_enabled",
             "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
             "automod_raid_count", "automod_raid_window", "mention_spam_threshold",
             "media_flood_count", "media_flood_window", "auto_slowmode_threshold",
@@ -321,7 +320,6 @@ class InProcessBotService(BotService):
             "warn_mute_threshold", "warn_mute_minutes", "warn_kick_threshold",
             "min_account_age_days", "antinuke_threshold",
             "quarantine_suspicion_days", "quarantine_hold_minutes",
-            "banned_words", "banned_domains",
             "command_roles", "command_templates",
         }
         source = get_config(guild_id)
@@ -353,7 +351,6 @@ class InProcessBotService(BotService):
         for key, value in list(result.items()):
             if key in {
                 "guild_id", "banned_words", "banned_domains",
-                "command_roles", "command_templates",
             }:
                 continue
             if value is not None and type(value) not in {bool, int, float, str}:
@@ -384,7 +381,6 @@ class InProcessBotService(BotService):
             "media_flood_window", "auto_slowmode_enabled", "auto_slowmode_threshold",
             "auto_slowmode_window", "auto_slowmode_seconds",
             "auto_slowmode_duration_minutes", "anti_doxx_enabled",
-            "raid_pattern_alert_enabled", "remindme_enabled",
             "serverinfo_visual_enabled", "trap_channel_enabled", "trap_channel_id",
             "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
             "automod_raid_count", "automod_raid_window", "warn_escalation_enabled",
@@ -528,18 +524,6 @@ class InProcessBotService(BotService):
 
     def dashboard_sanction_types_snapshot(self, guild_id: str) -> List[str]:
         return get_sanction_types(guild_id)
-
-
-        return calendar_store.find_duplicate_event(guild_id, title, starts_at)
-
-
-        return str(calendar_store.insert_event(event))
-
-
-        return calendar_store.delete_event(guild_id, event_id)
-
-
-        return calendar_store.list_upcoming_events(guild_id, now, limit=limit)
 
     def dashboard_audit_export_records(self, guild_id: str) -> List[Dict[str, object]]:
         return _get_audit_records(guild_id, limit=500)
@@ -873,33 +857,6 @@ class InProcessBotService(BotService):
 
     def notify_owner_killswitch(self, locked: bool):
         return run_coroutine(notify_owner_killswitch(locked))
-
-
-        bot = core.bot
-        if bot is None or not bot.is_ready():
-            return False, "Bot not ready"
-        guild = bot.get_guild(int(guild_id))
-        if guild is None:
-            return False, "Guild not found"
-        channel = guild.get_channel(int(channel_id))
-        if channel is None or not hasattr(channel, "send"):
-            return False, "Channel not found"
-        role_id = event.get("role_id")
-        role = guild.get_role(int(role_id)) if str(role_id or "").isdigit() else None
-        if role is None or role.is_default():
-            return False, "Role not found"
-        from cogs.calendar import make_embed
-        async def send():
-            await channel.send(
-                content=role.mention,
-                embed=make_embed(event),
-                allowed_mentions=discord.AllowedMentions(roles=[role], users=False, everyone=False),
-            )
-        try:
-            run_coroutine(send())
-        except discord.HTTPException:
-            return False, "Announcement could not be sent"
-        return True, None
 
     def public_status_snapshot(self) -> Dict[str, object]:
         bot = core.bot
