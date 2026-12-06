@@ -356,6 +356,7 @@ def mock_internal_bot_service():
             "details": "spam",
             "timestamp": "2026-11-28T09:30:00Z",
         }],
+        "dashboard_sanction_types_snapshot": ["ban", "kick", "mute", "warn"],
         "dashboard_overview_snapshot": {
             "id": "123",
             "name": "Spike Test Server",
