@@ -1,6 +1,6 @@
 # Nexus
 
-A full-featured Discord moderation & utility bot with a web dashboard — auto-moderation, anti-raid and anti-nuke protection, a full case/sanction system with appeals, ticket support, server backups, and a companion Android app for managing your server on the go.
+A full-featured Discord moderation & utility bot with a web dashboard — auto-moderation, anti-raid and anti-nuke protection, a full case/sanction system with appeals, ticket support, and server backups.
 
 Built with Python (discord.py) + Flask, backed by MongoDB Atlas, hosted on Render.
 
@@ -27,7 +27,6 @@ Built with Python (discord.py) + Flask, backed by MongoDB Atlas, hosted on Rende
 - **Invite tracking**, **sticky messages**, **weekly DM digest**, **boost thank-yous**, **live member count**, **detailed activity logs** (voice, nicknames, roles)
 - **Reaction roles** and a **role-application system** (`/apply`)
 - **Per-command permissions** — the server owner decides exactly which role can use which command
-- **Companion Android app** — moderate your server, view stats, and manage config from your phone
 
 Nexus works across multiple servers — each has its own independent configuration, cases, permissions, and dashboard access.
 
@@ -36,7 +35,7 @@ Nexus works across multiple servers — each has its own independent configurati
 ## Documentation
 
 - [Project structure](docs/PROJECT_STRUCTURE.md)
-- [Changelog](docs/releases/CHANGELOG.md)
+- [GitHub Releases](https://github.com/digravinaloris/Nexus/releases) — release history and full release notes
 - [Privacy policy](PRIVACY.md)
 - [Terms of service](TERMS.md)
 - [Security policy](SECURITY.md)
@@ -121,11 +120,14 @@ In the verification channel, run `/config verification post`, then enable the fe
 
 ### GitHub Release Announcements
 
-The bot owner can configure one announcement channel on their own server with `/updates channel <channel>`. Nexus posts plain-text announcements for new stable releases; a GitHub webhook can deliver them immediately, with the 10-minute polling check retained as a fallback. Use `/updates check` to publish the latest release immediately, `/updates status` to view the configuration, and `/updates disable` to turn it off. Only the Discord application owner who also owns the configured server can manage this feature.
+The bot owner can configure one announcement channel on their own server with `/updates channel <channel>`. Nexus posts plain-text announcements for new stable releases; a GitHub webhook can deliver them immediately, with the 10-minute polling check retained as a fallback. Use `/updates check` to publish the latest release immediately, `/updates resend confirm:True` to deliberately repost the latest release, `/updates status` to view the configuration, and `/updates disable` to turn it off. The resend command requires explicit confirmation to avoid accidental duplicate announcements. Only the Discord application owner who also owns the configured server can manage this feature.
 
 **Instant webhook setup (optional):** Set `GITHUB_RELEASE_WEBHOOK_SECRET` in the bot host's environment to a long, random secret. In the GitHub repository, open **Settings → Webhooks → Add webhook**, set the Payload URL to `https://YOUR_NEXUS_HOST/webhooks/github/releases`, Content type to `application/json`, and enter the same secret. Choose **Let me select individual events → Releases** and save the webhook. Configure the announcement channel first with `/updates channel`. Nexus verifies the signature and ignores drafts, prereleases, unrelated repositories, and duplicate delivery IDs.
 
 If delivery fails, see [GitHub release webhook troubleshooting](docs/github-release-webhook-troubleshooting.md).
+
+**Creating a release:** Create an **annotated Git tag** (not a lightweight tag) and put the complete Markdown release notes in the tag message. The GitHub Actions release workflow uses that message as the release description and disables GitHub-generated change summaries. A tag without a message, or a lightweight tag, is rejected.
+
 
 ### Invites, Backups & Data
 | Command | Access | Description |
