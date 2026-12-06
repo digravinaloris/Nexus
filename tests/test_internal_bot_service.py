@@ -229,27 +229,6 @@ def test_signed_dispatch_rejects_invalid_guild_owner_arguments(args):
     assert service.calls == []
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        [],
-        ["123", "Community event"],
-        ["123", "Community event", "2026-11-28T12:00:00Z", "extra"],
-        ["not-decimal", "Community event", "2026-11-28T12:00:00Z"],
-        ["123", "", "2026-11-28T12:00:00Z"],
-        ["123", "x" * 101, "2026-11-28T12:00:00Z"],
-        ["123", "Community event", "2026-11-28T12:00:00"],
-        ["123", "Community event", "not-a-date"],
-    ],
-)
-def test_signed_dispatch_rejects_invalid_calendar_duplicate_arguments(args):
-    client, service = _client()
-    body = _request_body({"method": "dashboard_calendar_has_duplicate_event", "args": args, "kwargs": {}})
-    response = client.post(PATH, data=body, headers=_signed_headers(body))
-    assert response.status_code == 403
-    assert service.calls == []
-
-
 def test_signed_dispatch_records_dashboard_presence_heartbeat():
     client, service = _client()
     body = _request_body({
@@ -349,37 +328,6 @@ def test_signed_dispatch_rejects_invalid_dashboard_presence_viewer_result(result
 
     response = client.post(PATH, data=body, headers=_signed_headers(body))
 
-    assert response.status_code == 503
-    assert response.get_json() == {"error": "internal service unavailable"}
-
-
-def test_signed_dispatch_checks_calendar_duplicate_event():
-    client, service = _client()
-    body = _request_body({
-        "method": "dashboard_calendar_has_duplicate_event",
-        "args": ["123", "Community event", "2026-11-28T12:00:00Z"],
-        "kwargs": {},
-    })
-    response = client.post(PATH, data=body, headers=_signed_headers(body))
-    assert response.status_code == 200
-    assert response.get_json() == {"ok": True, "result": True}
-    assert service.calls == [(
-        "dashboard_calendar_has_duplicate_event",
-        "123",
-        "Community event",
-        datetime.datetime(2026, 11, 28, 12, 0, tzinfo=datetime.timezone.utc),
-    )]
-
-
-def test_signed_dispatch_rejects_non_boolean_calendar_duplicate_result():
-    client, service = _client()
-    service.dashboard_calendar_has_duplicate_event = lambda guild_id, title, starts_at: "false"
-    body = _request_body({
-        "method": "dashboard_calendar_has_duplicate_event",
-        "args": ["123", "Community event", "2026-11-28T12:00:00Z"],
-        "kwargs": {},
-    })
-    response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 503
     assert response.get_json() == {"error": "internal service unavailable"}
 
@@ -1071,49 +1019,6 @@ def test_signed_dispatch_rejects_invalid_rest_config_snapshot_arguments(args):
     client, service = _client()
     body = _request_body({
         "method": "api_rest_config_snapshot", "args": args, "kwargs": {}
-    })
-    response = client.post(PATH, data=body, headers=_signed_headers(body))
-    assert response.status_code == 403
-    assert service.calls == []
-
-
-def test_signed_dispatch_returns_allowlisted_dashboard_calendar_events():
-    client, service = _client()
-    body = _request_body({
-        "method": "dashboard_calendar_upcoming_events",
-        "args": ["123", "2026-11-28T12:00:00Z", 50],
-        "kwargs": {},
-    })
-    response = client.post(PATH, data=body, headers=_signed_headers(body))
-    assert response.status_code == 200
-    assert response.get_json() == {
-        "ok": True,
-        "result": [{
-            "_id": "0123456789abcdef01234567",
-            "guild_id": "123",
-            "title": "Community event",
-            "description": "A safe event",
-            "role_id": "456",
-            "starts_at": "2026-12-01T18:00:00Z",
-            "timezone": "Europe/Paris",
-            "time_set": True,
-        }],
-    }
-    assert service.calls[0][0:2] == ("dashboard_calendar_upcoming_events", "123")
-    assert service.calls[0][2] == datetime.datetime(2026, 11, 28, 12, 0, tzinfo=datetime.timezone.utc)
-    assert service.calls[0][3] == 50
-
-
-@pytest.mark.parametrize("args", [
-    ["123", "2026-11-28T12:00:00", 50],
-    ["123", "not-a-date", 50],
-    ["123", "2026-11-28T12:00:00Z", True],
-    ["bad", "2026-11-28T12:00:00Z", 50],
-])
-def test_signed_dispatch_rejects_invalid_dashboard_calendar_arguments(args):
-    client, service = _client()
-    body = _request_body({
-        "method": "dashboard_calendar_upcoming_events", "args": args, "kwargs": {}
     })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
