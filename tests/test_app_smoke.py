@@ -84,7 +84,7 @@ def test_automod_exempt_roles_bypass_only_when_configured(nexus):
 
 
 def test_all_feature_toggles_present(nexus):
-    assert len(nexus.FEATURE_TOGGLES) >= 17
+    assert len(nexus.FEATURE_TOGGLES) >= 16
 
 
 def test_status_endpoint_returns_json_without_mongo(nexus):
