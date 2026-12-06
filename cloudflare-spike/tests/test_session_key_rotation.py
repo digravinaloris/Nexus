@@ -1,4 +1,4 @@
-"""Key-version migration tests for the isolated Cloudflare D1 session adapter."""
+""""Key-version migration tests for the isolated Cloudflare D1 session adapter."""
 
 import sys
 import types
@@ -45,6 +45,8 @@ class _Statement:
             return dict(self.database.row)
         if "RETURNING revision" in self.sql:
             self.database.update_params = self.params
+            if self.database.conflict_update:
+                return None
             return {"revision": 8}
         raise AssertionError(f"Unexpected D1 query: {self.sql}")
 
@@ -56,6 +58,7 @@ class _Database:
     def __init__(self, row):
         self.row = row
         self.update_params = None
+        self.conflict_update = False
 
     def prepare(self, sql):
         return _Statement(self, sql)
@@ -139,6 +142,62 @@ class SessionKeyRotationTests(unittest.TestCase):
         self.assertFalse(opened.invalid)
         self.assertFalse(opened)
         self.assertIsNone(self.database.update_params)
+
+    def test_missing_active_key_fails_closed_without_rewriting_old_key_session(self):
+        requested_versions = []
+
+        def key_getter(version):
+            requested_versions.append(version)
+            if version == 1:
+                return b"o" * 32
+            raise RuntimeError("active key is unavailable")
+
+        interface = D1SessionInterface(
+            db_getter=lambda: self.database,
+            awaiter=lambda value: value,
+            key_getter=key_getter,
+            active_key_version=3,
+        )
+
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch(
+                "d1_session_interface.aes_gcm_decrypt",
+                return_value=b'{"user_id":"123"}',
+            ):
+                opened = interface.open_session(self.app, self.request)
+
+        self.assertTrue(opened.unavailable)
+        self.assertFalse(opened.invalid)
+        self.assertFalse(opened)
+        self.assertEqual(requested_versions, [1, 3])
+        self.assertIsNone(self.database.update_params)
+
+    def test_key_rotation_compare_and_swap_conflict_fails_closed(self):
+        self.row["key_version"] = 3
+        self.database.conflict_update = True
+        interface = D1SessionInterface(
+            db_getter=lambda: self.database,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"n" * 32,
+            active_key_version=3,
+        )
+
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch(
+                "d1_session_interface.aes_gcm_decrypt",
+                return_value=b'{"user_id":"123"}',
+            ):
+                with patch(
+                    "d1_session_interface.aes_gcm_encrypt",
+                    return_value=b"ciphertext-for-new-key",
+                ):
+                    opened = interface.open_session(self.app, self.request)
+
+        self.assertTrue(opened.unavailable)
+        self.assertFalse(opened.invalid)
+        self.assertFalse(opened)
+        self.assertIsNotNone(self.database.update_params)
+        self.assertEqual(self.database.update_params[5], 7)
 
 
 if __name__ == "__main__":
