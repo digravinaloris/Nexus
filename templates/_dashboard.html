@@ -100,5 +100,86 @@
   document.addEventListener('keydown', function(event) {
     if (event.key === 'Escape') toggleNexusSidebar(false);
   });
+
+  // Dashboard saves stay on the current page: send the existing CSRF-protected
+  // form, show immediate feedback, and avoid re-rendering the whole dashboard.
+  function showNexusToast(message, isError) {
+    let toast = document.getElementById('nexus-action-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'nexus-action-toast';
+      toast.className = 'nexus-action-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.toggle('error', Boolean(isError));
+    toast.classList.add('visible');
+    window.clearTimeout(toast.hideTimer);
+    toast.hideTimer = window.setTimeout(function() {
+      toast.classList.remove('visible');
+    }, 3200);
+  }
+
+  document.addEventListener('submit', async function(event) {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('[data-nexus-async]')) return;
+    event.preventDefault();
+    if (form.dataset.pending === 'true') return;
+
+    const submitter = event.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+    const originalLabel = submitter && (submitter.tagName === 'INPUT' ? submitter.value : submitter.textContent);
+    form.dataset.pending = 'true';
+    form.setAttribute('aria-busy', 'true');
+    if (submitter) {
+      submitter.disabled = true;
+      submitter.classList.add('is-loading');
+    }
+
+    try {
+      const response = await fetch(form.action || window.location.href, {
+        method: (form.method || 'POST').toUpperCase(),
+        body: new FormData(form),
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json', 'X-Nexus-Async': '1' }
+      });
+      const payload = await response.json();
+      if (payload.redirect) {
+        const redirectUrl = new URL(payload.redirect, window.location.href);
+        if (redirectUrl.pathname === '/login') {
+          window.location.assign(redirectUrl.href);
+          return;
+        }
+      }
+      const messages = Array.isArray(payload.messages) ? payload.messages : [];
+      const message = messages.map(item => item.message).filter(Boolean).join(' · ')
+        || (payload.ok ? "{{ 'Saved.' if lang() == 'en' else 'Enregistré.' }}" : "{{ 'Unable to save. Check the fields and try again.' if lang() == 'en' else 'Enregistrement impossible. Vérifie les champs et réessaie.' }}");
+      showNexusToast(message, !response.ok || !payload.ok);
+    } catch (error) {
+      showNexusToast("{{ 'Connection error. Please try again.' if lang() == 'en' else 'Erreur de connexion. Réessaie.' }}", true);
+    } finally {
+      form.dataset.pending = 'false';
+      form.removeAttribute('aria-busy');
+      if (submitter) {
+        submitter.disabled = false;
+        submitter.classList.remove('is-loading');
+        if (submitter.tagName === 'INPUT') submitter.value = originalLabel;
+        else submitter.textContent = originalLabel;
+      }
+    }
+  });
+
+  document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[href]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.target === '_blank' || link.hasAttribute('download')) return;
+    const target = new URL(link.href, window.location.href);
+    if (target.origin !== window.location.origin || target.hash && target.pathname === window.location.pathname) return;
+    document.body.classList.add('nexus-navigating');
+  });
+  window.addEventListener('pageshow', function() {
+    document.body.classList.remove('nexus-navigating');
+  });
 </script>
 {% endblock %}
