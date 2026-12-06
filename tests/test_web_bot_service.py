@@ -1780,7 +1780,6 @@ def test_dashboard_config_snapshot_is_allowlisted_and_validates_nested_values(mo
         "welcome_channel_id": "456",
         "warn_mute_threshold": 3,
         "banned_words": ["spam"],
-        "calendar_manager_role_ids": ["789"],
         "command_roles": {"ban": [789]},
         "command_templates": {"safe": ["ban", "kick"]},
     }
