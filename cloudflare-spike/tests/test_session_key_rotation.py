@@ -1,4 +1,4 @@
-""""Key-version migration tests for the isolated Cloudflare D1 session adapter."""
+"""Key-version migration tests for the isolated Cloudflare D1 session adapter."""
 
 import sys
 import types
@@ -198,6 +198,37 @@ class SessionKeyRotationTests(unittest.TestCase):
         self.assertFalse(opened)
         self.assertIsNotNone(self.database.update_params)
         self.assertEqual(self.database.update_params[5], 7)
+
+    def test_active_key_encryption_failure_does_not_rewrite_old_session(self):
+        requested_versions = []
+
+        def key_getter(version):
+            requested_versions.append(version)
+            return {1: b"o" * 32, 3: b"n" * 32}[version]
+
+        interface = D1SessionInterface(
+            db_getter=lambda: self.database,
+            awaiter=lambda value: value,
+            key_getter=key_getter,
+            active_key_version=3,
+        )
+
+        with patch("d1_session_interface.time.time", return_value=1000):
+            with patch(
+                "d1_session_interface.aes_gcm_decrypt",
+                return_value=b'{"user_id":"123"}',
+            ):
+                with patch(
+                    "d1_session_interface.aes_gcm_encrypt",
+                    side_effect=RuntimeError("Web Crypto encryption failed"),
+                ):
+                    opened = interface.open_session(self.app, self.request)
+
+        self.assertTrue(opened.unavailable)
+        self.assertFalse(opened.invalid)
+        self.assertFalse(opened)
+        self.assertEqual(requested_versions, [1, 3])
+        self.assertIsNone(self.database.update_params)
 
 
 if __name__ == "__main__":
