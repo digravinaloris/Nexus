@@ -2,6 +2,17 @@
 
 All notable changes to Nexus are documented here.
 
+## [Unreleased]
+
+### Summary
+Calendar management, automatic message translation, and the mobile companion API have been removed from the Nexus bot and dashboard. The website's French/English interface remains available.
+
+### Removed
+- Removed the `/calendar` command group, calendar dashboard page, storage helpers, and related tests.
+- Removed 🌐 reaction-based automatic translation and the `deep-translator` dependency.
+- Removed the mobile REST API blueprint, per-server mobile API key controls, and companion-app documentation.
+
+
 ## [1.4.1] - 2026-11-27
 
 ### Summary
