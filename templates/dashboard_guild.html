@@ -61,7 +61,7 @@
   </div>
   {% endif %}
 
-  <form method="POST" action="{{ url_for('dash_guild_page', guild_id=guild.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <form data-nexus-async method="POST" action="{{ url_for('dash_guild_page', guild_id=guild.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="panel" style="animation-delay:.02s">
       <div class="panel-head"><h2>{{ t('panel_logs_title') }}</h2><span class="badge admin">{{ t('badge_admin') }}</span></div>
       <div class="desc">{{ t('panel_logs_desc') }}</div>
@@ -127,7 +127,7 @@
     setInterval(pollPresence, 10000);
   </script>
 
-  <form method="POST" action="{{ url_for('dash_automod', guild_id=guild.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <form data-nexus-async method="POST" action="{{ url_for('dash_automod', guild_id=guild.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="panel" style="animation-delay:.06s">
       <div class="panel-head"><h2>{{ t('panel_automod_title') }}</h2><span class="badge admin">{{ t('badge_admin') }}</span></div>
       <div class="desc">{{ t('panel_automod_desc') }}</div>
