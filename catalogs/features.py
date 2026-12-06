@@ -1,7 +1,7 @@
 """features -- liste des fonctionnalités activables par serveur (toggles).
 
 Données pures (aucune dépendance) : partagées par les commandes /feature, le
-dashboard web et la REST API de l'app mobile. Ajouter un toggle ici le fait
+dashboard web. Ajouter un toggle ici le fait
 apparaître partout. Extrait de main.py (étape 2b-1).
 """
 
