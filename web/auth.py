@@ -90,6 +90,7 @@ def dash_login_required(f):
             or not session.get("access_token")
             or not is_finite_number(expires_at)
             or expires_at <= now
+            or expires_at > now + 100 * 365 * 24 * 60 * 60
         ):
             try:
                 _session_backend_action("revoke_session")
