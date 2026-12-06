@@ -263,7 +263,7 @@ class SignedHttpBotService(BotService):
             )
 
         result = payload["result"]
-        elif method == "dashboard_presence_viewers":
+        if method == "dashboard_presence_viewers":
             if (
                 not isinstance(result, list)
                 or len(result) > 50
