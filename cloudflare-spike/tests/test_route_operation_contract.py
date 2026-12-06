@@ -1,7 +1,7 @@
 """Keep Worker route security contracts aligned with real Flask handlers.
 
-The AST check is intentionally limited to direct get_bot_service() calls. It
-does not claim transitive-helper coverage or behavioral parity.
+The AST check follows same-module helper calls to BotService operations. It
+does not trace imported helpers across modules or claim behavioral parity.
 """
 
 import ast
@@ -105,7 +105,7 @@ def _route_operations(route_node, function_index=None):
 
 
 def _route_operation_map():
-    """Return endpoint names mapped to direct BotService operations."""
+    """Return endpoint names mapped to same-module BotService operations."""
     endpoint_operations = {}
     for relative_path in ROUTE_MODULES:
         source_path = REPOSITORY_ROOT / relative_path
@@ -137,11 +137,11 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
 
     def test_route_operation_scanner_follows_same_module_helpers(self):
         module = ast.parse(
-            "def route():\\n"
-            "    _load_snapshot()\\n"
-            "def _load_snapshot():\\n"
-            "    service = get_bot_service()\\n"
-            "    service.api_roles_snapshot()\\n"
+            "def route():\n"
+            "    _load_snapshot()\n"
+            "def _load_snapshot():\n"
+            "    service = get_bot_service()\n"
+            "    service.api_roles_snapshot()\n"
         )
         functions = {
             node.name: node
@@ -155,14 +155,14 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
 
     def test_route_operation_scanner_handles_recursive_helper_cycles(self):
         module = ast.parse(
-            "def route():\\n"
-            "    helper_a()\\n"
-            "def helper_a():\\n"
-            "    helper_b()\\n"
-            "def helper_b():\\n"
-            "    helper_a()\\n"
-            "    service = get_bot_service()\\n"
-            "    service.api_health_snapshot()\\n"
+            "def route():\n"
+            "    helper_a()\n"
+            "def helper_a():\n"
+            "    helper_b()\n"
+            "def helper_b():\n"
+            "    helper_a()\n"
+            "    service = get_bot_service()\n"
+            "    service.api_health_snapshot()\n"
         )
         functions = {
             node.name: node
@@ -200,7 +200,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                 self.assertTrue(contract["data_classification"])
                 self.assertIsInstance(contract["operations"], frozenset)
 
-    def test_declared_operations_match_direct_flask_bot_service_calls(self):
+    def test_declared_operations_match_scanned_flask_bot_service_calls(self):
         for endpoint, contract in WORKER_ROUTE_CONTRACTS.items():
             with self.subTest(endpoint=endpoint):
                 self.assertEqual(
@@ -209,7 +209,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                     f"{endpoint} changed its direct BotService calls; review its contract",
                 )
 
-    def test_enabled_routes_use_only_supported_direct_bot_service_operations(self):
+    def test_enabled_routes_use_only_supported_scanned_bot_service_operations(self):
         for endpoint in sorted(self.worker_routes):
             unsupported = (
                 WORKER_ROUTE_CONTRACTS[endpoint]["operations"]
