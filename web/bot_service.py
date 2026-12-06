@@ -69,7 +69,7 @@ class BotService:
         raise NotImplementedError
 
     def api_faq_snapshot(self, guild_id: str) -> Optional[Dict[str, object]]:
-        """Return a guild FAQ document for the mobile API."""
+        """Return a guild FAQ document for the API service."""
         raise NotImplementedError
 
     def api_faq_add_entry(self, guild_id: str, entry: Dict[str, object]) -> None:
@@ -273,7 +273,7 @@ class BotService:
         raise NotImplementedError
 
     def api_broadcast(self, guild_id: str, channel_id: str, message: str, mention: str = "none"):
-        """Send a mobile-app broadcast; return a success/error pair."""
+        """Send a API broadcast; return a success/error pair."""
         raise NotImplementedError
 
     def api_mute_member(self, guild_id: str, user_id: str, minutes: int, reason: str):
