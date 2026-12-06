@@ -14,7 +14,6 @@ import time
 
 from nexus_runtime import core
 import discord
-from stores import calendar_store
 from services.template_ops import _apply_template_base_config
 from stores.template_store import get_public_template_by_code, list_public_templates
 from stores.killswitch_store import get_killswitch_token, increment_killswitch_attempts, mark_killswitch_token_used
@@ -313,7 +312,7 @@ class InProcessBotService(BotService):
             "log_dashboard_actions", "anti_link_global_enabled",
             "anti_mention_spam_enabled", "anti_media_flood_enabled",
             "auto_slowmode_enabled", "anti_doxx_enabled", "raid_pattern_alert_enabled",
-            "auto_translate_enabled", "remindme_enabled", "serverinfo_visual_enabled",
+            "remindme_enabled", "serverinfo_visual_enabled",
             "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
             "automod_raid_count", "automod_raid_window", "mention_spam_threshold",
             "media_flood_count", "media_flood_window", "auto_slowmode_threshold",
@@ -322,13 +321,12 @@ class InProcessBotService(BotService):
             "warn_mute_threshold", "warn_mute_minutes", "warn_kick_threshold",
             "min_account_age_days", "antinuke_threshold",
             "quarantine_suspicion_days", "quarantine_hold_minutes",
-            "banned_words", "banned_domains", "calendar_timezone",
-            "calendar_channel_id", "calendar_manager_role_ids",
+            "banned_words", "banned_domains",
             "command_roles", "command_templates",
         }
         source = get_config(guild_id)
         result = {key: source[key] for key in allowed if key in source}
-        for key in ("banned_words", "banned_domains", "calendar_manager_role_ids"):
+        for key in ("banned_words", "banned_domains"):
             if key in result:
                 value = result[key]
                 if (not isinstance(value, list) or len(value) > 1000
@@ -355,7 +353,7 @@ class InProcessBotService(BotService):
         for key, value in list(result.items()):
             if key in {
                 "guild_id", "banned_words", "banned_domains",
-                "calendar_manager_role_ids", "command_roles", "command_templates",
+                "command_roles", "command_templates",
             }:
                 continue
             if value is not None and type(value) not in {bool, int, float, str}:
@@ -386,7 +384,7 @@ class InProcessBotService(BotService):
             "media_flood_window", "auto_slowmode_enabled", "auto_slowmode_threshold",
             "auto_slowmode_window", "auto_slowmode_seconds",
             "auto_slowmode_duration_minutes", "anti_doxx_enabled",
-            "raid_pattern_alert_enabled", "auto_translate_enabled", "remindme_enabled",
+            "raid_pattern_alert_enabled", "remindme_enabled",
             "serverinfo_visual_enabled", "trap_channel_enabled", "trap_channel_id",
             "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
             "automod_raid_count", "automod_raid_window", "warn_escalation_enabled",
@@ -531,16 +529,16 @@ class InProcessBotService(BotService):
     def dashboard_sanction_types_snapshot(self, guild_id: str) -> List[str]:
         return get_sanction_types(guild_id)
 
-    def dashboard_calendar_has_duplicate_event(self, guild_id: str, title: str, starts_at) -> bool:
+
         return calendar_store.find_duplicate_event(guild_id, title, starts_at)
 
-    def dashboard_calendar_insert_event(self, event: Dict[str, object]) -> str:
+
         return str(calendar_store.insert_event(event))
 
-    def dashboard_calendar_delete_event(self, guild_id: str, event_id: str) -> bool:
+
         return calendar_store.delete_event(guild_id, event_id)
 
-    def dashboard_calendar_upcoming_events(self, guild_id: str, now, limit: int = 50) -> List[Dict[str, object]]:
+
         return calendar_store.list_upcoming_events(guild_id, now, limit=limit)
 
     def dashboard_audit_export_records(self, guild_id: str) -> List[Dict[str, object]]:
@@ -876,7 +874,7 @@ class InProcessBotService(BotService):
     def notify_owner_killswitch(self, locked: bool):
         return run_coroutine(notify_owner_killswitch(locked))
 
-    def api_announce_calendar_event(self, guild_id: str, channel_id: str, event: Dict[str, object]):
+
         bot = core.bot
         if bot is None or not bot.is_ready():
             return False, "Bot not ready"
