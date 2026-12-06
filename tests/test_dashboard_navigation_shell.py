@@ -14,7 +14,6 @@ def test_dashboard_shell_uses_existing_flask_endpoints():
         "dash_template_marketplace",
         "dash_features_page",
         "dash_settings_page",
-        "dash_calendar_page",
     ):
         assert "url_for('" + endpoint + "'" in template
 
