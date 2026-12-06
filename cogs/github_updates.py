@@ -141,8 +141,16 @@ class GitHubUpdates(commands.Cog):
     async def post_release(self, guild_id, channel_id, release):
         guild = self.bot.get_guild(int(guild_id))
         channel = guild.get_channel(int(channel_id)) if guild else None
-        if channel is None or not isinstance(channel, discord.TextChannel):
-            return False
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(int(channel_id))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                return "channel_unavailable"
+        if (
+            not isinstance(channel, discord.TextChannel)
+            or channel.guild.id != int(guild_id)
+        ):
+            return "channel_unavailable"
 
         # Atomically claim this release before sending: webhook and polling can run
         # concurrently, so a read-then-send-then-write check can double announce.
@@ -157,7 +165,10 @@ class GitHubUpdates(commands.Cog):
             {"$set": {"pending_release_id": release_id}},
         )
         if getattr(claim, "matched_count", 0) != 1:
-            return False
+            current = self.state().find_one({"_id": STATE_ID, "guild_id": str(guild_id)}) or {}
+            if str(current.get("last_release_id", "")) == release_id:
+                return "already_announced"
+            return "already_pending"
 
         try:
             await channel.send(
@@ -183,7 +194,7 @@ class GitHubUpdates(commands.Cog):
                 "$unset": {"pending_release_id": ""},
             },
         )
-        return True
+        return "sent"
 
     async def poll_once(self):
         state = self.state().find_one({"_id": STATE_ID})
@@ -207,7 +218,7 @@ class GitHubUpdates(commands.Cog):
             return False
         if str(release.get("id", "")) == str(state.get("last_release_id", "")):
             return False
-        return await self.post_release(state["guild_id"], state["channel_id"], release)
+        return await self.post_release(state["guild_id"], state["channel_id"], release) == "sent"
 
     async def scheduler(self):
         await self.bot.wait_until_ready()
@@ -278,17 +289,32 @@ class GitHubUpdates(commands.Cog):
             if not release:
                 await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
                 return
-            sent = await self.post_release(state["guild_id"], state["channel_id"], release)
+            result = await self.post_release(state["guild_id"], state["channel_id"], release)
         except GitHubRateLimitError as exc:
             await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
+            return
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "❌ I can access the channel, but Discord denied permission to send messages. Check View Channel and Send Messages.",
+                ephemeral=True,
+            )
+            return
+        except discord.NotFound:
+            await interaction.followup.send("❌ The configured channel no longer exists.", ephemeral=True)
+            return
+        except discord.HTTPException:
+            await interaction.followup.send("❌ Discord rejected the announcement. Check the channel permissions and try again.", ephemeral=True)
             return
         except Exception:
             await interaction.followup.send("❌ GitHub is temporarily unavailable. Please try again later.", ephemeral=True)
             return
-        await interaction.followup.send(
-            "✅ Latest release published." if sent else "❌ The configured channel is missing or unavailable.",
-            ephemeral=True,
-        )
+        messages = {
+            "sent": "✅ Latest release published.",
+            "already_announced": "ℹ️ This release is already marked as announced, so I did not send a duplicate.",
+            "already_pending": "ℹ️ An announcement for this release is already in progress. Try again shortly.",
+            "channel_unavailable": "❌ The configured channel is unavailable. Check that it still exists and that I can view it.",
+        }
+        await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
 
     @updates.command(name="status", description="Show the automatic GitHub announcement configuration")
     async def status(self, interaction: discord.Interaction):
