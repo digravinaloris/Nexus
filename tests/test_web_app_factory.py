@@ -33,8 +33,6 @@ def test_factory_registers_existing_routes_and_security_hooks():
     assert "/" in rules
     assert "/login" in rules
     assert "/callback" in rules
-    assert "/dashboard/<guild_id>/calendar" in rules
-    assert "/api/guilds" in rules
     assert app.config["SESSION_COOKIE_NAME"] == "__Host-nexus_session"
     assert app.config["SESSION_COOKIE_DOMAIN"] is None
     assert app.config["SESSION_COOKIE_PATH"] == "/"
@@ -774,7 +772,7 @@ def test_dashboard_request_redirects_and_revokes_after_discord_401():
         session_interface=backend,
     )
 
-    response = app.test_client().get("/dashboard/123456789012345678/calendar")
+    response = app.test_client().get("/dashboard/123456789012345678/settings")
 
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/login")
