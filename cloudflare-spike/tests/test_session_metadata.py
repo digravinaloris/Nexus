@@ -1065,6 +1065,15 @@ class SessionMetadataTests(unittest.TestCase):
                     )
                 )
 
+    def test_rejects_extremely_large_oauth_state_timestamps_without_overflow(self):
+        for value in (10**1000, -(10**1000)):
+            with self.subTest(value_sign="positive" if value > 0 else "negative"):
+                self.assertFalse(
+                    D1SessionInterface._fresh_oauth_state_timestamp(
+                        value, now=1000.0
+                    )
+                )
+
     def test_consume_oauth_state_fails_closed_when_returned_revision_is_malformed(self):
         class Statement:
             def bind(self, *params):

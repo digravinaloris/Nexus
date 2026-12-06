@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import secrets
 import time
@@ -142,12 +141,11 @@ class D1SessionInterface(SessionInterface):
     @staticmethod
     def _fresh_oauth_state_timestamp(value, *, now):
         """Match the production OAuth helper's 10-minute state lifetime."""
-        return (
-            not isinstance(value, bool)
-            and isinstance(value, (int, float))
-            and math.isfinite(value)
-            and -_OAUTH_STATE_FUTURE_SKEW <= now - value <= _OAUTH_STATE_MAX_AGE
-        )
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        # Compare against bounded endpoints instead of converting arbitrary
+        # integers to float; math.isfinite(10**1000), for example, overflows.
+        return now - _OAUTH_STATE_MAX_AGE <= value <= now + _OAUTH_STATE_FUTURE_SKEW
 
     @staticmethod
     def _row_value(row, name):
