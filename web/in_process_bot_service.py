@@ -351,7 +351,7 @@ class InProcessBotService(BotService):
                     result.pop(key)
         for key, value in list(result.items()):
             if key in {
-                "guild_id", "banned_words", "banned_domains",
+                "guild_id", "banned_words", "banned_domains", "command_roles", "command_templates",
             }:
                 continue
             if value is not None and type(value) not in {bool, int, float, str}:
