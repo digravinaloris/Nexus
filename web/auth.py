@@ -65,6 +65,7 @@ def _oauth_config():
     )
 DISCORD_API_BASE = "https://discord.com/api"
 ADMINISTRATOR_PERM = 0x8
+MAX_DISCORD_PERMISSION_BITS = (1 << 64) - 1
 GUILD_ID_RE = re.compile(r"^\d{17,20}$")  # valide un vrai snowflake Discord
 
 
@@ -154,10 +155,14 @@ def get_user_admin_guilds():
         if isinstance(permissions, bool):
             continue
         if isinstance(permissions, str):
-            if not permissions.isdecimal():
+            # Discord permission bitfields fit in an unsigned 64-bit integer.
+            # Bound the decimal input before int() to avoid oversized conversions.
+            if not permissions.isdecimal() or len(permissions) > 20:
                 continue
             permissions = int(permissions)
         elif not isinstance(permissions, int):
+            continue
+        if not 0 <= permissions <= MAX_DISCORD_PERMISSION_BITS:
             continue
         if permissions & ADMINISTRATOR_PERM == ADMINISTRATOR_PERM:
             admin_guilds.append(guild)
