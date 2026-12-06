@@ -6,7 +6,6 @@ vient de `core.bot`). Les routes sont enregistrées sur l'app par main.py via
 `routes.register(api)` en gardant les noms d'endpoints d'origine (cf. web/routing.py).
 """
 from functools import wraps
-import math
 import re
 import secrets
 import time
@@ -15,7 +14,7 @@ import importlib
 
 from flask import current_app, jsonify, redirect, request, session, url_for
 
-from web.oauth_utils import OAUTH_STATE_MAX_AGE, create_code_challenge, is_fresh_state_timestamp, is_valid_code_verifier, is_valid_oauth_code
+from web.oauth_utils import OAUTH_STATE_MAX_AGE, create_code_challenge, is_finite_number, is_fresh_state_timestamp, is_valid_code_verifier, is_valid_oauth_code
 from web.bot_service import get_bot_service
 from web.routing import Routes
 
@@ -85,13 +84,13 @@ def dash_login_required(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
         expires_at = session.get("token_expires_at")
+        now = time.time()
         if (
             not isinstance(session.get("access_token"), str)
             or not session.get("access_token")
-            or isinstance(expires_at, bool)
-            or not isinstance(expires_at, (int, float))
-            or not math.isfinite(expires_at)
-            or time.time() >= expires_at
+            or not is_finite_number(expires_at)
+            or expires_at <= now
+            or expires_at > now + 100 * 365 * 24 * 60 * 60
         ):
             try:
                 _session_backend_action("revoke_session")
@@ -313,7 +312,7 @@ def dash_callback():
         if (
             isinstance(expires_in, bool)
             or not isinstance(expires_in, (int, float))
-            or not math.isfinite(expires_in)
+            or not is_finite_number(expires_in)
             or expires_in <= 0
         ):
             return jsonify({"error": "Invalid token expiration"}), 502
