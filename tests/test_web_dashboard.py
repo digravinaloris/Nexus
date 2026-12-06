@@ -391,6 +391,32 @@ def test_settings_page_renders(dash):
     assert resp.status_code == 200 and "automod_spam_count" in resp.get_data(as_text=True)
 
 
+def test_settings_async_save_returns_json_without_following_redirect(dash):
+    headers = {"X-Nexus-Async": "1", "Accept": "application/json"}
+    response = dash.client.post(
+        dash.url("/settings/automod"),
+        data={"automod_spam_count": "24", "automod_caps_ratio": "0.55"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["ok"] is True
+    assert payload["redirect"].endswith("#sec-automod")
+    assert any("saved" in item["message"].lower() or "enregistr" in item["message"].lower()
+               for item in payload["messages"])
+    assert dash.cfg()["automod_spam_count"] == 24
+
+    invalid = dash.client.post(
+        dash.url("/settings/automod"),
+        data={"automod_spam_count": "not-a-number"},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+    assert invalid.get_json()["ok"] is False
+    assert dash.cfg()["automod_spam_count"] == 24
+
+
 def _post(dash, section, data):
     return dash.client.post(dash.url(f"/settings/{section}"), data=data)
 

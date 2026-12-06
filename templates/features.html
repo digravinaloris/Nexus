@@ -23,7 +23,7 @@
     </div>
   </div>
 
-  <form method="POST" action="{{ url_for('dash_features_page', guild_id=guild_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <form data-nexus-async method="POST" action="{{ url_for('dash_features_page', guild_id=guild_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="panel feature-settings-panel">
       <div class="panel-head"><h2>{{ t('features_panel_title') }}</h2><span class="badge admin">{{ t('badge_admin') }}</span></div>
       <div class="desc">{{ t('features_panel_desc') }}</div>

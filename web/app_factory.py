@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Mapping, Optional
 
-from flask import Flask, request
+from flask import Flask, get_flashed_messages, jsonify, request
 
 from localization.i18n import current_lang, current_theme, t
 from web import auth as web_auth
@@ -130,7 +130,26 @@ def create_web_app(
 
     @app.after_request
     def add_security_headers(response):
-        """Apply baseline browser security headers to every web response."""
+        """Apply browser security headers and support progressive dashboard saves."""
+        if (
+            request.method == "POST"
+            and request.path.startswith("/dashboard/")
+            and request.headers.get("X-Nexus-Async") == "1"
+            and response.status_code in {301, 302, 303, 307, 308}
+        ):
+            messages = get_flashed_messages(with_categories=True)
+            has_error = any(str(category).startswith("error") for category, _ in messages)
+            response = jsonify({
+                "ok": not has_error,
+                "messages": [
+                    {"category": category, "message": message}
+                    for category, message in messages
+                ],
+                "redirect": response.headers.get("Location"),
+            })
+            response.status_code = 422 if has_error else 200
+            response.headers["Cache-Control"] = "no-store"
+
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")

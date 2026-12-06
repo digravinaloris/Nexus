@@ -9,6 +9,7 @@ templates continuent de fonctionner sans modification.
 import datetime
 from functools import wraps
 import secrets
+import threading
 import time
 
 from flask import flash, jsonify, redirect, render_template, request, session, url_for
@@ -167,8 +168,9 @@ def _read_role(key, guild):
 def dash_features_page(guild_id):
     """Équivalent web de /feature enable|disable|list -- construit depuis
     FEATURE_TOGGLES, donc tout nouveau toggle côté Discord apparaît ici tout seul."""
-    guild_name = get_bot_service().guild_name(guild_id)
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
+    service = get_bot_service()
+    guild_name = service.guild_name(guild_id)
+    cfg = service.dashboard_config_snapshot(guild_id)
 
     def is_enabled(meta):
         return bool(cfg.get(meta["config_key"], FEATURE_DEFAULT_ENABLED.get(meta["config_key"], False)))
@@ -178,8 +180,8 @@ def dash_features_page(guild_id):
         updates, enabled_now, disabled_now = build_feature_toggle_updates(
             FEATURE_TOGGLES, cfg, submitted_keys, FEATURE_DEFAULT_ENABLED
         )
-        for config_key, new_value in updates:
-            get_bot_service().api_update_config(guild_id, {config_key: new_value})
+        if updates:
+            service.api_update_config(guild_id, dict(updates))
         if enabled_now or disabled_now:
             parts = []
             if enabled_now:
@@ -227,10 +229,11 @@ def dash_settings_page(guild_id):
 def dash_settings_save(guild_id, section):
     """Une section = un formulaire = une sauvegarde indépendante (sauvegarder
     l'automod n'écrase jamais les champs d'une autre section)."""
-    guild = get_bot_service().dashboard_settings_snapshot(guild_id)
+    service = get_bot_service()
+    guild = service.dashboard_settings_snapshot(guild_id)
     if guild is None:
         return jsonify({"error": "Bot not present on this server"}), 403
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
+    cfg = service.dashboard_config_snapshot(guild_id)
     updates = {}
     try:
         if section == "automod":
@@ -280,8 +283,8 @@ def dash_settings_save(guild_id, section):
         return redirect(url_for("dash_settings_page", guild_id=guild_id) + f"#sec-{section}")
 
     writes, changes = build_settings_update_plan(updates, cfg, SETTINGS_DEFAULTS)
-    for key, value in writes:
-        get_bot_service().api_update_config(guild_id, {key: value})
+    if writes:
+        service.api_update_config(guild_id, dict(writes))
     if changes:
         dash_log_action(guild_id, f"Updated settings ({section})", "; ".join(changes)[:900])
     flash(t("flash_settings_saved"), section)
@@ -370,17 +373,28 @@ def dash_actor():
 
 
 def dash_log_action(guild_id, action, details=""):
-    """Record the dashboard audit event and delegate optional Discord logging."""
+    """Persist the audit event immediately; send the optional Discord copy in the background."""
     actor_id, actor_name = dash_actor()
-    get_bot_service().api_record_audit(guild_id, actor_id, actor_name, action, details)
-    try:
-        posted, error = get_bot_service().api_log_dashboard_action(
-            guild_id, actor_name, action, details
-        )
-        if not posted:
-            print(f"[DASHLOG] Failed to send Discord log: {error}", flush=True)
-    except Exception as e:
-        print(f"[DASHLOG] Failed to send Discord log: {e}", flush=True)
+    service = get_bot_service()
+    service.api_record_audit(guild_id, actor_id, actor_name, action, details)
+
+    def post_discord_log():
+        try:
+            posted, error = service.api_log_dashboard_action(
+                guild_id, actor_name, action, details
+            )
+            if not posted:
+                print(f"[DASHLOG] Failed to send Discord log: {error}", flush=True)
+        except Exception as exc:
+            print(f"[DASHLOG] Failed to send Discord log: {exc}", flush=True)
+
+    # Discord webhook creation/delivery can take several seconds. It is best-effort
+    # and must not hold the dashboard response open after the audit record is saved.
+    threading.Thread(
+        target=post_discord_log,
+        name="nexus-dashboard-discord-log",
+        daemon=True,
+    ).start()
 
 
 def dash_owner_required(f):
@@ -420,31 +434,34 @@ def dash_guild_page(guild_id):
 
     if request.method == "POST":
         changes = []
+        updates = {}
         logs_channel_id = request.form.get("logs_channel", "")
         if logs_channel_id.isdigit():
             channel = channels_by_id.get(int(logs_channel_id))
             if channel is not None:
-                get_bot_service().api_update_config(guild_id, {"logs_channel": channel["name"]})
+                updates["logs_channel"] = channel["name"]
                 changes.append(f"logs channel → #{channel['name']}")
 
         autorole_id = request.form.get("autorole", "none")
         risky_perms = ("administrator", "manage_guild", "ban_members", "kick_members", "manage_roles")
         if autorole_id == "none":
-            get_bot_service().api_update_config(guild_id, {"autorole": None})
+            updates["autorole"] = None
             changes.append("autorole → none")
         elif autorole_id.isdigit():
             role = roles_by_id.get(int(autorole_id))
             if role is not None:
-                get_bot_service().api_update_config(guild_id, {"autorole": int(role["id"])})
+                updates["autorole"] = int(role["id"])
                 changes.append(f"autorole → @{role['name']}")
                 if any(role["permissions"].get(permission, False) for permission in risky_perms):
                     flash(f"⚠️ {role['name']}: " + ("sensitive permissions, given to every new member." if current_lang() == "en" else "permissions sensibles, donné à tout nouveau membre."))
 
         log_toggle = request.form.get("log_dashboard_actions") == "on"
-        if log_toggle != bool(get_bot_service().dashboard_config_snapshot(guild_id).get("log_dashboard_actions")):
-            get_bot_service().api_update_config(guild_id, {"log_dashboard_actions": log_toggle})
+        if log_toggle != bool(cfg.get("log_dashboard_actions")):
+            updates["log_dashboard_actions"] = log_toggle
             changes.append(f"Discord logging of dashboard actions → {'on' if log_toggle else 'off'}")
 
+        if updates:
+            service.api_update_config(guild_id, updates)
         if changes:
             dash_log_action(guild_id, "Updated general config", "; ".join(changes))
 
