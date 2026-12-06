@@ -45,7 +45,6 @@
     <a class="btn ghost" href="{{ url_for('dash_template_marketplace', guild_id=guild.id) }}">Templates</a>
     <a class="btn ghost" href="{{ url_for('dash_features_page', guild_id=guild.id) }}">{{ t('nav_features') }}</a>
     <a class="btn ghost" href="{{ url_for('dash_settings_page', guild_id=guild.id) }}">{{ t('nav_settings') }}</a>
-    <a class="btn ghost" href="{{ url_for('dash_calendar_page', guild_id=guild.id) }}">{{ t('nav_calendar') }}</a>
   </nav>
 
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
@@ -232,22 +231,6 @@
         </div>
       </div>
       <button type="submit" class="ghost">{{ t('btn_apply_template') }}</button>
-    </form>
-  </div>
-
-  <div class="panel" style="animation-delay:.14s">
-    <div class="panel-head"><h2>{{ t('panel_apikey_title') }}</h2><span class="badge owner">{{ t('badge_owner') }}</span></div>
-    <div class="desc">{{ t('panel_apikey_desc') }}</div>
-    {% if cfg.api_key %}
-    <div class="key-box">
-      <code class="masked mono">{{ cfg.api_key }}</code>
-      <button type="button" class="reveal-btn" data-show="{{ t('btn_show') }}" data-hide="{{ t('btn_hide') }}" onclick="toggleKey(this)">{{ t('btn_show') }}</button>
-    </div>
-    {% else %}
-    <div class="no-perms">{{ t('no_key_yet') }}</div>
-    {% endif %}
-    <form method="POST" action="{{ url_for('dash_apikey_regen', guild_id=guild.id) }}" onsubmit="return confirm('{{ t('confirm_regen') }}');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="ghost">{{ t('btn_regenerate') }}</button>
     </form>
   </div>
 
