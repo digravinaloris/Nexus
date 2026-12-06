@@ -10,12 +10,10 @@ from web.oauth_utils import (
 )
 
 
-
 def test_code_challenge_is_sha256_base64url_without_padding():
     verifier = "A" * 43
     expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
     assert create_code_challenge(verifier) == expected
-
 
 
 def test_state_timestamp_bounds_and_invalid_types():
@@ -27,8 +25,14 @@ def test_state_timestamp_bounds_and_invalid_types():
     assert not is_fresh_state_timestamp(now + 31, now)
     assert not is_fresh_state_timestamp(True, now)
     assert not is_fresh_state_timestamp(float("nan"), now)
+    assert not is_fresh_state_timestamp(float("inf"), now)
     assert not is_fresh_state_timestamp("1000", now)
 
+
+def test_state_timestamp_rejects_extremely_large_integers_without_overflow():
+    now = 1000.0
+    assert not is_fresh_state_timestamp(10**1000, now)
+    assert not is_fresh_state_timestamp(-(10**1000), now)
 
 
 def test_code_verifier_format():
@@ -39,8 +43,7 @@ def test_code_verifier_format():
     assert not is_valid_code_verifier("bad verifier")
 
 
-
 def test_authorization_code_rejects_control_characters_and_spaces():
-    for value in ("bad code", "bad\ncode", "bad\x7fcode", "", "x" * 2049):
+    for value in ("bad code", "bad\\ncode", "bad\\x7fcode", "", "x" * 2049):
         assert not is_valid_oauth_code(value)
     assert is_valid_oauth_code("authorization-code_123")
