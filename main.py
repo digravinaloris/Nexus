@@ -3229,7 +3229,7 @@ async def help_command(interaction: discord.Interaction):
     )
     embed.add_field(
         name="⚙️ Server Config",
-        value="`/config logs` `/config autorole` `/config apikey` `/config view`\n"
+        value="`/config logs` `/config autorole` `/config view`\n"
               "`/config allow` `/config disallow` `/purgeuser` — owner/admin only\n"
               "`/botlock` `/botunlock` — server owner only",
         inline=False,
