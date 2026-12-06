@@ -148,12 +148,13 @@ class GitHubUpdates(commands.Cog):
         # concurrently, so a read-then-send-then-write check can double announce.
         release_id = str(release["id"])
         claim = self.state().update_one(
-            {"_id": STATE_ID, "guild_id": str(guild_id), "last_release_id": {"$ne": release_id}},
-            {"$set": {
-                "last_release_id": release_id,
-                "last_release_tag": release["tag_name"],
-                "last_release_published_at": release.get("published_at"),
-            }},
+            {
+                "_id": STATE_ID,
+                "guild_id": str(guild_id),
+                "last_release_id": {"$ne": release_id},
+                "pending_release_id": {"$ne": release_id},
+            },
+            {"$set": {"pending_release_id": release_id}},
         )
         if getattr(claim, "matched_count", 0) != 1:
             return False
@@ -166,10 +167,22 @@ class GitHubUpdates(commands.Cog):
         except Exception:
             # Release the claim only if it still belongs to this failed send.
             self.state().update_one(
-                {"_id": STATE_ID, "guild_id": str(guild_id), "last_release_id": release_id},
-                {"$set": {"last_release_id": ""}},
+                {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
+                {"$unset": {"pending_release_id": ""}},
             )
             raise
+        self.state().update_one(
+            {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
+            {
+                "$set": {
+                    "last_release_id": release_id,
+                    "last_release_tag": release["tag_name"],
+                    "last_release_published_at": release.get("published_at"),
+                    "last_announcement_confirmed": True,
+                },
+                "$unset": {"pending_release_id": ""},
+            },
+        )
         return True
 
     async def poll_once(self):
@@ -179,7 +192,12 @@ class GitHubUpdates(commands.Cog):
         release = await asyncio.to_thread(fetch_latest_release)
         if not release:
             return
-        if str(release["id"]) == str(state.get("last_release_id", "")):
+        release_id = str(release["id"])
+        if release_id == str(state.get("last_release_id", "")):
+            return
+        # The release current at setup is a baseline, not an announcement.
+        # Polling waits for a newer release; /updates check can still send it on demand.
+        if release_id == str(state.get("configured_release_id", "")):
             return
         await self.post_release(state["guild_id"], state["channel_id"], release)
 
@@ -216,14 +234,28 @@ class GitHubUpdates(commands.Cog):
         if not release:
             await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
             return
+        existing = self.state().find_one({"_id": STATE_ID, "guild_id": str(interaction.guild_id)})
         self.state().update_one(
             {"_id": STATE_ID},
             {"$set": {
                 "guild_id": str(interaction.guild_id),
                 "channel_id": str(channel.id),
-                "last_release_id": str(release["id"]),
-                "last_release_tag": release["tag_name"],
-                "last_release_published_at": release.get("published_at"),
+                "configured_release_id": str(release["id"]),
+                # Older versions stored the setup baseline as if it had been sent.
+                # Clear that false positive unless a successful send was confirmed.
+                "last_release_id": (
+                    str(existing.get("last_release_id", ""))
+                    if existing and existing.get("last_announcement_confirmed")
+                    else ""
+                ),
+                "last_release_tag": (
+                    existing.get("last_release_tag", "Not yet announced")
+                    if existing and existing.get("last_announcement_confirmed")
+                    else "Not yet announced"
+                ),
+                "last_announcement_confirmed": bool(
+                    existing and existing.get("last_announcement_confirmed")
+                ),
             }},
             upsert=True,
         )
