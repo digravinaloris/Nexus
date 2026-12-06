@@ -1103,9 +1103,7 @@ async def history(interaction: discord.Interaction, member: discord.Member):
         icon = SANCTION_ICONS.get(record["type"], "•")
         date_str = record["timestamp"].strftime("%Y-%m-%d %H:%M UTC")
         mod_id = record.get("moderator_id", "")
-        if mod_id == "mobile_app":
-            mod_str = "📱 Mobile App"
-        elif mod_id == "automod":
+        if mod_id == "automod":
             mod_str = "🤖 AutoMod"
         else:
             try:
@@ -1138,9 +1136,7 @@ async def case_view(interaction: discord.Interaction, case_id: int):
         return
 
     mod_id = case.get("moderator_id", "")
-    if mod_id == "mobile_app":
-        mod_str = "📱 Mobile App"
-    elif mod_id == "automod":
+    if mod_id == "automod":
         mod_str = "🤖 AutoMod"
     else:
         try:
