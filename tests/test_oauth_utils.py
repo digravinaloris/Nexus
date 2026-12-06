@@ -44,6 +44,6 @@ def test_code_verifier_format():
 
 
 def test_authorization_code_rejects_control_characters_and_spaces():
-    for value in ("bad code", "bad\\ncode", "bad\\x7fcode", "", "x" * 2049):
+    for value in ("bad code", "bad\ncode", "bad\x7fcode", "", "x" * 2049):
         assert not is_valid_oauth_code(value)
     assert is_valid_oauth_code("authorization-code_123")
