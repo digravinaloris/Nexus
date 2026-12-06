@@ -824,7 +824,7 @@ def test_api_broadcast_service_sends_embed_and_mention(monkeypatch):
     content, embed = channel.sent[0]
     assert content == "<@&9>"
     assert embed.description == "Hello staff"
-    assert embed.footer.text == "📢 Sent from the mobile app"
+    assert embed.footer.text == "📢 Sent from Nexus"
 
 
 def test_api_broadcast_service_returns_not_found_for_missing_channel_or_guild(monkeypatch):
