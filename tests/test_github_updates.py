@@ -204,10 +204,17 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     assert payload["allowed_mentions"].everyone is False
     assert payload["allowed_mentions"].roles is False
     assert payload["allowed_mentions"].users is False
-    assert len(collection.updates) == 1
-    assert collection.updates[0][1]["$set"]["pending_release_id"] == "123"
-    assert collection.updates[1][1]["$set"]["last_release_id"] == "123"
-    assert collection.updates[1][1]["$set"]["last_announcement_confirmed"] is True
+    assert len(collection.updates) == 2
+    claim_query, claim_update = collection.updates[0]
+    assert claim_query["last_release_id"] == {"$ne": "123"}
+    assert claim_query["pending_release_id"] == {"$ne": "123"}
+    assert claim_update["$set"]["pending_release_id"] == "123"
+    sent_query, sent_update = collection.updates[1]
+    assert sent_query["pending_release_id"] == "123"
+    assert sent_update["$set"]["last_release_id"] == "123"
+    assert sent_update["$set"]["last_release_tag"] == "v2.0.0"
+    assert sent_update["$set"]["last_announcement_confirmed"] is True
+    assert sent_update["$unset"]["pending_release_id"] == ""
 
 
 def test_poll_once_skips_already_announced_release(monkeypatch):
