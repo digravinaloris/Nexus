@@ -134,7 +134,7 @@ def create_web_app(
         if (
             request.method == "POST"
             and request.path.startswith("/dashboard/")
-            and request.headers.get("X-Nexus-Async") == "1
+            and request.headers.get("X-Nexus-Async") == "1"
             and response.status_code in {301, 302, 303, 307, 308}
         ):
             messages = get_flashed_messages(with_categories=True)
