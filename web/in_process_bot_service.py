@@ -362,7 +362,7 @@ class InProcessBotService(BotService):
         return result
 
     def api_rest_config_snapshot(self, guild_id: str) -> Dict[str, object]:
-        """Project the legacy config document onto the reviewed mobile API schema."""
+        """Project the legacy config document onto a bounded legacy API schema."""
         allowed_fields = {
             "guild_id", "logs_channel", "autorole", "allowed_roles",
             "automod_exempt_role_ids", "command_roles", "command_templates",
@@ -684,7 +684,7 @@ class InProcessBotService(BotService):
             ping = role.mention if role else None
 
         embed = discord.Embed(description=message, color=0x3399ff)
-        embed.set_footer(text="📢 Sent from the mobile app")
+        embed.set_footer(text="📢 Sent from Nexus")
 
         async def send():
             await channel.send(content=ping, embed=embed)
