@@ -108,7 +108,7 @@ def test_expired_oauth_session_is_cleared_and_redirected(env):
         sess["access_token"] = "expired"
         sess["token_expires_at"] = 1
 
-    response = env.client.get("/dashboard/111/calendar")
+    response = env.client.get("/dashboard/111/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
@@ -209,7 +209,7 @@ def test_dashboard_rejects_missing_or_invalid_session_expiry(env, expires_at):
         if expires_at is not None:
             sess["token_expires_at"] = expires_at
 
-    response = env.client.get("/dashboard/111/calendar")
+    response = env.client.get("/dashboard/111/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
@@ -289,7 +289,7 @@ def test_dashboard_request_returns_temporary_error_when_discord_is_unavailable(e
         sess["admin_guilds_cache"] = [{"id": "123456789012345678", "permissions": "8"}]
         sess["admin_guilds_cache_at"] = 4102444700
 
-    response = env.client.get("/dashboard/123456789012345678/calendar")
+    response = env.client.get("/dashboard/123456789012345678/settings")
     assert response.status_code == 503
     assert response.get_json() == {
         "error": "Unable to verify Discord server permissions. Please try again shortly."
@@ -587,7 +587,7 @@ def test_expired_session_is_cleared_even_if_backend_revoke_fails(env, monkeypatc
         sess["access_token"] = "expired-access"
         sess["token_expires_at"] = 1
 
-    response = env.client.get("/dashboard/111/calendar")
+    response = env.client.get("/dashboard/111/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
@@ -608,7 +608,7 @@ def test_discord_401_clears_session_even_if_backend_revoke_fails(env, monkeypatc
         sess["token_expires_at"] = 4102444800
         sess["csrf_token"] = "expected-csrf-token-" + "x" * 32
 
-    response = env.client.get("/dashboard/123456789012345678/calendar")
+    response = env.client.get("/dashboard/123456789012345678/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:

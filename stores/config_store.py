@@ -62,7 +62,6 @@ def get_config(guild_id):
             "auto_slowmode_duration_minutes": 5,
             "anti_doxx_enabled": False,
             "raid_pattern_alert_enabled": False,
-            "auto_translate_enabled": False,
             "remindme_enabled": True,
             "serverinfo_visual_enabled": False,
             "trap_channel_enabled": False,

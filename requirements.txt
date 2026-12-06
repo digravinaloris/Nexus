@@ -8,7 +8,6 @@ pyotp
 pytest
 Pillow
 matplotlib
-deep-translator
 reportlab
 sentry-sdk[flask]
 certifi>=2026.10.19

@@ -33,8 +33,6 @@ def test_factory_registers_existing_routes_and_security_hooks():
     assert "/" in rules
     assert "/login" in rules
     assert "/callback" in rules
-    assert "/dashboard/<guild_id>/calendar" in rules
-    assert "/api/guilds" in rules
     assert app.config["SESSION_COOKIE_NAME"] == "__Host-nexus_session"
     assert app.config["SESSION_COOKIE_DOMAIN"] is None
     assert app.config["SESSION_COOKIE_PATH"] == "/"
@@ -290,7 +288,6 @@ blocked = {
     "cogs",
     "audit",
     "audit_export",
-    "calendar_store",
     "template_ops",
     "template_store",
     "killswitch_store",
@@ -351,7 +348,6 @@ def test_factory_accepts_explicit_environment_mapping():
             "DISCORD_CLIENT_ID": "injected-client",
             "DISCORD_CLIENT_SECRET": "injected-oauth-secret",
             "DISCORD_REDIRECT_URI": "https://injected.example/callback",
-            "API_KEY": "injected-api-key",
         },
     )
 
@@ -359,7 +355,6 @@ def test_factory_accepts_explicit_environment_mapping():
     assert app.config["DISCORD_CLIENT_ID"] == "injected-client"
     assert app.config["DISCORD_CLIENT_SECRET"] == "injected-oauth-secret"
     assert app.config["DISCORD_REDIRECT_URI"] == "https://injected.example/callback"
-    assert app.config["API_KEY"] == "injected-api-key"
 
 
 def test_factory_config_overrides_injected_environment(monkeypatch):
@@ -388,7 +383,6 @@ def test_factory_empty_environment_mapping_does_not_read_process_secrets(monkeyp
     monkeypatch.setenv("DISCORD_CLIENT_ID", "process-client")
     monkeypatch.setenv("DISCORD_CLIENT_SECRET", "process-oauth-secret")
     monkeypatch.setenv("DISCORD_REDIRECT_URI", "https://process.example/callback")
-    monkeypatch.setenv("API_KEY", "process-api-key")
 
     app = _create_app({"SECRET_KEY": "config-secret"}, environ={})
 
@@ -396,7 +390,6 @@ def test_factory_empty_environment_mapping_does_not_read_process_secrets(monkeyp
     assert app.config["DISCORD_CLIENT_ID"] == ""
     assert app.config["DISCORD_CLIENT_SECRET"] == ""
     assert app.config["DISCORD_REDIRECT_URI"] == ""
-    assert app.config["API_KEY"] is None
 
 
 def test_factory_uses_process_environment_when_mapping_is_not_injected(monkeypatch):
@@ -404,7 +397,6 @@ def test_factory_uses_process_environment_when_mapping_is_not_injected(monkeypat
     monkeypatch.setenv("DISCORD_CLIENT_ID", "default-process-client")
     monkeypatch.setenv("DISCORD_CLIENT_SECRET", "default-process-oauth-secret")
     monkeypatch.setenv("DISCORD_REDIRECT_URI", "https://default.example/callback")
-    monkeypatch.setenv("API_KEY", "default-process-api-key")
 
     app = _create_app({})
 
@@ -412,7 +404,6 @@ def test_factory_uses_process_environment_when_mapping_is_not_injected(monkeypat
     assert app.config["DISCORD_CLIENT_ID"] == "default-process-client"
     assert app.config["DISCORD_CLIENT_SECRET"] == "default-process-oauth-secret"
     assert app.config["DISCORD_REDIRECT_URI"] == "https://default.example/callback"
-    assert app.config["API_KEY"] == "default-process-api-key"
 
 
 
@@ -774,7 +765,7 @@ def test_dashboard_request_redirects_and_revokes_after_discord_401():
         session_interface=backend,
     )
 
-    response = app.test_client().get("/dashboard/123456789012345678/calendar")
+    response = app.test_client().get("/dashboard/123456789012345678/settings")
 
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/login")

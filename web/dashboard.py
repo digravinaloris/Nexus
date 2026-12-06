@@ -16,7 +16,6 @@ from flask import flash, jsonify, redirect, render_template, request, session, u
 from audit_helpers.visuals import build_sparkline_svg
 from audit_helpers.export_utils import _build_audit_csv_bytes, _build_audit_pdf_bytes
 from catalogs.commands import COMMAND_TEMPLATES, MODERATION_COMMANDS
-from calendar_helpers.utils import parse_event_datetime, local_when, validate_timezone
 from catalogs.features import FEATURE_TOGGLES
 from localization.i18n import TRANSLATIONS, current_lang, t
 from helpers.utils import normalize_banned_word, normalize_domain, parse_lines_list
@@ -197,112 +196,6 @@ def dash_features_page(guild_id):
         needs = t(requirement[1]) if requirement and not all(cfg.get(k) for k in requirement[0]) else None
         rows.append({"key": key, "label": _t_or(f"feat_{key}", meta["label"]), "enabled": is_enabled(meta), "needs": needs})
     return render_template("features.html", guild_id=guild_id, guild_name=guild_name, rows=rows, user=session.get("dash_user"))
-
-
-@routes.route("/dashboard/<guild_id>/calendar", methods=["GET", "POST"])
-@dash_login_required
-@dash_guild_admin_required
-def dash_calendar_page(guild_id):
-    guild = get_bot_service().dashboard_settings_snapshot(guild_id)
-    if guild is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
-    timezone_name = cfg.get("calendar_timezone") or "Europe/Paris"
-    if request.method == "POST":
-        action = request.form.get("action", "")
-        if action == "settings":
-            try:
-                channel_id = validate_channel_selection(
-                    request.form.get("calendar_channel_id", ""), guild["text_channels"]
-                )
-            except ValueError:
-                flash("Invalid announcement channel." if current_lang() == "en" else "Salon d'annonce invalide.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            try:
-                timezone_name = validate_timezone(request.form.get("calendar_timezone", ""))
-            except ValueError:
-                flash("Invalid timezone." if current_lang() == "en" else "Fuseau horaire invalide.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            get_bot_service().api_update_config(guild_id, {"calendar_timezone": timezone_name})
-            get_bot_service().api_update_config(guild_id, {"calendar_channel_id": channel_id})
-            dash_log_action(guild_id, "Updated calendar settings", f"timezone={timezone_name}; channel={channel_id}")
-            flash("Calendar settings saved." if current_lang() == "en" else "Réglages du calendrier enregistrés.", "calendar")
-        elif action == "create":
-            title = request.form.get("title", "").strip()
-            description = request.form.get("description", "").strip()
-            role_raw = request.form.get("role_id", "")
-            if not title or len(title) > 100 or len(description) > 1000 or not role_raw.isdigit():
-                flash("Invalid event fields." if current_lang() == "en" else "Champs d'événement invalides.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            try:
-                role_id = validate_role_selection(role_raw, guild)
-            except ValueError:
-                role_id = None
-            role = next((r for r in guild["roles"] if int(r["id"]) == role_id), None) if role_id is not None else None
-            if role is None:
-                flash("Choose a valid notification role." if current_lang() == "en" else "Choisis un rôle de notification valide.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            try:
-                starts_at = parse_event_datetime(request.form.get("date", ""), request.form.get("time", "") or None, timezone_name)
-            except ValueError as exc:
-                flash(str(exc), "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            event = {"guild_id": str(guild_id), "title": title, "role_id": str(role["id"]), "description": description,
-                "starts_at": starts_at, "timezone": timezone_name, "time_set": bool(request.form.get("time", "").strip()),
-                "channel_id": str(request.form.get("channel_id") or ""), "reminders_sent": [],
-                "created_by": str((session.get("dash_user") or {}).get("id", "")), "created_at": datetime.datetime.now(datetime.timezone.utc)}
-            if get_bot_service().dashboard_calendar_has_duplicate_event(guild_id, title, starts_at):
-                flash("Duplicate event." if current_lang() == "en" else "Événement en double.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            event["_id"] = str(get_bot_service().dashboard_calendar_insert_event(event))
-            target_id = cfg.get("calendar_channel_id") or event["channel_id"]
-            sent = False
-            if str(target_id).isdigit():
-                sent, _error = get_bot_service().api_announce_calendar_event(guild_id, str(target_id), event)
-            dash_log_action(guild_id, "Created calendar event", title)
-            flash(("Event created and announced." if sent else "Event saved; announcement could not be sent.") if current_lang() == "en"
-                  else ("Événement créé et annoncé." if sent else "Événement enregistré, annonce non envoyée."), "calendar")
-        elif action == "delete":
-            raw_id = request.form.get("event_id", "").strip()
-            deleted = (
-                get_bot_service().dashboard_calendar_delete_event(guild_id, raw_id)
-                if len(raw_id) == 24 and all(char in "0123456789abcdefABCDEF" for char in raw_id)
-                else False
-            )
-            if deleted:
-                dash_log_action(guild_id, "Deleted calendar event", raw_id)
-                flash("Event deleted." if current_lang() == "en" else "Événement supprimé.", "calendar")
-            else:
-                flash("Event not found." if current_lang() == "en" else "Événement introuvable.", "error-calendar")
-        elif action == "manager":
-            role_raw = request.form.get("role_id", "")
-            try:
-                role_id = validate_role_selection(role_raw, guild)
-            except ValueError:
-                role_id = None
-            role = next((r for r in guild["roles"] if int(r["id"]) == role_id), None) if role_id is not None else None
-            is_owner = get_bot_service().is_guild_owner(guild_id, (session.get("dash_user") or {}).get("id"))
-            if role is None or not is_owner:
-                flash("Only the server owner can manage calendar roles." if current_lang() == "en" else "Seul le propriétaire peut gérer les rôles du calendrier.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            manager_ids = set(str(x) for x in cfg.get("calendar_manager_role_ids", []))
-            if request.form.get("manager_action") == "remove": manager_ids.discard(str(role["id"]))
-            else: manager_ids.add(str(role["id"]))
-            get_bot_service().api_update_config(guild_id, {"calendar_manager_role_ids": sorted(manager_ids)})
-            dash_log_action(guild_id, "Updated calendar manager roles", role["name"])
-            flash("Calendar manager roles saved." if current_lang() == "en" else "Rôles gestionnaires enregistrés.", "calendar")
-        else:
-            flash("Unknown action." if current_lang() == "en" else "Action inconnue.", "error-calendar")
-        return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-    events = get_bot_service().dashboard_calendar_upcoming_events(guild_id, datetime.datetime.now(datetime.timezone.utc), limit=50)
-    for event in events:
-        event["display_when"] = local_when(event)
-        event["id_str"] = str(event.pop("_id", ""))
-    manager_ids = [str(x) for x in cfg.get("calendar_manager_role_ids", [])]
-    manager_roles = [r for r in guild["roles"] if str(r["id"]) in manager_ids]
-    return render_template("calendar_dashboard.html", guild=guild, events=events, cfg=cfg, timezone_name=timezone_name,
-        channels=guild["text_channels"], roles=guild["roles"], manager_roles=manager_roles,
-        is_owner=get_bot_service().is_guild_owner(guild_id, (session.get("dash_user") or {}).get("id")), user=session.get("dash_user"))
 
 
 @routes.route("/dashboard/<guild_id>/settings", methods=["GET"])
@@ -715,18 +608,6 @@ def dash_permission_remove(guild_id):
         role = roles.get(int(role_id))
         dash_log_action(guild_id, "Removed command permission", f"/{command} for {'@' + role['name'] if role else role_id}")
         flash(f"Permission removed for /{command}." if current_lang() == "en" else f"Permission retirée pour /{command}.")
-    return redirect(url_for("dash_guild_page", guild_id=guild_id))
-
-
-@routes.route("/dashboard/<guild_id>/apikey/regenerate", methods=["POST"])
-@dash_login_required
-@dash_guild_admin_required
-@dash_owner_required
-def dash_apikey_regen(guild_id):
-    new_key = secrets.token_hex(16)
-    get_bot_service().api_update_config(guild_id, {"api_key": new_key})
-    dash_log_action(guild_id, "Regenerated mobile API key")
-    flash("New API key generated — the old one no longer works." if current_lang() == "en" else "Nouvelle clé API générée — l'ancienne ne fonctionne plus.")
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
 

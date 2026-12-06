@@ -41,8 +41,6 @@ tmpl_helper: Assistant
 tmpl_dj: DJ
 tmpl_custom_group: Modèles du serveur
 tmpl_builtin_group: Modèles prédéfinis
-panel_apikey_title: Clé API mobile
-panel_apikey_desc: Utilisée par l'app mobile pour gérer ce serveur uniquement.
 no_key_yet: Aucune clé générée pour l'instant.
 btn_show: Afficher
 btn_hide: Masquer
@@ -165,30 +163,7 @@ feat_anti_media_flood: Supprimer le spam d'images et de pièces jointes en rafal
 feat_auto_slowmode: Activer temporairement le slowmode quand un salon s'emballe
 feat_anti_doxx: Détecter les numéros de téléphone et adresses, et agir
 feat_raid_pattern_alert: Alerter sur les arrivées qui ressemblent à un raid coordonné (pseudos similaires)
-feat_auto_translate: Traduire un message via la réaction 🌐 (traduction envoyée en DM)
 feat_remindme: Activer la commande /remindme
 feat_serverinfo_visual: Joindre un graphique d'activité sur 7 jours à /serverinfo
 feat_trap_channel: Tout message dans le salon piège donne un softban instantané (aucune analyse du contenu)
 
-# Calendrier dashboard
-nav_calendar: Calendrier
-dash_calendar_title: Calendrier et événements
-dash_calendar_desc: Gérer les événements, annonces, fuseau horaire et rôles gestionnaires.
-calendar_settings: Réglages du calendrier
-calendar_timezone: Fuseau horaire (IANA, ex. Europe/Paris)
-calendar_announce_channel: Salon d'annonce
-calendar_create_event: Créer un événement
-calendar_title: Nom de l'événement
-calendar_description: Description (optionnelle)
-calendar_date: Date (AAAA-MM-JJ)
-calendar_time: Heure (optionnelle HH:MM)
-calendar_role: Rôle à notifier
-calendar_source_channel: Salon de secours pour l'annonce
-calendar_upcoming: Événements à venir
-calendar_empty: Aucun événement à venir.
-calendar_manager_roles: Rôles gestionnaires du calendrier
-calendar_manager_add: Ajouter un rôle gestionnaire
-calendar_manager_remove: Retirer
-calendar_save: Enregistrer les réglages du calendrier
-calendar_timezone_hint: Dates saisies dans ce fuseau ; rappels automatiques 24 h et 1 h avant.
-calendar_delete_confirm: Supprimer cet événement ?

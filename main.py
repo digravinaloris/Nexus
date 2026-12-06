@@ -23,7 +23,6 @@ import pyotp
 import requests
 import sentry_sdk
 import yaml
-from deep_translator import GoogleTranslator
 from discord import app_commands
 from discord.ext import commands
 from flask import (
@@ -430,7 +429,7 @@ async def setup_hook():
     # ils accèdent aux quelques helpers partagés via l'objet bot lui-même.
     bot.check_access = check_access
     bot.get_config = get_config
-    for extension in ("cogs.faq", "cogs.calendar", "cogs.github_updates"):
+    for extension in ("cogs.faq", "cogs.github_updates"):
         try:
             await bot.load_extension(extension)
             print(f"[COGS] Loaded {extension}", flush=True)
@@ -526,7 +525,6 @@ async def on_guild_join(guild: discord.Guild):
                 "• `/config autorole <role>` — role given automatically to new members\n"
                 "• `/config allow <command> <role>` / `/config disallow` — let a specific role use a specific command "
                 "(otherwise the default Discord permission is used, e.g. Ban Members for `/ban`) — **server owner only**\n"
-                "• `/config apikey` — generate an API key if you want to use the mobile companion app\n"
                 "• `/botlock` / `/botunlock` — lock/unlock the bot on this server — **server owner only**\n\n"
                 "Most `/config` commands require the **Administrator** permission, except `allow`/`disallow` which are owner-only. Have fun! 🎉"
             ),
@@ -1105,9 +1103,7 @@ async def history(interaction: discord.Interaction, member: discord.Member):
         icon = SANCTION_ICONS.get(record["type"], "•")
         date_str = record["timestamp"].strftime("%Y-%m-%d %H:%M UTC")
         mod_id = record.get("moderator_id", "")
-        if mod_id == "mobile_app":
-            mod_str = "📱 Mobile App"
-        elif mod_id == "automod":
+        if mod_id == "automod":
             mod_str = "🤖 AutoMod"
         else:
             try:
@@ -1140,9 +1136,7 @@ async def case_view(interaction: discord.Interaction, case_id: int):
         return
 
     mod_id = case.get("moderator_id", "")
-    if mod_id == "mobile_app":
-        mod_str = "📱 Mobile App"
-    elif mod_id == "automod":
+    if mod_id == "automod":
         mod_str = "🤖 AutoMod"
     else:
         try:
@@ -1417,18 +1411,6 @@ async def config_disallow(interaction: discord.Interaction, command: str, role: 
     embed = discord.Embed(title="✅ Permission Removed", description=f"{role.mention} can no longer use `/{command}` (falls back to default Discord permissions).", color=0x00cc00)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
-@config_group.command(name="apikey", description="Generate a new API key for this server's mobile app access")
-@has_admin()
-async def config_apikey(interaction: discord.Interaction):
-    new_key = secrets.token_hex(16)
-    update_config(interaction.guild_id, "api_key", new_key)
-    embed = discord.Embed(
-        title="🔑 New API Key Generated",
-        description=f"||{new_key}||\n\nUse this in the mobile app to manage **this server only**. Keep it secret — generating a new one invalidates the old one.",
-        color=0x00cc00,
-    )
-    await interaction.response.send_message(embed=embed, ephemeral=True)
-
 @config_group.command(name="view", description="View current config")
 @has_admin()
 async def config_view(interaction: discord.Interaction):
@@ -1437,7 +1419,6 @@ async def config_view(interaction: discord.Interaction):
     embed = discord.Embed(title="⚙️ Server Config", color=0x3399ff)
     embed.add_field(name="Logs Channel", value=f"#{cfg.get('logs_channel', 'logs')}", inline=True)
     embed.add_field(name="Auto-Role", value=autorole, inline=True)
-    embed.add_field(name="API Key", value="✅ Set (use `/config apikey` to regenerate)" if cfg.get("api_key") else "❌ Not set — use `/config apikey` to generate one", inline=True)
     embed.add_field(name="Locked", value="🔒 Yes" if interaction.guild_id in bot.locked_guilds else "🔓 No", inline=True)
     embed.add_field(name="Dashboard Language", value=(cfg.get("language") or "auto (browser default)").upper() if cfg.get("language") else "Auto (defaults to English)", inline=True)
     command_roles = cfg.get("command_roles", {})
@@ -3248,7 +3229,7 @@ async def help_command(interaction: discord.Interaction):
     )
     embed.add_field(
         name="⚙️ Server Config",
-        value="`/config logs` `/config autorole` `/config apikey` `/config view`\n"
+        value="`/config logs` `/config autorole` `/config view`\n"
               "`/config allow` `/config disallow` `/purgeuser` — owner/admin only\n"
               "`/botlock` `/botunlock` — server owner only",
         inline=False,
@@ -4304,7 +4285,7 @@ async def on_member_join(member):
             description=(
                 f"{RAID_JOIN_COUNT}+ members joined **{member.guild.name}** in under {RAID_WINDOW_SECONDS} seconds.\n"
                 "The server has been **automatically locked** — most commands now require Administrator until it's unlocked.\n\n"
-                f"Use `/botunlock` (server owner only) or the mobile app to unlock once it's safe."
+                f"Use `/botunlock` (server owner only) to unlock once it's safe."
             ),
             color=0xff0000,
         )
@@ -4438,39 +4419,11 @@ async def on_message_edit(before, after):
     await _send_log_embed(before.guild, embed)
 
 
-async def _handle_translate_reaction(payload):
-    """Traduit le contenu du message réagi (🌐) vers l'anglais et l'envoie en
-    DM au réacteur. deep-translator passe par Google Translate (pas de clé
-    API) -- best-effort, comme yt-dlp ailleurs dans ce projet : jamais fatal
-    si ça échoue, juste un DM d'erreur discret."""
-    try:
-        channel = bot.get_channel(payload.channel_id)
-        if channel is None:
-            return
-        message = await channel.fetch_message(payload.message_id)
-        if not message.content.strip():
-            return
-        translated = await asyncio.to_thread(lambda: GoogleTranslator(source="auto", target="en").translate(message.content))
-        reactor = bot.get_user(payload.user_id) or await bot.fetch_user(payload.user_id)
-        embed = discord.Embed(title="🌐 Translation", description=translated[:4000], color=0x3399ff)
-        embed.set_footer(text=f"Original by {message.author}")
-        await reactor.send(embed=embed)
-    except Exception as e:
-        log_json("error", "translate_reaction_failed", error=str(e))
-
-
 @bot.event
 async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
     if payload.guild_id is None or payload.member is None or payload.member.bot:
         return
     emoji_str = str(payload.emoji)
-
-    # Traduction auto : réaction 🌐 sur un message -> traduction envoyée en DM
-    # au réacteur. Complètement indépendant du système de reaction roles ci-dessous.
-    if emoji_str == "🌐":
-        cfg = get_config(payload.guild_id)
-        if cfg.get("auto_translate_enabled"):
-            asyncio.create_task(_handle_translate_reaction(payload))
 
     doc = get_reaction_role(payload.guild_id, payload.message_id, emoji_str)
     if not doc:

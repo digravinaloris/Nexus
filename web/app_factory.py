@@ -15,7 +15,6 @@ from web import github_webhook
 from web import public as web_public
 from web import verify as web_verify
 from web.csrf import register_csrf
-from web.rest_api import bp as rest_api_bp
 
 
 def create_web_app(
@@ -59,7 +58,6 @@ def create_web_app(
         DISCORD_CLIENT_ID=runtime_env.get("DISCORD_CLIENT_ID", ""),
         DISCORD_CLIENT_SECRET=runtime_env.get("DISCORD_CLIENT_SECRET", ""),
         DISCORD_REDIRECT_URI=runtime_env.get("DISCORD_REDIRECT_URI", ""),
-        API_KEY=runtime_env.get("API_KEY"),
         TOTP_SECRET=runtime_env.get("TOTP_SECRET", ""),
         TURNSTILE_SITE_KEY=runtime_env.get("TURNSTILE_SITE_KEY", "").strip(),
         TURNSTILE_SECRET_KEY=runtime_env.get("TURNSTILE_SECRET_KEY", "").strip(),
@@ -123,7 +121,6 @@ def create_web_app(
             )
         )
 
-    app.register_blueprint(rest_api_bp)
     web_auth.routes.register(app)
     web_public.routes.register(app)
     web_dashboard.routes.register(app)

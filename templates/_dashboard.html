@@ -44,10 +44,6 @@
         <span class="dashboard-nav-icon" aria-hidden="true">⚙</span>
         {{ 'Settings' if lang() == 'en' else 'Paramètres' }}
       </a>
-      <a class="dashboard-nav-link {{ 'active' if request.endpoint == 'dash_calendar_page' else '' }}" href="{{ url_for('dash_calendar_page', guild_id=nav_guild_id) }}" {% if request.endpoint == 'dash_calendar_page' %}aria-current="page"{% endif %}>
-        <span class="dashboard-nav-icon" aria-hidden="true">▦</span>
-        {{ 'Calendar' if lang() == 'en' else 'Calendrier' }}
-      </a>
       {% endif %}
     </nav>
 

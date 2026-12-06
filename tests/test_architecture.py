@@ -4,7 +4,6 @@
    le module s'appelle `__main__`, un `import main` le rechargerait une 2e fois
    (2e bot, commandes en double). Les modules passent par `core` (core.bot,
    core.col) ; ce test scanne tous les .py du repo, y compris les futurs.
-2. La REST API doit rester portée par le Blueprint `rest_api`.
 """
 import ast
 import glob
@@ -27,7 +26,7 @@ def _python_files():
 
 def test_scan_finds_the_modules():
     names = {os.path.relpath(f, ROOT).replace(os.sep, "/") for f in _python_files()}
-    assert {"nexus_runtime/core.py", "compat/core.py", "compat/audit.py", "web/rest_api.py", "compat/bridge.py"} <= names
+    assert {"nexus_runtime/core.py", "compat/core.py", "compat/audit.py", "compat/bridge.py"} <= names
 
 
 @pytest.mark.parametrize("path", _python_files(), ids=lambda p: os.path.relpath(p, ROOT))
@@ -41,52 +40,11 @@ def test_module_never_imports_main(path):
             assert (node.module or "").split(".")[0] != "main", path
 
 
-def test_rest_api_is_a_registered_blueprint():
-    pytest.importorskip("flask")
-    pytest.importorskip("discord")
-    import sys
-    if ROOT not in sys.path:
-        sys.path.insert(0, ROOT)
-    from web import rest_api
-    assert rest_api.bp.name == "rest_api"
-    assert callable(rest_api.require_api_key)
-
-
-def test_every_rest_endpoint_requires_api_key():
-    path = os.path.join(ROOT, "web/rest_api.py")
-    with open(path, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-
-    route_functions = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        has_route = any(
-            isinstance(decorator, ast.Call)
-            and isinstance(decorator.func, ast.Attribute)
-            and isinstance(decorator.func.value, ast.Name)
-            and decorator.func.value.id == "bp"
-            and decorator.func.attr == "route"
-            for decorator in node.decorator_list
-        )
-        if has_route:
-            route_functions.append(node)
-
-    assert route_functions, "REST API must declare at least one route"
-    for function in route_functions:
-        assert any(
-            isinstance(decorator, ast.Name)
-            and decorator.id == "require_api_key"
-            for decorator in function.decorator_list
-        ), f"REST endpoint {function.name} is missing require_api_key"
-
-
 WEB_RUNTIME_MODULES = (
     "web/auth.py",
     "web/public.py",
     "web/verify.py",
     "web/github_webhook.py",
-    "web/rest_api.py",
     "web/dashboard.py",
 )
 

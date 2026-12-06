@@ -16,7 +16,6 @@ Nexus keeps its Discord bot entrypoint at the repository root while implementati
 | `catalogs/` | Shared command metadata and feature-toggle definitions |
 | `audit_services/` | Audit journal queries and database-backed exports |
 | `audit_helpers/` | Audit visualization and export formatting helpers |
-| `calendar_helpers/` | Calendar parsing, timezone, and date utilities |
 | `helpers/` | Dependency-light shared utilities |
 | `localization/` | Translation loading and language/theme helpers |
 | `nexus_logging/` | Structured JSON logging |

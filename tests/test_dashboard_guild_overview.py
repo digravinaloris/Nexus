@@ -26,7 +26,6 @@ def test_server_dashboard_preserves_existing_routes_and_csrf_protected_forms():
         "dash_template_marketplace",
         "dash_features_page",
         "dash_settings_page",
-        "dash_calendar_page",
         "dash_guild_page",
         "dash_automod",
         "dash_permission_add",

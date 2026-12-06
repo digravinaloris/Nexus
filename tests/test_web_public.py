@@ -20,14 +20,12 @@ from conftest import GUILD, FakeChannel
 GOLDEN_ENDPOINTS = [
     ('appeal_form_page', '/appeal/<token>', ('GET',)),
     ('appeal_form_submit', '/appeal/<token>', ('POST',)),
-    ('dash_apikey_regen', '/dashboard/<guild_id>/apikey/regenerate', ('POST',)),
     ('dash_appeal_accept', '/dashboard/<guild_id>/appeals/<int:case_id>/accept', ('POST',)),
     ('dash_appeal_deny', '/dashboard/<guild_id>/appeals/<int:case_id>/deny', ('POST',)),
     ('dash_appeals_page', '/dashboard/<guild_id>/appeals', ('GET',)),
     ('dash_automod', '/dashboard/<guild_id>/automod', ('POST',)),
     ('dash_callback', '/callback', ('GET',)),
     ('dash_cases_page', '/dashboard/<guild_id>/cases', ('GET',)),
-    ('dash_calendar_page', '/dashboard/<guild_id>/calendar', ('GET', 'POST')),
     ('dash_export_audit_csv', '/dashboard/<guild_id>/audit/export.csv', ('GET',)),
     ('dash_export_audit_pdf', '/dashboard/<guild_id>/audit/export.pdf', ('GET',)),
     ('dash_features_page', '/dashboard/<guild_id>/features', ('GET', 'POST')),
@@ -62,7 +60,7 @@ def test_web_endpoint_names_and_rules_are_stable(nexus):
     rows = sorted(
         (r.endpoint, r.rule, tuple(sorted(m for m in r.methods if m not in ("HEAD", "OPTIONS"))))
         for r in nexus.api.url_map.iter_rules()
-        if not r.endpoint.startswith("rest_api.") and r.endpoint != "static"
+        if r.endpoint != "static"
     )
     assert rows == sorted(GOLDEN_ENDPOINTS)
 
