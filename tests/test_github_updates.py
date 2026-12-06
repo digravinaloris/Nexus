@@ -197,7 +197,7 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
 
     sent = asyncio.run(cog.post_release("1", "2", sample_release()))
 
-    assert sent is True
+    assert sent == "sent"
     assert len(channel.sent) == 1
     payload = channel.sent[0]
     assert "embed" not in payload
@@ -253,7 +253,9 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
 
     class FakeGuild:
         def get_channel(self, channel_id):
-            return FakeTextChannel()
+            channel = FakeTextChannel()
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+            return channel
 
     class FakeBot:
         db = {"bot_state": FakeCollection()}
