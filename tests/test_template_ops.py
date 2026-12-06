@@ -110,3 +110,46 @@ def test_template_snapshot_uses_defaults_for_missing_values(monkeypatch):
     assert snapshot["feature_toggles"] == {"tickets": False}
     assert snapshot["warn_escalation_enabled"] is False
     assert snapshot["command_roles_by_name"] == {}
+
+
+def test_template_apply_normalizes_and_bounds_automod_lists(monkeypatch):
+    updates = []
+    monkeypatch.setattr(template_ops, "update_config", lambda guild_id, key, value: updates.append((key, value)))
+
+    template_ops._apply_template_base_config("123", {
+        "automod": {
+            "banned_words": ["  SPAM ", "", "spam", "Scam"],
+            "banned_domains": ["HTTPS://WWW.Example.com/path", "example.com", " sub.example.org "],
+        }
+    })
+
+    assert ("banned_words", ["scam", "spam"]) in updates
+    assert ("banned_domains", ["example.com", "sub.example.org"]) in updates
+
+
+def test_template_apply_rejects_oversized_automod_lists(monkeypatch):
+    updates = []
+    monkeypatch.setattr(template_ops, "update_config", lambda guild_id, key, value: updates.append((key, value)))
+
+    template_ops._apply_template_base_config("123", {
+        "automod": {
+            "banned_words": ["ok", "x" * 101],
+            "banned_domains": ["x" * 254],
+        }
+    })
+
+    assert not any(key in {"banned_words", "banned_domains"} for key, _ in updates)
+
+
+def test_template_apply_rejects_automod_lists_with_too_many_entries(monkeypatch):
+    updates = []
+    monkeypatch.setattr(template_ops, "update_config", lambda guild_id, key, value: updates.append((key, value)))
+
+    template_ops._apply_template_base_config("123", {
+        "automod": {
+            "banned_words": ["word"] * 1001,
+            "banned_domains": ["example.com"] * 501,
+        }
+    })
+
+    assert not any(key in {"banned_words", "banned_domains"} for key, _ in updates)

@@ -7,6 +7,7 @@ import math
 
 from stores.config_store import update_config
 from catalogs.features import FEATURE_TOGGLES
+from helpers.utils import normalize_banned_word, normalize_domain
 
 
 TEMPLATE_AUTOMOD_KEYS = frozenset({
@@ -18,6 +19,11 @@ TEMPLATE_AUTOMOD_KEYS = frozenset({
     "automod_raid_count",
     "automod_raid_window",
 })
+
+TEMPLATE_LIST_LIMITS = {
+    "banned_words": (1000, 100, normalize_banned_word),
+    "banned_domains": (500, 253, normalize_domain),
+}
 
 TEMPLATE_AUTOMOD_BOUNDS = {
     "automod_spam_count": (1, 1000),
@@ -79,9 +85,14 @@ def _apply_template_base_config(guild_id, snapshot):
         for key, value in automod.items():
             if key not in TEMPLATE_AUTOMOD_KEYS or value is None:
                 continue
-            if key in {"banned_words", "banned_domains"}:
-                if isinstance(value, list) and all(isinstance(item, str) for item in value):
-                    update_config(guild_id, key, value)
+            if key in TEMPLATE_LIST_LIMITS:
+                max_items, max_length, normalizer = TEMPLATE_LIST_LIMITS[key]
+                if isinstance(value, list) and len(value) <= max_items and all(
+                    isinstance(item, str) for item in value
+                ):
+                    normalized = [normalizer(item) for item in value]
+                    if all(len(item) <= max_length for item in normalized):
+                        update_config(guild_id, key, sorted({item for item in normalized if item}))
             elif key in TEMPLATE_AUTOMOD_BOUNDS:
                 minimum, maximum = TEMPLATE_AUTOMOD_BOUNDS[key]
                 if (
