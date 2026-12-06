@@ -236,19 +236,19 @@ class BotService:
         """Return the sanction types currently present for one guild."""
         raise NotImplementedError
 
-    def dashboard_calendar_has_duplicate_event(self, guild_id: str, title: str, starts_at) -> bool:
+
         """Check whether an equivalent calendar event already exists."""
         raise NotImplementedError
 
-    def dashboard_calendar_insert_event(self, event: Dict[str, object]) -> str:
+
         """Persist an event and return its ID as a transport-safe hexadecimal string."""
         raise NotImplementedError
 
-    def dashboard_calendar_delete_event(self, guild_id: str, event_id: str) -> bool:
+
         """Delete one calendar event by its hexadecimal ID, scoped to the guild."""
         raise NotImplementedError
 
-    def dashboard_calendar_upcoming_events(self, guild_id: str, now, limit: int = 50) -> List[Dict[str, object]]:
+
         """Return upcoming calendar event documents for dashboard rendering."""
         raise NotImplementedError
 
@@ -320,7 +320,7 @@ class BotService:
         """Best-effort DM the user after the appeal has been resolved."""
         raise NotImplementedError
 
-    def api_announce_calendar_event(self, guild_id: str, channel_id: str, event: Dict[str, object]):
+
         """Publish a calendar event through the bot runtime without exposing Discord objects."""
         raise NotImplementedError
 
