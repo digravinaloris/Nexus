@@ -1,6 +1,8 @@
 """Owner-only GitHub release announcements, delivered as plain Discord messages."""
 import asyncio
+import os
 import re
+import time
 from urllib.parse import urlsplit
 
 import discord
@@ -14,19 +16,40 @@ STATE_ID = "github_release_announcements"
 MAX_DISCORD_MESSAGE_LENGTH = 2000
 
 
+class GitHubRateLimitError(RuntimeError):
+    """Raised when GitHub refuses release lookups because the API quota is exhausted."""
+
+
 def fetch_latest_release():
     """Fetch the latest published, non-draft, non-prerelease GitHub release."""
-    response = requests.get(
-        RELEASE_API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "Nexus-Discord-Bot",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-        timeout=10,
-    )
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Nexus-Discord-Bot",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    # Authenticated requests have a much higher GitHub API quota than requests
+    # made from a shared hosting IP. The token is optional for local installs.
+    token = os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    response = requests.get(RELEASE_API, headers=headers, timeout=10)
     if response.status_code == 404:
         return None
+    if response.status_code in {403, 429}:
+        response_headers = getattr(response, "headers", {}) or {}
+        remaining = str(response_headers.get("X-RateLimit-Remaining", ""))
+        message = "GitHub API rate limit exceeded" if response.status_code == 429 or remaining == "0" else "GitHub refused the release lookup (HTTP 403)"
+        reset = response_headers.get("X-RateLimit-Reset")
+        try:
+            reset_at = int(reset)
+        except (TypeError, ValueError):
+            reset_at = 0
+        if reset_at > int(time.time()):
+            wait_minutes = max(1, (reset_at - int(time.time()) + 59) // 60)
+            message += f". Try again in about {wait_minutes} minute(s)"
+        if not token:
+            message += ". Configure GITHUB_TOKEN on the bot host to use the authenticated API quota"
+        raise GitHubRateLimitError(message)
     response.raise_for_status()
     release = response.json()
     if not isinstance(release, dict):
@@ -184,8 +207,11 @@ class GitHubUpdates(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         try:
             release = await asyncio.to_thread(fetch_latest_release)
-        except Exception as exc:
-            await interaction.followup.send(f"❌ Couldn't contact GitHub: {str(exc)[:500]}", ephemeral=True)
+        except GitHubRateLimitError as exc:
+            await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
+            return
+        except Exception:
+            await interaction.followup.send("❌ GitHub is temporarily unavailable. Please try again later.", ephemeral=True)
             return
         if not release:
             await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
@@ -221,8 +247,11 @@ class GitHubUpdates(commands.Cog):
                 await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
                 return
             sent = await self.post_release(state["guild_id"], state["channel_id"], release)
-        except Exception as exc:
-            await interaction.followup.send(f"❌ GitHub check failed: {str(exc)[:500]}", ephemeral=True)
+        except GitHubRateLimitError as exc:
+            await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
+            return
+        except Exception:
+            await interaction.followup.send("❌ GitHub is temporarily unavailable. Please try again later.", ephemeral=True)
             return
         await interaction.followup.send(
             "✅ Latest release published." if sent else "❌ The configured channel is missing or unavailable.",

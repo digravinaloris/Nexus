@@ -8,9 +8,10 @@ from cogs import github_updates
 
 
 class FakeResponse:
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, headers=None):
         self.status_code = status_code
         self.payload = payload or {}
+        self.headers = headers or {}
 
     def raise_for_status(self):
         if self.status_code >= 400 and self.status_code != 404:
@@ -249,3 +250,45 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
     monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
     cog = github_updates.GitHubUpdates(FakeBot())
     assert asyncio.run(cog.post_release("1", "2", sample_release())) is False
+
+
+def test_fetch_latest_release_uses_optional_github_token(monkeypatch):
+    seen = {}
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+
+    def fake_get(url, **kwargs):
+        seen.update(kwargs)
+        return FakeResponse(payload=sample_release())
+
+    monkeypatch.setattr(github_updates.requests, "get", fake_get)
+    assert github_updates.fetch_latest_release()["id"] == 123
+    assert seen["headers"]["Authorization"] == "Bearer test-token"
+
+
+def test_fetch_latest_release_reports_rate_limit_without_leaking_request_url(monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.setattr(
+        github_updates.requests,
+        "get",
+        lambda *a, **k: FakeResponse(
+            status_code=403,
+            headers={"X-RateLimit-Remaining": "0"},
+        ),
+    )
+    with pytest.raises(github_updates.GitHubRateLimitError, match="GITHUB_TOKEN"):
+        github_updates.fetch_latest_release()
+
+
+def test_fetch_latest_release_includes_rate_limit_reset_hint(monkeypatch):
+    monkeypatch.setattr(
+        github_updates.requests,
+        "get",
+        lambda *a, **k: FakeResponse(
+            status_code=403,
+            headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(github_updates.time.time()) + 120)},
+        ),
+    )
+    with pytest.raises(github_updates.GitHubRateLimitError, match="Try again in about"):
+        github_updates.fetch_latest_release()
