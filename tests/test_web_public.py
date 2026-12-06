@@ -60,7 +60,7 @@ def test_web_endpoint_names_and_rules_are_stable(nexus):
     rows = sorted(
         (r.endpoint, r.rule, tuple(sorted(m for m in r.methods if m not in ("HEAD", "OPTIONS"))))
         for r in nexus.api.url_map.iter_rules()
-        if not r.endpoint.startswith("rest_api.") and r.endpoint != "static"
+        if r.endpoint != "static"
     )
     assert rows == sorted(GOLDEN_ENDPOINTS)
 
