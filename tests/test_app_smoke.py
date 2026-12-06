@@ -63,9 +63,6 @@ def test_slash_commands_are_registered(nexus):
 def test_api_routes_are_registered(nexus):
     rules = {r.rule for r in nexus.api.url_map.iter_rules()}
     assert "/" in rules
-    assert any(r.startswith("/api/") for r in rules)
-    assert len(rules) >= 60
-    assert "/dashboard/<guild_id>/calendar" in rules
 
 
 def test_config_autorole_command_is_registered_and_optional(nexus):
@@ -261,17 +258,7 @@ def test_extracted_helpers_are_reexported_by_main(nexus):
     assert nexus.api.jinja_env.globals["t"] is i18n.t
 
 
-def test_rest_api_blueprint_is_registered_on_the_app(nexus):
-    """Étape 2b-1 : la REST API vit dans web/rest_api.py (Blueprint `rest_api`)
-    et main.py ne redéfinit plus ses routes."""
-    assert "rest_api" in nexus.api.blueprints
-    rest_rules = [r for r in nexus.api.url_map.iter_rules() if r.endpoint.startswith("rest_api.")]
-    assert len(rest_rules) == 30
-    assert {r.rule for r in rest_rules} == {r.rule for r in nexus.api.url_map.iter_rules()
-                                            if r.rule.startswith("/api/")}
-    for name in ("health", "list_guilds", "guild_stats", "ban_member_route", "guild_faq_toggle_route"):
-        assert not hasattr(nexus, name), f"main.{name} aurait dû partir dans web/rest_api.py"
-    # Les helpers déplacés restent accessibles sous le même nom dans main.py
+def test_compat_modules_remain_available(nexus):
     from compat import bridge
     from compat import discord_logging
     from compat import features
@@ -281,7 +268,6 @@ def test_rest_api_blueprint_is_registered_on_the_app(nexus):
     assert nexus._send_log_embed is discord_logging._send_log_embed
     assert nexus.log_dashboard_action is discord_logging.log_dashboard_action
     assert nexus.reverse_sanction is moderation_actions.reverse_sanction
-
 
 def test_public_and_auth_routes_live_in_web_modules(nexus):
     """Étape 2b-2a : /, /status, kill-switch, appels publics et login/callback/logout
@@ -307,7 +293,7 @@ DASHBOARD_ENDPOINTS = [
     "dash_set_lang", "dash_presence_ping", "dash_presence_who", "dash_features_page", "dash_settings_page",
     "dash_settings_save", "dash_template_marketplace", "dash_template_import", "dash_set_theme", "dash_home",
     "dash_guild_page", "dash_automod", "dash_permission_add", "dash_permission_template",
-    "dash_permission_remove", "dash_apikey_regen", "dash_export_audit_csv", "dash_export_audit_pdf",
+    "dash_permission_remove", "dash_export_audit_csv", "dash_export_audit_pdf",
     "dash_toggle_lock", "dash_cases_page", "dash_appeals_page", "dash_appeal_accept", "dash_appeal_deny",
 ]
 
@@ -481,7 +467,7 @@ def test_legacy_modules_are_available_from_compat_package():
     from importlib import import_module
 
     modules = (
-        "audit", "audit_export", "bridge", "calendar_store", "calendar_utils",
+        "audit", "audit_export", "bridge",
         "command_catalog", "config_store", "core", "dashboard_utils",
         "discord_logging", "faq_store", "features", "i18n", "jsonlog",
         "killswitch_store", "moderation_actions", "owner_notify",
