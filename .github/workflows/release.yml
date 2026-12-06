@@ -19,6 +19,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      # checkout@v4 may fetch the peeled commit directly into refs/tags/<tag>.
+      # Re-fetch the exact remote tag ref so the annotated tag object is restored.
+      - name: Restore annotated tag ref after checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="$GITHUB_REF_NAME"
+          git fetch --force --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+
       - name: Read release notes from annotated tag
         shell: bash
         run: |
