@@ -236,22 +236,6 @@ class BotService:
         """Return the sanction types currently present for one guild."""
         raise NotImplementedError
 
-
-        """Check whether an equivalent calendar event already exists."""
-        raise NotImplementedError
-
-
-        """Persist an event and return its ID as a transport-safe hexadecimal string."""
-        raise NotImplementedError
-
-
-        """Delete one calendar event by its hexadecimal ID, scoped to the guild."""
-        raise NotImplementedError
-
-
-        """Return upcoming calendar event documents for dashboard rendering."""
-        raise NotImplementedError
-
     def dashboard_audit_export_records(self, guild_id: str) -> List[Dict[str, object]]:
         """Return full audit records for dashboard exports."""
         raise NotImplementedError
@@ -318,10 +302,6 @@ class BotService:
 
     def api_notify_appeal_result(self, guild_id: str, user_id: str, case_id: str, accepted: bool, result=None):
         """Best-effort DM the user after the appeal has been resolved."""
-        raise NotImplementedError
-
-
-        """Publish a calendar event through the bot runtime without exposing Discord objects."""
         raise NotImplementedError
 
     def api_grant_verified(self, guild_id: str, user_id: str):
