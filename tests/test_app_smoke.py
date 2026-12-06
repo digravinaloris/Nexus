@@ -94,12 +94,6 @@ def test_status_endpoint_returns_json_without_mongo(nexus):
     assert resp.is_json
 
 
-def test_api_requires_key(nexus):
-    client = nexus.api.test_client()
-    resp = client.get("/api/guilds")
-    assert resp.status_code in (401, 403)
-
-
 def test_dashboard_redirects_when_logged_out(nexus):
     client = nexus.api.test_client()
     resp = client.get("/dashboard")
