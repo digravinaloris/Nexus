@@ -256,6 +256,36 @@ def test_dashboard_permissions_fail_closed_when_discord_is_unavailable(env, monk
     assert calls == [True]
 
 
+@pytest.mark.parametrize(
+    "permissions",
+    [
+        "9" * 5000,
+        str(1 << 64),
+        1 << 64,
+        -(1 << 64),
+    ],
+)
+def test_dashboard_permissions_ignore_out_of_range_bitfields(env, monkeypatch, permissions):
+    from flask import session
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return [
+                {"id": "123456789012345678", "permissions": permissions},
+                {"id": "123456789012345679", "permissions": "8"},
+            ]
+
+    monkeypatch.setattr(auth.requests, "get", lambda *args, **kwargs: Response())
+
+    with env.nexus.api.test_request_context("/dashboard"):
+        session["access_token"] = "valid-access-token"
+        assert auth.get_user_admin_guilds() == [
+            {"id": "123456789012345679", "permissions": "8"}
+        ]
+
+
 def test_dashboard_permissions_ignore_malformed_discord_guild_entries(env, monkeypatch):
     from flask import session
 
