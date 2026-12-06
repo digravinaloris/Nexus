@@ -319,7 +319,8 @@ class InProcessBotService(BotService):
             "auto_slowmode_duration_minutes", "warn_escalation_enabled",
             "warn_mute_threshold", "warn_mute_minutes", "warn_kick_threshold",
             "min_account_age_days", "antinuke_threshold",
-            "quarantine_suspicion_days", "quarantine_hold_minutes",
+            "quarantine_suspicion_days", "quarantine_hold_minutes", "remindme_enabled",
+            "serverinfo_visual_enabled", "banned_words", "banned_domains",
             "command_roles", "command_templates",
         }
         source = get_config(guild_id)
