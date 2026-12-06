@@ -138,7 +138,7 @@ class GitHubUpdates(commands.Cog):
             return False
         return True
 
-    async def post_release(self, guild_id, channel_id, release):
+    async def post_release(self, guild_id, channel_id, release, *, force=False):
         guild = self.bot.get_guild(int(guild_id))
         channel = guild.get_channel(int(channel_id)) if guild else None
         if channel is None:
@@ -155,13 +155,15 @@ class GitHubUpdates(commands.Cog):
         # Atomically claim this release before sending: webhook and polling can run
         # concurrently, so a read-then-send-then-write check can double announce.
         release_id = str(release["id"])
+        claim_query = {
+            "_id": STATE_ID,
+            "guild_id": str(guild_id),
+            "pending_release_id": {"$ne": release_id},
+        }
+        if not force:
+            claim_query["last_release_id"] = {"$ne": release_id}
         claim = self.state().update_one(
-            {
-                "_id": STATE_ID,
-                "guild_id": str(guild_id),
-                "last_release_id": {"$ne": release_id},
-                "pending_release_id": {"$ne": release_id},
-            },
+            claim_query,
             {"$set": {"pending_release_id": release_id}},
         )
         if getattr(claim, "matched_count", 0) != 1:
@@ -313,6 +315,56 @@ class GitHubUpdates(commands.Cog):
             "already_announced": "ℹ️ This release is already marked as announced, so I did not send a duplicate.",
             "already_pending": "ℹ️ An announcement for this release is already in progress. Try again shortly.",
             "channel_unavailable": "❌ The configured channel is unavailable. Check that it still exists and that I can view it.",
+        }
+        await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
+
+    @updates.command(name="resend", description="Force-resend the latest GitHub release announcement")
+    async def resend_latest(self, interaction: discord.Interaction, confirm: bool = False):
+        if not await self.owner_and_home_server(interaction):
+            return
+        if not confirm:
+            await interaction.response.send_message(
+                "⚠️ This will post the latest release again, even if it was already announced. "
+                "Run /updates resend with confirm: True to continue.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        state = self.state().find_one({"_id": STATE_ID, "guild_id": str(interaction.guild_id)})
+        if not state:
+            await interaction.followup.send("❌ Configure a channel first with /updates channel.", ephemeral=True)
+            return
+        try:
+            release = await asyncio.to_thread(fetch_latest_release)
+            if not release:
+                await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
+                return
+            result = await self.post_release(
+                state["guild_id"], state["channel_id"], release, force=True
+            )
+        except GitHubRateLimitError as exc:
+            await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
+            return
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "❌ Discord denied permission to send messages. Check View Channel and Send Messages.",
+                ephemeral=True,
+            )
+            return
+        except discord.NotFound:
+            await interaction.followup.send("❌ The configured channel no longer exists.", ephemeral=True)
+            return
+        except discord.HTTPException:
+            await interaction.followup.send("❌ Discord rejected the announcement. Check channel permissions and try again.", ephemeral=True)
+            return
+        except Exception:
+            await interaction.followup.send("❌ GitHub is temporarily unavailable. Please try again later.", ephemeral=True)
+            return
+        messages = {
+            "sent": "✅ Latest release resent successfully.",
+            "already_pending": "ℹ️ An announcement for this release is already in progress. Try again shortly.",
+            "channel_unavailable": "❌ The configured channel is unavailable. Check that it still exists and that I can view it.",
+            "already_announced": "ℹ️ This release is already announced.",
         }
         await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
 
