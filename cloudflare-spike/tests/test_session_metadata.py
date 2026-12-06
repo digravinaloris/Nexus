@@ -1808,6 +1808,8 @@ class SessionMetadataTests(unittest.TestCase):
 
 
     def test_session_cleanup_rejects_malformed_d1_result_sets(self):
+        missing = object()
+
         class Statement:
             def __init__(self, results):
                 self.results = results
@@ -1816,9 +1818,9 @@ class SessionMetadataTests(unittest.TestCase):
                 return self
 
             def all(self):
-                return {"results": self.results}
+                return {} if self.results is missing else {"results": self.results}
 
-        for results in (None, (), [{"session_hash": "a"}] * 3):
+        for results in (missing, None, (), [{"session_hash": "a"}] * 3):
             with self.subTest(results=results):
                 interface = D1SessionInterface(
                     db_getter=lambda: type(
