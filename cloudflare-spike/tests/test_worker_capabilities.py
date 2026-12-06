@@ -46,6 +46,8 @@ class WorkerCapabilityTests(unittest.TestCase):
             "api_record_audit",
             "api_claim_appeal_by_case",
             "dashboard_calendar_insert_event",
+            "dashboard_calendar_has_duplicate_event",
+            "dashboard_calendar_upcoming_events",
             "public_get_killswitch_token",
             "verify_mark_used",
             "api_handle_github_release",
