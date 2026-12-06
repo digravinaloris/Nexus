@@ -176,6 +176,7 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     class FakeGuild:
         def __init__(self, channel):
             self.channel = channel
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
 
         def get_channel(self, channel_id):
             return self.channel if channel_id == 2 else None
@@ -247,6 +248,9 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
             assert query["pending_release_id"] == {"$ne": "123"}
             return type("UpdateResult", (), {"matched_count": 0})()
 
+        def find_one(self, query):
+            return {}
+
     class FakeGuild:
         def get_channel(self, channel_id):
             return FakeTextChannel()
@@ -259,7 +263,7 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
 
     monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
     cog = github_updates.GitHubUpdates(FakeBot())
-    assert asyncio.run(cog.post_release("1", "2", sample_release())) is False
+    assert asyncio.run(cog.post_release("1", "2", sample_release())) == "already_pending"
 
 
 def test_fetch_latest_release_uses_optional_github_token(monkeypatch):
