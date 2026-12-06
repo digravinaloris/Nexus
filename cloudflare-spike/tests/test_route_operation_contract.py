@@ -1,7 +1,7 @@
 """Keep Worker route security contracts aligned with real Flask handlers.
 
-The AST check is intentionally limited to direct get_bot_service() calls. It
-does not claim transitive-helper coverage or behavioral parity.
+The AST check follows same-module helper calls to BotService operations. It
+does not trace imported helpers across modules or claim behavioral parity.
 """
 
 import ast
@@ -48,55 +48,74 @@ def _is_service_factory_call(node):
     )
 
 
-def _route_operations(route_node):
-    """Return direct BotService calls, including local service aliases."""
-    aliases = set()
+def _route_operations(route_node, function_index=None):
+    """Return BotService calls through same-module helpers and local aliases."""
+    function_index = function_index or {}
+    visited = set()
 
-    class AliasCollector(ast.NodeVisitor):
-        def visit_FunctionDef(self, node):
-            # A nested function has its own local namespace.
-            return
+    def visit_function(function):
+        if function.name in visited:
+            return set()
+        visited.add(function.name)
+        aliases = set()
+        helper_calls = set()
+        operations = set()
 
-        visit_AsyncFunctionDef = visit_FunctionDef
-        visit_Lambda = visit_FunctionDef
+        class FunctionScanner(ast.NodeVisitor):
+            def visit_FunctionDef(self, node):
+                # Nested functions have their own local namespace.
+                return
 
-        def visit_Assign(self, node):
-            if _is_service_factory_call(node.value):
-                for target in node.targets:
-                    aliases.update(_assigned_names(target))
-            self.generic_visit(node)
+            visit_AsyncFunctionDef = visit_FunctionDef
+            visit_Lambda = visit_FunctionDef
 
-        def visit_AnnAssign(self, node):
-            if _is_service_factory_call(node.value):
-                aliases.update(_assigned_names(node.target))
-            self.generic_visit(node)
+            def visit_Assign(self, node):
+                if _is_service_factory_call(node.value):
+                    for target in node.targets:
+                        aliases.update(_assigned_names(target))
+                self.generic_visit(node)
 
-    collector = AliasCollector()
-    for statement in route_node.body:
-        collector.visit(statement)
+            def visit_AnnAssign(self, node):
+                if _is_service_factory_call(node.value):
+                    aliases.update(_assigned_names(node.target))
+                self.generic_visit(node)
 
-    operations = set()
-    for statement in route_node.body:
-        for call in ast.walk(statement):
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
-                continue
-            receiver = call.func.value
-            if _is_service_factory_call(receiver) or (
-                isinstance(receiver, ast.Name) and receiver.id in aliases
-            ):
-                operations.add(call.func.attr)
-    return operations
+            def visit_Call(self, node):
+                if isinstance(node.func, ast.Attribute):
+                    receiver = node.func.value
+                    if _is_service_factory_call(receiver) or (
+                        isinstance(receiver, ast.Name) and receiver.id in aliases
+                    ):
+                        operations.add(node.func.attr)
+                elif isinstance(node.func, ast.Name):
+                    called_name = node.func.id
+                    if called_name in function_index and called_name != function.name:
+                        helper_calls.add(called_name)
+                self.generic_visit(node)
+
+        scanner = FunctionScanner()
+        for statement in function.body:
+            scanner.visit(statement)
+
+        for helper_name in sorted(helper_calls):
+            operations.update(visit_function(function_index[helper_name]))
+        return operations
+
+    return visit_function(route_node)
 
 
 def _route_operation_map():
-    """Return endpoint names mapped to direct BotService operations."""
+    """Return endpoint names mapped to same-module BotService operations."""
     endpoint_operations = {}
     for relative_path in ROUTE_MODULES:
         source_path = REPOSITORY_ROOT / relative_path
         tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
+        function_index = {
+            node.name: node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        for node in function_index.values():
             is_route = any(
                 isinstance(decorator, ast.Call)
                 and isinstance(decorator.func, ast.Attribute)
@@ -104,7 +123,7 @@ def _route_operation_map():
                 for decorator in node.decorator_list
             )
             if is_route:
-                endpoint_operations[node.name] = _route_operations(node)
+                endpoint_operations[node.name] = _route_operations(node, function_index)
     return endpoint_operations
 
 class WorkerRouteOperationContractTests(unittest.TestCase):
@@ -115,6 +134,45 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
             "    service.health_snapshot()\n"
         ).body[0]
         self.assertEqual(_route_operations(route), {"health_snapshot"})
+
+    def test_route_operation_scanner_follows_same_module_helpers(self):
+        module = ast.parse(
+            "def route():\n"
+            "    _load_snapshot()\n"
+            "def _load_snapshot():\n"
+            "    service = get_bot_service()\n"
+            "    service.api_roles_snapshot()\n"
+        )
+        functions = {
+            node.name: node
+            for node in module.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertEqual(
+            _route_operations(functions["route"], functions),
+            {"api_roles_snapshot"},
+        )
+
+    def test_route_operation_scanner_handles_recursive_helper_cycles(self):
+        module = ast.parse(
+            "def route():\n"
+            "    helper_a()\n"
+            "def helper_a():\n"
+            "    helper_b()\n"
+            "def helper_b():\n"
+            "    helper_a()\n"
+            "    service = get_bot_service()\n"
+            "    service.api_health_snapshot()\n"
+        )
+        functions = {
+            node.name: node
+            for node in module.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertEqual(
+            _route_operations(functions["route"], functions),
+            {"api_health_snapshot"},
+        )
 
     @classmethod
     def setUpClass(cls):
@@ -142,7 +200,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                 self.assertTrue(contract["data_classification"])
                 self.assertIsInstance(contract["operations"], frozenset)
 
-    def test_declared_operations_match_direct_flask_bot_service_calls(self):
+    def test_declared_operations_match_scanned_flask_bot_service_calls(self):
         for endpoint, contract in WORKER_ROUTE_CONTRACTS.items():
             with self.subTest(endpoint=endpoint):
                 self.assertEqual(
@@ -151,7 +209,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                     f"{endpoint} changed its direct BotService calls; review its contract",
                 )
 
-    def test_enabled_routes_use_only_supported_direct_bot_service_operations(self):
+    def test_enabled_routes_use_only_supported_scanned_bot_service_operations(self):
         for endpoint in sorted(self.worker_routes):
             unsupported = (
                 WORKER_ROUTE_CONTRACTS[endpoint]["operations"]
