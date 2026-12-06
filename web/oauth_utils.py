@@ -1,7 +1,6 @@
 """Pure OAuth PKCE and state-validation helpers shared by web handlers and tests."""
 import base64
 import hashlib
-import math
 import re
 
 OAUTH_STATE_MAX_AGE = 600
@@ -13,12 +12,11 @@ def create_code_challenge(code_verifier):
 
 
 def is_fresh_state_timestamp(created_at, now, max_age=OAUTH_STATE_MAX_AGE):
-    return (
-        not isinstance(created_at, bool)
-        and isinstance(created_at, (int, float))
-        and math.isfinite(created_at)
-        and -30 <= now - created_at <= max_age
-    )
+    if isinstance(created_at, bool) or not isinstance(created_at, (int, float)):
+        return False
+    # Compare against bounded endpoints: math.isfinite() converts arbitrary
+    # integers to float and raises OverflowError for sufficiently large values.
+    return now - max_age <= created_at <= now + 30
 
 
 def is_valid_code_verifier(verifier):
@@ -33,5 +31,5 @@ def is_valid_oauth_code(code):
     return (
         isinstance(code, str)
         and 1 <= len(code) <= 2048
-        and re.search(r"[\x00-\x20\x7f]", code) is None
+        and re.search(r"[\\x00-\\x20\\x7f]", code) is None
     )
