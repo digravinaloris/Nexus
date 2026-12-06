@@ -15,7 +15,6 @@ from web import github_webhook
 from web import public as web_public
 from web import verify as web_verify
 from web.csrf import register_csrf
-from web.rest_api import bp as rest_api_bp
 
 
 def create_web_app(
@@ -123,7 +122,6 @@ def create_web_app(
             )
         )
 
-    app.register_blueprint(rest_api_bp)
     web_auth.routes.register(app)
     web_public.routes.register(app)
     web_dashboard.routes.register(app)
