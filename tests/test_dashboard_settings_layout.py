@@ -28,3 +28,16 @@ def test_settings_navigation_targets_existing_sections():
 
     for section in ("automod", "protection", "channels", "quarantine", "verification", "lists", "language"):
         assert 'id="sec-' + section + '"' in template
+
+
+def test_dashboard_forms_use_async_saves_and_refined_controls():
+    template = (ROOT / "templates" / "settings.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    dashboard = (ROOT / "templates" / "_dashboard.html").read_text(encoding="utf-8")
+
+    assert template.count("data-nexus-async") == 7
+    assert "X-Nexus-Async" in dashboard
+    assert "nexus-action-toast" in dashboard
+    assert 'input[type="search"]' in layout
+    assert "color-mix(in srgb, var(--raspberry) 20%, transparent)" in layout
+    assert "button.is-loading" in layout
