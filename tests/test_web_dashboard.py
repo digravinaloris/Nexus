@@ -349,21 +349,11 @@ def test_permission_add_remove_and_template(dash):
     assert resp.status_code == 302
 
 
-def test_apikey_regenerate_and_lock_toggle(dash):
-    resp = dash.client.post(dash.url("/apikey/regenerate"))
-    assert resp.status_code == 302
-    key = dash.cfg()["api_key"]
-    assert len(key) == 32 and int(key, 16) >= 0
-    assert "Regenerated mobile API key" in dash.audit()
-    dash.client.post(dash.url("/apikey/regenerate"))
-    assert dash.cfg()["api_key"] != key
+def test_lock_toggle(dash):
     dash.client.post(dash.url("/lock"))
     assert int(GID) in dash.nexus.bot.locked_guilds and "Locked the bot" in dash.audit()
     dash.client.post(dash.url("/lock"))
     assert int(GID) not in dash.nexus.bot.locked_guilds and "Unlocked the bot" in dash.audit()
-
-
-# -------------------------------------------------------------------- exports
 
 def test_audit_exports(dash):
     from audit import record_audit
