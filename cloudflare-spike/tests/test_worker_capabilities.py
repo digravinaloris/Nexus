@@ -34,6 +34,13 @@ class WorkerCapabilityTests(unittest.TestCase):
         }
         self.assertEqual(WORKER_SUPPORTED_OPERATIONS, client_operations)
 
+    def test_removed_calendar_operations_are_not_allowlisted(self):
+        retired = {
+            "dashboard_calendar_has_duplicate_event",
+            "dashboard_calendar_upcoming_events",
+        }
+        self.assertTrue(retired.isdisjoint(WORKER_SUPPORTED_OPERATIONS))
+
     def test_every_allowlisted_operation_is_accepted(self):
         for method_name in sorted(WORKER_SUPPORTED_OPERATIONS):
             with self.subTest(method_name=method_name):
