@@ -374,40 +374,6 @@ class CloudflareFetchBotService:
                 or not 1 <= args[1] <= 100
             ):
                 raise ValueError("Invalid audit snapshot arguments")
-        elif method == "dashboard_calendar_has_duplicate_event":
-            if (
-                expected_type is not bool
-                or len(args) != 3
-                or not valid_id(args[0])
-                or not isinstance(args[1], str)
-                or not 1 <= len(args[1]) <= 100
-                or not isinstance(args[2], str)
-                or len(args[2]) > 64
-            ):
-                raise ValueError("Invalid calendar duplicate-check arguments")
-            try:
-                requested_at = datetime.datetime.fromisoformat(args[2].replace("Z", "+00:00"))
-            except ValueError as exc:
-                raise ValueError("Invalid calendar duplicate-check timestamp") from exc
-            if requested_at.tzinfo is None:
-                raise ValueError("Calendar duplicate-check timestamp must be timezone-aware")
-        elif method == "dashboard_calendar_upcoming_events":
-            if (
-                expected_type is not list
-                or len(args) != 3
-                or not valid_id(args[0])
-                or not isinstance(args[1], str)
-                or len(args[1]) > 64
-                or type(args[2]) is not int
-                or not 1 <= args[2] <= 50
-            ):
-                raise ValueError("Invalid dashboard calendar arguments")
-            try:
-                requested_at = datetime.datetime.fromisoformat(args[1].replace("Z", "+00:00"))
-            except ValueError as exc:
-                raise ValueError("Invalid dashboard calendar timestamp") from exc
-            if requested_at.tzinfo is None:
-                raise ValueError("Dashboard calendar timestamp must be timezone-aware")
         elif method == "dashboard_sanction_stats_snapshot":
             if (
                 expected_type is not list
@@ -928,39 +894,6 @@ class CloudflareFetchBotService:
                 or len(json.dumps(result, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 64 * 1024
             ):
                 raise CloudflareBotServiceError("Internal BotService returned invalid audit snapshot")
-        if method == "dashboard_calendar_upcoming_events":
-            def valid_calendar_event(item):
-                if (
-                    not isinstance(item, dict)
-                    or set(item) != {"_id", "guild_id", "title", "description", "role_id", "starts_at", "timezone", "time_set"}
-                    or not isinstance(item["_id"], str)
-                    or re.fullmatch(r"[0-9a-fA-F]{24}", item["_id"]) is None
-                    or item["guild_id"] != args[0]
-                    or not isinstance(item["title"], str)
-                    or not 1 <= len(item["title"]) <= 100
-                    or not isinstance(item["description"], str)
-                    or len(item["description"]) > 1000
-                    or not valid_id(item["role_id"])
-                    or not isinstance(item["starts_at"], str)
-                    or not isinstance(item["timezone"], str)
-                    or not 1 <= len(item["timezone"]) <= 64
-                    or type(item["time_set"]) is not bool
-                ):
-                    return False
-                try:
-                    stamp = datetime.datetime.fromisoformat(item["starts_at"].replace("Z", "+00:00"))
-                except ValueError:
-                    return False
-                return stamp.tzinfo is not None
-            if (
-                not isinstance(result, list)
-                or len(result) > args[2]
-                or not all(valid_calendar_event(item) for item in result)
-                or any(result[i]["starts_at"] > result[i + 1]["starts_at"] for i in range(len(result) - 1))
-                or len({item["_id"] for item in result}) != len(result)
-                or len(json.dumps(result, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 60 * 1024
-            ):
-                raise CloudflareBotServiceError("Internal BotService returned invalid dashboard calendar events")
         if method == "dashboard_overview_snapshot" and result is not None:
             permission_keys = {"administrator", "manage_guild", "ban_members", "kick_members", "manage_roles"}
             def valid_overview_channel(item):
@@ -1061,7 +994,7 @@ class CloudflareFetchBotService:
             ):
                 raise CloudflareBotServiceError("Internal BotService returned invalid dashboard settings")
         if method == "dashboard_config_snapshot":
-            allowed = {"guild_id", "logs_channel", "autorole", "language", "tickets_enabled", "ticket_category_id", "appeal_channel_id", "boost_channel_id", "member_count_channel_id", "welcome_channel_id", "welcome_banner_enabled", "verification_enabled", "verified_role_id", "unverified_role_id", "quarantine_enabled", "quarantine_role_id", "quarantine_channel_id", "trap_channel_enabled", "trap_channel_id", "jtc_channel_id", "detailed_logs_enabled", "antinuke_enabled", "weekly_digest_enabled", "log_dashboard_actions", "anti_link_global_enabled", "anti_mention_spam_enabled", "anti_media_flood_enabled", "auto_slowmode_enabled", "anti_doxx_enabled", "raid_pattern_alert_enabled", "auto_translate_enabled", "remindme_enabled", "serverinfo_visual_enabled", "automod_spam_count", "automod_spam_window", "automod_caps_ratio", "automod_raid_count", "automod_raid_window", "mention_spam_threshold", "media_flood_count", "media_flood_window", "auto_slowmode_threshold", "auto_slowmode_window", "auto_slowmode_seconds", "auto_slowmode_duration_minutes", "warn_escalation_enabled", "warn_mute_threshold", "warn_mute_minutes", "warn_kick_threshold", "min_account_age_days", "antinuke_threshold", "quarantine_suspicion_days", "quarantine_hold_minutes", "banned_words", "banned_domains", "calendar_timezone", "calendar_channel_id", "calendar_manager_role_ids", "command_roles", "command_templates"}
+            allowed = {"guild_id", "logs_channel", "autorole", "language", "tickets_enabled", "ticket_category_id", "appeal_channel_id", "boost_channel_id", "member_count_channel_id", "welcome_channel_id", "welcome_banner_enabled", "verification_enabled", "verified_role_id", "unverified_role_id", "quarantine_enabled", "quarantine_role_id", "quarantine_channel_id", "trap_channel_enabled", "trap_channel_id", "jtc_channel_id", "detailed_logs_enabled", "antinuke_enabled", "weekly_digest_enabled", "log_dashboard_actions", "anti_link_global_enabled", "anti_mention_spam_enabled", "anti_media_flood_enabled", "auto_slowmode_enabled", "anti_doxx_enabled", "raid_pattern_alert_enabled", "remindme_enabled", "serverinfo_visual_enabled", "automod_spam_count", "automod_spam_window", "automod_caps_ratio", "automod_raid_count", "automod_raid_window", "mention_spam_threshold", "media_flood_count", "media_flood_window", "auto_slowmode_threshold", "auto_slowmode_window", "auto_slowmode_seconds", "auto_slowmode_duration_minutes", "warn_escalation_enabled", "warn_mute_threshold", "warn_mute_minutes", "warn_kick_threshold", "min_account_age_days", "antinuke_threshold", "quarantine_suspicion_days", "quarantine_hold_minutes", "banned_words", "banned_domains", "command_roles", "command_templates"}
             forbidden = ("secret", "token", "webhook", "api_key", "password", "cookie", "credential")
             def safe_value(value, depth=0):
                 if depth > 6: return False
@@ -1071,7 +1004,7 @@ class CloudflareFetchBotService:
                 return False
             def valid_mapping(value, role_ids=False):
                 return isinstance(value, dict) and len(value) <= 100 and all(isinstance(k, str) and 0 < len(k) <= 100 and isinstance(v, list) and len(v) <= 100 and all((isinstance(x, str) and len(x) <= 100) or (role_ids and type(x) is int and 0 < x < 2**64) for x in v) for k, v in value.items())
-            lists = {"banned_words", "banned_domains", "calendar_manager_role_ids"}
+            lists = {"banned_words", "banned_domains"}
             scalars = allowed - lists - {"guild_id", "command_roles", "command_templates"}
             if (not isinstance(result, dict) or not set(result).issubset(allowed) or result.get("guild_id") != args[0]
                 or any(not isinstance(result[k], list) or len(result[k]) > 1000 or not all(isinstance(v, str) and len(v) <= 253 for v in result[k]) for k in lists if k in result)
@@ -1099,7 +1032,7 @@ class CloudflareFetchBotService:
                 "media_flood_window", "auto_slowmode_enabled", "auto_slowmode_threshold",
                 "auto_slowmode_window", "auto_slowmode_seconds",
                 "auto_slowmode_duration_minutes", "anti_doxx_enabled",
-                "raid_pattern_alert_enabled", "auto_translate_enabled", "remindme_enabled",
+                "raid_pattern_alert_enabled", "remindme_enabled",
                 "serverinfo_visual_enabled", "trap_channel_enabled", "trap_channel_id",
                 "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
                 "automod_raid_count", "automod_raid_window", "warn_escalation_enabled",
@@ -1367,29 +1300,6 @@ class CloudflareFetchBotService:
         if any(normalized[i]["timestamp"] < normalized[i + 1]["timestamp"] for i in range(len(normalized) - 1)):
             raise CloudflareBotServiceError("BotService returned an invalid response")
         return normalized
-
-    def dashboard_calendar_has_duplicate_event(self, guild_id: str, title: str, starts_at) -> bool:
-        if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:
-            raise ValueError("Invalid guild ID")
-        if not isinstance(title, str) or not 1 <= len(title) <= 100:
-            raise ValueError("Invalid calendar event title")
-        if not isinstance(starts_at, datetime.datetime) or starts_at.tzinfo is None:
-            raise ValueError("Calendar event time must be timezone-aware")
-        timestamp = starts_at.astimezone(datetime.timezone.utc).isoformat()
-        return self._dispatch("dashboard_calendar_has_duplicate_event", [guild_id, title, timestamp], bool)
-
-    def dashboard_calendar_upcoming_events(self, guild_id: str, now, limit: int = 50) -> list:
-        if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:
-            raise ValueError("Invalid guild ID")
-        if not isinstance(now, datetime.datetime) or now.tzinfo is None:
-            raise ValueError("Calendar snapshot time must be timezone-aware")
-        if type(limit) is not int or not 1 <= limit <= 50:
-            raise ValueError("Invalid calendar snapshot limit")
-        timestamp = now.astimezone(datetime.timezone.utc).isoformat()
-        result = self._dispatch("dashboard_calendar_upcoming_events", [guild_id, timestamp, limit], list)
-        for item in result:
-            item["starts_at"] = datetime.datetime.fromisoformat(item["starts_at"].replace("Z", "+00:00"))
-        return result
 
     def dashboard_overview_snapshot(self, guild_id: str, ticket_category_id: str | None = None) -> dict | None:
         args = [guild_id] if ticket_category_id is None else [guild_id, ticket_category_id]
