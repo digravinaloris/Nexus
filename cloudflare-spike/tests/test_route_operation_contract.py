@@ -24,7 +24,6 @@ ROUTE_MODULES = (
     "web/auth.py",
     "web/dashboard.py",
     "web/public.py",
-    "web/rest_api.py",
     "web/verify.py",
     "web/github_webhook.py",
 )
