@@ -117,6 +117,51 @@ def test_ciphertext_is_bound_to_the_discord_user_id():
         store.get_discord_refresh_token("223456789012345678")
 
 
+
+def test_pending_link_secrets_are_encrypted_and_state_is_one_time():
+    store, collection = make_store()
+    pending = collection.database["account_link_pending"]
+    state = "s" * 48
+    nonce = "n" * 48
+    verifier = "v" * 64
+    store.create_pending_google_link(
+        DISCORD_ID, state, nonce, verifier, "refresh-secret"
+    )
+    record = pending.find_one({})
+    assert state not in repr(record)
+    assert nonce not in repr(record)
+    assert verifier not in repr(record)
+    assert "refresh-secret" not in repr(record)
+    import hashlib
+    assert store.get_pending_google_nonce_digest(state) == hashlib.sha256(
+        nonce.encode("ascii")
+    ).hexdigest()
+    assert store.complete_pending_google_link(state, ISSUER, GOOGLE_SUB) == DISCORD_ID
+    assert store.complete_pending_google_link(state, ISSUER, GOOGLE_SUB) is None
+    assert store.get_discord_refresh_token(DISCORD_ID) == "refresh-secret"
+
+
+def test_pending_link_expires_and_cannot_be_consumed():
+    from datetime import datetime, timezone, timedelta
+    store, collection = make_store()
+    pending = collection.database["account_link_pending"]
+    state = "expired-state-" + ("x" * 40)
+    store.create_pending_google_link(
+        DISCORD_ID, state, "n" * 48, "v" * 64, "refresh-secret"
+    )
+    pending.update_one({}, {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}})
+    assert store.get_pending_google_nonce_digest(state) is None
+    assert store.complete_pending_google_link(state, ISSUER, GOOGLE_SUB) is None
+
+
+def test_pending_link_rejects_replayed_state_and_bad_inputs():
+    store, _ = make_store()
+    with pytest.raises(ValueError):
+        store.create_pending_google_link(DISCORD_ID, "short", "n" * 48, "v" * 64, "refresh")
+    with pytest.raises(ValueError):
+        store.create_pending_google_link(DISCORD_ID, "s" * 48, "n" * 48, "bad verifier", "refresh")
+
+
 def test_unlink_removes_the_complete_link_record():
     store, collection = make_store()
     store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")

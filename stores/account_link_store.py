@@ -6,10 +6,12 @@ the in-process adapter. No plaintext Discord refresh token is persisted.
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import binascii
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -54,6 +56,7 @@ class AccountLinkStore:
 
     def __init__(self, collection=None, encryption_key: Optional[str] = None):
         self._collection = collection if collection is not None else col.account_links
+        self._pending_collection = self._collection.database["account_link_pending"]
         if encryption_key is None:
             import os
             encryption_key = os.environ.get("DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY", "")
@@ -116,6 +119,106 @@ class AccountLinkStore:
             unique=True,
             name="uniq_google_identity",
         )
+        self._pending_collection.create_index(
+            "state_digest", unique=True, name="uniq_google_link_state"
+        )
+        self._pending_collection.create_index(
+            "expires_at", expireAfterSeconds=0, name="ttl_google_link_pending"
+        )
+
+    @staticmethod
+    def _state_digest(state):
+        if (not isinstance(state, str) or not 32 <= len(state) <= 256
+                or not state.isascii() or any(ord(char) < 33 or ord(char) > 126 for char in state)):
+            raise ValueError("Invalid Google link state")
+        return hashlib.sha256(state.encode("ascii")).hexdigest()
+
+    @staticmethod
+    def _pending_aad(discord_user_id, state_digest):
+        return f"nexus:google-link-pending:v1:{discord_user_id}:{state_digest}".encode("ascii")
+
+    def create_pending_google_link(
+        self, discord_user_id, state, nonce, code_verifier, refresh_token, expires_in=600
+    ):
+        """Store a one-time OAuth attempt; every secret remains encrypted at rest."""
+        if not isinstance(discord_user_id, str) or not _DISCORD_ID_RE.fullmatch(discord_user_id):
+            raise ValueError("Invalid Discord user ID")
+        if (not isinstance(nonce, str) or not 32 <= len(nonce) <= 256
+                or not nonce.isascii() or any(ord(char) < 33 or ord(char) > 126 for char in nonce)):
+            raise ValueError("Invalid Google OIDC nonce")
+        if (not isinstance(code_verifier, str) or not 43 <= len(code_verifier) <= 128
+                or re.fullmatch(r"[A-Za-z0-9._~-]+", code_verifier) is None):
+            raise ValueError("Invalid Google PKCE verifier")
+        if type(expires_in) is not int or not 60 <= expires_in <= 900:
+            raise ValueError("Invalid pending-link lifetime")
+        digest = self._state_digest(state)
+        payload = json.dumps({
+            "discord_refresh_token": refresh_token,
+            "nonce": nonce,
+            "code_verifier": code_verifier,
+        }, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+        nonce_bytes = secrets.token_bytes(12)
+        ciphertext = self._cipher.encrypt(
+            nonce_bytes, payload, self._pending_aad(discord_user_id, digest)
+        )
+        now = datetime.now(timezone.utc)
+        self._pending_collection.insert_one({
+            "state_digest": digest,
+            "discord_user_id": discord_user_id,
+            "nonce_digest": hashlib.sha256(nonce.encode("ascii")).hexdigest(),
+            "payload": {
+                "version": 1,
+                "nonce": base64.urlsafe_b64encode(nonce_bytes).decode("ascii").rstrip("="),
+                "ciphertext": base64.urlsafe_b64encode(ciphertext).decode("ascii").rstrip("="),
+            },
+            "created_at": now,
+            "expires_at": now + timedelta(seconds=expires_in),
+        })
+        return digest
+
+    def get_pending_google_nonce_digest(self, state):
+        """Return only a hash for callback nonce comparison, never OAuth secrets."""
+        digest = self._state_digest(state)
+        record = self._pending_collection.find_one(
+            {"state_digest": digest, "expires_at": {"$gt": datetime.now(timezone.utc)}},
+            {"nonce_digest": 1},
+        )
+        return record.get("nonce_digest") if record else None
+
+    def complete_pending_google_link(self, state, google_issuer, google_subject):
+        """Atomically consume the state and finalize the account link exactly once."""
+        digest = self._state_digest(state)
+        record = self._pending_collection.find_one_and_delete({
+            "state_digest": digest,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        if not record:
+            return None
+        try:
+            envelope = record["payload"]
+            if not isinstance(envelope, dict) or envelope.get("version") != 1:
+                raise ValueError("Unsupported pending payload")
+            nonce_bytes = base64.urlsafe_b64decode(
+                envelope["nonce"] + "=" * (-len(envelope["nonce"]) % 4)
+            )
+            ciphertext = base64.urlsafe_b64decode(
+                envelope["ciphertext"] + "=" * (-len(envelope["ciphertext"]) % 4)
+            )
+            payload = json.loads(self._cipher.decrypt(
+                nonce_bytes, ciphertext,
+                self._pending_aad(record["discord_user_id"], digest),
+            ).decode("ascii"))
+        except Exception as exc:
+            raise AccountLinkIntegrityError("Pending Google link could not be authenticated") from exc
+        if not isinstance(payload, dict) or set(payload) != {
+            "discord_refresh_token", "nonce", "code_verifier"
+        }:
+            raise AccountLinkIntegrityError("Invalid pending Google link payload")
+        self.link_google_account(
+            record["discord_user_id"], google_issuer, google_subject,
+            payload["discord_refresh_token"],
+        )
+        return record["discord_user_id"]
 
     def link_google_account(self, discord_user_id, google_issuer, google_subject, refresh_token):
         """Create or refresh the same existing link; never silently replace identities."""

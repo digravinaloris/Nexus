@@ -47,6 +47,19 @@ class InProcessBotService(BotService):
             self._account_link_store = AccountLinkStore()
         return self._account_link_store
 
+    def account_create_pending_google_link(self, discord_user_id: str, state: str, nonce: str, code_verifier: str, discord_refresh_token: str) -> str:
+        return self._get_account_link_store().create_pending_google_link(
+            discord_user_id, state, nonce, code_verifier, discord_refresh_token
+        )
+
+    def account_pending_google_nonce_digest(self, state: str) -> Optional[str]:
+        return self._get_account_link_store().get_pending_google_nonce_digest(state)
+
+    def account_complete_pending_google_link(self, state: str, google_issuer: str, google_subject: str) -> Optional[str]:
+        return self._get_account_link_store().complete_pending_google_link(
+            state, google_issuer, google_subject
+        )
+
     def account_link_google(self, discord_user_id: str, google_issuer: str, google_subject: str, discord_refresh_token: str) -> None:
         self._get_account_link_store().link_google_account(
             discord_user_id, google_issuer, google_subject, discord_refresh_token
