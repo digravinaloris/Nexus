@@ -6,6 +6,7 @@ vient de `core.bot`). Les routes sont enregistrées sur l'app par main.py via
 `routes.register(api)` en gardant les noms d'endpoints d'origine (cf. web/routing.py).
 """
 from functools import wraps
+import datetime
 import re
 import secrets
 import time
@@ -193,6 +194,70 @@ def dash_guild_admin_required(f):
 
 @routes.route("/login")
 def dash_login():
+    """Render the public login/landing page and, for authenticated users, server selection."""
+    user = session.get("dash_user")
+    expires_at = session.get("token_expires_at")
+    access_token = session.get("access_token")
+    authenticated = (
+        isinstance(user, dict)
+        and isinstance(user.get("id"), str)
+        and re.fullmatch(r"\\d{17,20}", user.get("id", "")) is not None
+        and isinstance(access_token, str)
+        and bool(access_token)
+        and is_finite_number(expires_at)
+        and time.time() < expires_at <= time.time() + 100 * 365 * 24 * 60 * 60
+    )
+    guilds = []
+    server_error = None
+    login_history = []
+    avatar_url = None
+    if authenticated:
+        user_id = user["id"]
+        avatar_hash = user.get("avatar")
+        if isinstance(avatar_hash, str) and re.fullmatch(r"[A-Za-z0-9_]{1,128}", avatar_hash):
+            avatar_url = f"https://cdn.discordapp.com/avatars/{user_id}/{avatar_hash}.png?size=128"
+        else:
+            avatar_url = f"https://cdn.discordapp.com/embed/avatars/{int(user_id) % 6}.png"
+        admin_guilds = get_user_admin_guilds()
+        if admin_guilds is None:
+            server_error = "Unable to load your Discord servers. Please retry." if current_app.config.get("LANGUAGE", "en") == "en" else "Impossible de charger vos serveurs Discord. Réessayez."
+        else:
+            bot_guild_ids = set(get_bot_service().available_guild_ids([guild["id"] for guild in admin_guilds]))
+            guilds = [guild for guild in admin_guilds if guild["id"] in bot_guild_ids]
+        try:
+            records = get_bot_service().api_audit_snapshot("global", limit=100)
+            login_history = [
+                {
+                    "action": record.get("action", "Dashboard login"),
+                    "timestamp": (
+                        record["timestamp"].astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                        if isinstance(record.get("timestamp"), datetime.datetime)
+                        else "—"
+                    ),
+                }
+                for record in records
+                if isinstance(record, dict)
+                and record.get("actor_id") == user_id
+                and record.get("action") == "Dashboard login"
+            ][:5]
+        except Exception:
+            # Login history is best-effort; it must never block access to the dashboard.
+            login_history = []
+    else:
+        user = None
+    return render_template(
+        "login.html",
+        user=user,
+        authenticated=authenticated,
+        avatar_url=avatar_url,
+        guilds=guilds,
+        server_error=server_error,
+        login_history=login_history,
+    )
+
+
+@routes.route("/login/discord")
+def dash_login_discord():
     client_id, _client_secret, redirect_uri = _oauth_config()
     if not client_id or not redirect_uri:
         return jsonify({"error": "Discord OAuth is not configured"}), 503
@@ -355,7 +420,16 @@ def dash_callback():
     session["dash_user"] = user_data
     session["csrf_token"] = secrets.token_urlsafe(32)
 
-    return redirect(url_for("dash_home"))
+    try:
+        user_name = user_data.get("global_name") or user_data.get("username") or "Discord user"
+        get_bot_service().api_record_audit(
+            "global", user_id, user_name, "Dashboard login", "Discord OAuth"
+        )
+    except Exception:
+        # Authentication success must not depend on audit storage availability.
+        pass
+
+    return redirect(url_for("dash_login"))
 
 
 @routes.route("/logout", methods=["POST"])
