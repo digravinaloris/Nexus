@@ -95,3 +95,17 @@ def test_email_is_not_part_of_the_resolved_identity():
         expected_nonce_digest=nonce_digest(claims), now=2_000_000_000,
     )
     assert first == second
+
+
+
+def test_multiple_audiences_require_matching_authorized_party():
+    claims = valid_claims()
+    claims["aud"] = ["google-client-id", "another-client"]
+    claims.pop("azp")
+    with pytest.raises(GoogleIdentityError, match="authorized party"):
+        validate_google_id_token_claims(
+            claims,
+            audience="google-client-id",
+            expected_nonce_digest=nonce_digest(claims),
+            now=2_000_000_000,
+        )

@@ -183,6 +183,7 @@ def _complete_google_login(state, code, service):
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             timeout=10,
+            allow_redirects=False,
         )
         if response.status_code != 200:
             return "Google token exchange failed", 400

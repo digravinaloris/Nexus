@@ -53,7 +53,10 @@ def validate_google_id_token_claims(
     if audience not in audiences:
         raise GoogleIdentityError("Google token was issued for another client")
     authorized_party = claims.get("azp")
-    if authorized_party is not None and authorized_party != audience:
+    if (
+        (len(audiences) > 1 and authorized_party != audience)
+        or (authorized_party is not None and authorized_party != audience)
+    ):
         raise GoogleIdentityError("Invalid Google authorized party")
 
     current_time = time.time() if now is None else now
