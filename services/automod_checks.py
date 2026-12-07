@@ -10,7 +10,7 @@ SPAM_MESSAGE_COUNT = 10
 SPAM_WINDOW_SECONDS = 5
 RAID_JOIN_COUNT = 5
 RAID_WINDOW_SECONDS = 10
-INVITE_LINK_RE = re.compile(r"(discord\\.gg/|discord(?:app)?\\.com/invite/)", re.IGNORECASE)
+INVITE_LINK_RE = re.compile(r"(discord\.gg/|discord(?:app)?\.com/invite/)", re.IGNORECASE)
 
 # Bound both the number of tracked identities and the events retained per identity.
 # These are process-local safety limits; detection thresholds remain configuration-driven.
