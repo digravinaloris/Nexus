@@ -21,6 +21,37 @@ class AccountBotService:
     def account_create_pending_google_link(self, *args):
         self.pending = args
 
+    def account_create_pending_google_login(self, *args):
+        self.pending_login = args
+
+    def account_pending_google_login_nonce_digest(self, state):
+        return hashlib.sha256(b"pending-nonce").hexdigest() if state == "google-login-state" else None
+
+    def account_pending_google_login_code_verifier(self, state):
+        return "v" * 64 if state == "google-login-state" else None
+
+    def account_consume_pending_google_login(self, state):
+        return state == "google-login-state"
+
+    def account_resolve_google_identity(self, issuer, subject):
+        if issuer == "https://accounts.google.com" and subject == "verified-google-subject":
+            return "123456789012345678"
+        return None
+
+    def account_refresh_discord_credentials(self, discord_user_id, client_id, client_secret):
+        return {
+            "access_token": "restored-discord-access",
+            "expires_in": 3600,
+            "user": {"id": discord_user_id, "username": "loris"},
+        }
+
+    def account_unlink_google_for_discord_user(self, discord_user_id):
+        self.unlinked = discord_user_id
+        return True
+
+    def api_record_audit(self, *args, **kwargs):
+        return None
+
     def account_pending_google_discord_user_id(self, state):
         return "123456789012345678" if state == "pending-state" else None
 
@@ -209,3 +240,107 @@ def test_unlink_requires_csrf_and_fresh_discord_authorization():
     params = parse_qs(urlparse(response.headers["Location"]).query)
     assert params["prompt"] == ["consent"]
     assert params["scope"] == ["identify"]
+
+
+
+def test_google_login_start_creates_server_side_pkce_challenge():
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+        },
+        bot_service=service,
+    )
+    response = app.test_client().get("/login/google")
+    assert response.status_code == 302
+    target = urlparse(response.headers["Location"])
+    assert target.netloc == "accounts.google.com"
+    params = parse_qs(target.query)
+    assert params["scope"] == ["openid"]
+    assert params["code_challenge_method"] == ["S256"]
+    assert service.pending_login[2] == params["nonce"][0] or len(service.pending_login[2]) >= 43
+
+
+def test_google_login_callback_restores_existing_discord_identity(monkeypatch):
+    from web import account
+
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_CLIENT_ID": "discord-client",
+            "DISCORD_CLIENT_SECRET": "discord-secret",
+            "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
+        },
+        bot_service=service,
+    )
+    monkeypatch.setattr(
+        account,
+        "verify_google_id_token",
+        lambda token, **kwargs: {
+            "issuer": "https://accounts.google.com",
+            "subject": "verified-google-subject",
+        },
+    )
+    client = app.test_client()
+    response = client.get(
+        "/account/google/callback?state=google-login-state&code=google-code"
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/login")
+    with client.session_transaction() as state:
+        assert state["dash_user"]["id"] == "123456789012345678"
+        assert state["access_token"] == "restored-discord-access"
+
+
+def test_google_login_button_is_shown_only_when_google_is_configured():
+    app = make_app()
+    response = app.test_client().get("/login")
+    assert b"Continue with Google" not in response.data
+    configured = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+        },
+        bot_service=AccountBotService(),
+    )
+    response = configured.test_client().get("/login")
+    assert b"Continue with Google" in response.data
+
+
+def test_unlink_callback_removes_link_only_after_same_discord_identity_is_confirmed():
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_CLIENT_ID": "discord-client",
+            "DISCORD_CLIENT_SECRET": "discord-secret",
+            "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
+            "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
+        },
+        bot_service=service,
+    )
+    client = app.test_client()
+    verifier = secrets.token_urlsafe(64)
+    with client.session_transaction() as state:
+        state["oauth_state"] = "discord-unlink-state"
+        state["oauth_state_created_at"] = time.time()
+        state["oauth_code_verifier"] = verifier
+        state["oauth_intent"] = "google_unlink"
+        state["link_discord_user_id"] = "123456789012345678"
+    response = client.get("/callback?state=discord-unlink-state&code=discord-code")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/account")
+    assert service.unlinked == "123456789012345678"
