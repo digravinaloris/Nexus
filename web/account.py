@@ -104,7 +104,7 @@ def _start_discord_reauthorization(intent):
         "client_id": discord_client_id,
         "redirect_uri": discord_redirect,
         "response_type": "code",
-        "scope": "identify guilds" if intent == "google_link" else "identify",
+        "scope": "identify guilds",
         "state": state,
         "code_challenge": create_code_challenge(verifier),
         "code_challenge_method": "S256",

@@ -245,7 +245,7 @@ def test_unlink_requires_csrf_and_fresh_discord_authorization():
     assert response.status_code == 302
     params = parse_qs(urlparse(response.headers["Location"]).query)
     assert params["prompt"] == ["consent"]
-    assert params["scope"] == ["identify"]
+    assert params["scope"] == ["identify guilds"]
 
 
 
