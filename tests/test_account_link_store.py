@@ -181,7 +181,7 @@ def test_pending_google_login_is_encrypted_purpose_scoped_and_one_time():
     nonce = "google-login-nonce-0123456789abcdef"
     verifier = "v" * 64
     digest = store.create_pending_google_login(state, nonce, verifier)
-    record = collection.find_one({"state_digest": digest})
+    record = collection.database["account_link_pending"].find_one({"state_digest": digest})
     assert record["purpose"] == "login"
     assert nonce not in repr(record)
     assert verifier not in repr(record)
