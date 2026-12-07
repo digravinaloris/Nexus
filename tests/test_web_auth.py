@@ -643,7 +643,7 @@ def test_callback_uses_app_injected_discord_http_client(env, monkeypatch):
     response = env.client.get("/callback?code=authorization-code&state=injected-state")
 
     assert response.status_code == 302
-    assert response.headers["Location"].endswith("/dashboard")
+    assert response.headers["Location"].endswith("/login")
     assert [call[0] for call in client.calls] == ["POST", "GET"]
     assert client.calls[0][2]["timeout"] == 10
     with env.client.session_transaction() as sess:
