@@ -1,0 +1,112 @@
+{% extends "_layout.html" %}
+{% block title %}Nexus — {{ 'Control your Discord server' if lang() == 'en' else 'Gérez votre serveur Discord' }}{% endblock %}
+{% block extra_head %}
+<style>
+  .login-page { min-height:100vh; display:flex; flex-direction:column; }
+  .login-nav { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:22px clamp(18px,5vw,72px); border-bottom:1px solid var(--line); }
+  .login-brand { display:flex; align-items:center; gap:12px; font-size:21px; font-weight:800; letter-spacing:-.05em; }
+  .login-logo { width:42px; height:42px; display:grid; place-items:center; border:1px solid #2563eb66; border-radius:14px; background:#071326; box-shadow:0 0 28px #2563eb22; animation:nexus-logo-pulse 3.2s ease-in-out infinite; }
+  .login-logo img { width:30px; height:30px; object-fit:contain; }
+  @keyframes nexus-logo-pulse { 0%,100% { box-shadow:0 0 18px #2563eb1a; transform:translateY(0); } 50% { box-shadow:0 0 34px #2563eb55; transform:translateY(-2px); } }
+  .login-nav-note { color:var(--muted); font-size:12px; }
+  .login-main { width:min(1120px,calc(100% - 40px)); margin:auto; padding:clamp(44px,8vh,92px) 0; display:grid; grid-template-columns:minmax(0,1.05fr) minmax(320px,.8fr); gap:clamp(30px,7vw,90px); align-items:center; }
+  .login-eyebrow { color:#60a5fa; text-transform:uppercase; font-size:11px; font-weight:800; letter-spacing:.17em; }
+  .login-title { margin:18px 0 16px; max-width:650px; font-size:clamp(42px,6.2vw,72px); line-height:.99; letter-spacing:-.075em; font-weight:850; }
+  .login-title span { color:#60a5fa; }
+  .login-copy { max-width:54ch; color:var(--muted); font-size:16px; line-height:1.75; }
+  .login-features { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:34px; }
+  .login-feature { padding:16px; border:1px solid var(--line); border-radius:13px; background:#050505; }
+  .login-feature strong { display:block; font-size:13px; margin-bottom:5px; }
+  .login-feature span { color:var(--muted); font-size:12px; line-height:1.55; }
+  .login-card { padding:clamp(22px,3vw,34px); border:1px solid #26364f; border-radius:20px; background:#05070b; box-shadow:0 24px 80px #00000088; }
+  .login-card h2 { font-size:22px; letter-spacing:-.04em; }
+  .login-card-copy { margin:8px 0 24px; color:var(--muted); font-size:13px; line-height:1.6; }
+  .discord-login { width:100%; min-height:50px; display:flex; align-items:center; justify-content:center; gap:10px; padding:13px 18px; border:1px solid #3b82f6; border-radius:12px; background:#2563eb; color:#fff; font-size:14px; font-weight:750; transition:background .18s,border-color .18s,transform .18s; }
+  .discord-login:hover { background:#1d4ed8; border-color:#60a5fa; transform:translateY(-1px); }
+  .login-discord-icon { width:20px; height:20px; }
+  .login-security { display:flex; align-items:flex-start; gap:9px; margin-top:18px; color:var(--muted); font-size:11px; line-height:1.6; }
+  .login-security b { color:#60a5fa; }
+  .login-user { display:flex; align-items:center; gap:13px; padding:15px; border:1px solid var(--line); border-radius:13px; background:#090b10; margin-bottom:20px; }
+  .login-user img { width:48px; height:48px; border-radius:50%; border:1px solid #3b82f6; }
+  .login-user strong { display:block; font-size:14px; }
+  .login-user span { color:var(--muted); font-size:12px; }
+  .login-server-list { display:grid; gap:9px; margin-top:14px; }
+  .login-server { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:11px; background:#090b10; transition:border-color .15s,background .15s; }
+  .login-server:hover { border-color:#3b82f6; background:#0a1220; }
+  .login-server strong { display:block; font-size:13px; }
+  .login-server small { color:var(--muted); font-size:10px; }
+  .login-server-arrow { color:#60a5fa; font-size:20px; }
+  .login-empty { padding:16px; border:1px dashed var(--line); border-radius:11px; color:var(--muted); font-size:12px; line-height:1.6; }
+  .login-history { margin-top:22px; padding-top:18px; border-top:1px solid var(--line); }
+  .login-history h3 { font-size:12px; margin-bottom:12px; }
+  .login-history-row { display:flex; justify-content:space-between; gap:12px; padding:8px 0; color:var(--muted); font-size:11px; border-bottom:1px solid #ffffff0b; }
+  .login-history-row time { color:#aeb8ca; white-space:nowrap; }
+  .login-footer { padding:20px; border-top:1px solid var(--line); color:var(--muted); text-align:center; font-size:11px; }
+  .login-error { padding:11px 13px; border:1px solid #b7791f; border-radius:10px; background:#211708; color:#f5bd72; font-size:12px; line-height:1.5; margin:14px 0; }
+  @media(max-width:760px) { .login-main { grid-template-columns:1fr; width:min(560px,calc(100% - 28px)); padding:40px 0; gap:28px; } .login-title { font-size:clamp(42px,12vw,62px); } .login-nav { padding:16px 18px; } .login-nav-note { display:none; } }
+  @media(max-width:420px) { .login-features { grid-template-columns:1fr; } .login-card { padding:21px 17px; } .login-server { padding:11px; } }
+  @media(prefers-reduced-motion:reduce) { .login-logo { animation:none; } .login-server,.discord-login { transition:none; } }
+</style>
+{% endblock %}
+{% block content %}
+<div class="login-page">
+  <header class="login-nav">
+    <a class="login-brand" href="/login" aria-label="Nexus home">
+      <span class="login-logo"><img src="/favicon.ico" alt=""></span><span>Nexus</span>
+    </a>
+    <div class="login-nav-note">{{ 'Discord server management, made simple.' if lang() == 'en' else 'La gestion de serveur Discord, simplement.' }}</div>
+  </header>
+  <main class="login-main">
+    <section>
+      <div class="login-eyebrow">{{ 'One dashboard. Total control.' if lang() == 'en' else 'Un tableau de bord. Le contrôle total.' }}</div>
+      <h1 class="login-title">{{ 'Your server. ' if lang() == 'en' else 'Votre serveur. ' }}<span>{{ 'Your rules.' if lang() == 'en' else 'Vos règles.' }}</span></h1>
+      <p class="login-copy">{{ 'Nexus brings moderation, security, tickets and server configuration together in one clean workspace. Spend less time managing tools and more time building your community.' if lang() == 'en' else 'Nexus réunit la modération, la sécurité, les tickets et la configuration de votre serveur dans un espace clair. Passez moins de temps à gérer vos outils et plus de temps à faire vivre votre communauté.' }}</p>
+      <div class="login-features">
+        <div class="login-feature"><strong>{{ 'Smart moderation' if lang() == 'en' else 'Modération intelligente' }}</strong><span>{{ 'Cases, warnings and moderation history.' if lang() == 'en' else 'Cas, avertissements et historique.' }}</span></div>
+        <div class="login-feature"><strong>{{ 'Server protection' if lang() == 'en' else 'Protection du serveur' }}</strong><span>{{ 'AutoMod, anti-raid and anti-nuke tools.' if lang() == 'en' else 'Outils AutoMod, anti-raid et anti-nuke.' }}</span></div>
+        <div class="login-feature"><strong>{{ 'Community tools' if lang() == 'en' else 'Outils communautaires' }}</strong><span>{{ 'Tickets, verification and welcome flows.' if lang() == 'en' else 'Tickets, vérification et accueil.' }}</span></div>
+        <div class="login-feature"><strong>{{ 'One workspace' if lang() == 'en' else 'Un seul espace' }}</strong><span>{{ 'Manage every connected server in one place.' if lang() == 'en' else 'Gérez tous vos serveurs connectés au même endroit.' }}</span></div>
+      </div>
+    </section>
+    <section class="login-card" aria-labelledby="login-card-title">
+      {% if authenticated %}
+        <h2 id="login-card-title">{{ 'Welcome back' if lang() == 'en' else 'Bon retour' }}</h2>
+        <p class="login-card-copy">{{ 'Signed in with Discord. Choose a server to open its dashboard.' if lang() == 'en' else 'Connecté avec Discord. Choisissez un serveur pour ouvrir son tableau de bord.' }}</p>
+        <div class="login-user">
+          <img src="{{ avatar_url }}" alt="" referrerpolicy="no-referrer">
+          <div><strong>{{ user.get('global_name') or user.get('username') or 'Discord user' }}</strong><span>@{{ user.get('username', '') }}</span></div>
+        </div>
+        {% if server_error %}<div class="login-error">{{ server_error }}</div>{% endif %}
+        {% if guilds %}
+          <div class="login-server-list">
+          {% for guild in guilds %}
+            <a class="login-server" href="{{ url_for('dash_guild_page', guild_id=guild.id) }}">
+              <span><strong>{{ guild.name }}</strong><small>{{ 'Owner' if guild.owner else 'Administrator' }}</small></span><span class="login-server-arrow" aria-hidden="true">›</span>
+            </a>
+          {% endfor %}
+          </div>
+        {% else %}
+          <div class="login-empty">{{ 'No manageable server with Nexus installed was found.' if lang() == 'en' else 'Aucun serveur administrable avec Nexus installé n’a été trouvé.' }}</div>
+        {% endif %}
+        <div class="login-history">
+          <h3>{{ 'RECENT SIGN-INS' if lang() == 'en' else 'CONNEXIONS RÉCENTES' }}</h3>
+          {% if login_history %}
+            {% for entry in login_history %}<div class="login-history-row"><span>{{ 'Discord OAuth login' if lang() == 'en' else 'Connexion OAuth Discord' }}</span><time>{{ entry.timestamp }}</time></div>{% endfor %}
+          {% else %}
+            <div class="login-empty">{{ 'No recent sign-in history is available yet.' if lang() == 'en' else 'Aucun historique de connexion disponible pour le moment.' }}</div>
+          {% endif %}
+        </div>
+      {% else %}
+        <h2 id="login-card-title">{{ 'Sign in to Nexus' if lang() == 'en' else 'Connexion à Nexus' }}</h2>
+        <p class="login-card-copy">{{ 'Use your Discord account to securely access the servers you manage.' if lang() == 'en' else 'Utilisez votre compte Discord pour accéder en toute sécurité aux serveurs que vous gérez.' }}</p>
+        <a class="discord-login" href="{{ url_for('dash_login_discord') }}">
+          <svg class="login-discord-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.7 5.3A18.2 18.2 0 0 0 15.2 4l-.6 1.2a16.8 16.8 0 0 0-5.2 0L8.8 4a18.2 18.2 0 0 0-4.5 1.3C1.5 9.5.7 13.6 1.1 17.6a18.2 18.2 0 0 0 5.5 2.8l1.2-1.9-1.8-.9.4-.3a13 13 0 0 0 11.2 0l.4.3-1.8.9 1.2 1.9a18.2 18.2 0 0 0 5.5-2.8c.5-4.7-.8-8.8-3.2-12.3ZM8.7 14.8c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm6.6 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z"/></svg>
+          {{ 'Continue with Discord' if lang() == 'en' else 'Continuer avec Discord' }}
+        </a>
+        <div class="login-security"><span aria-hidden="true">◆</span><span>{{ 'OAuth2 with state and PKCE protection. Nexus never asks for your Discord password.' if lang() == 'en' else 'OAuth2 protégé par state et PKCE. Nexus ne demande jamais votre mot de passe Discord.' }}</span></div>
+      {% endif %}
+    </section>
+  </main>
+  <footer class="login-footer">Nexus · {{ 'Discord community management' if lang() == 'en' else 'Gestion de communauté Discord' }}</footer>
+</div>
+{% endblock %}
