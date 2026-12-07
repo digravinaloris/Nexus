@@ -109,7 +109,6 @@ def make_app():
             "GOOGLE_CLIENT_ID": "google-client",
             "GOOGLE_CLIENT_SECRET": "google-secret",
             "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
-            "GOOGLE_CLIENT_SECRET": "google-secret",
             "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
             "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
         },
