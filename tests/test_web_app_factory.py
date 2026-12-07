@@ -44,7 +44,7 @@ def test_factory_registers_existing_routes_and_security_hooks():
     assert callable(app.jinja_env.globals["lang"])
     assert callable(app.jinja_env.globals["theme"])
 
-    response = app.test_client().get("/login")
+    response = app.test_client().get("/login/discord")
     assert response.status_code == 302
     assert "factory-client-id" in response.headers["Location"]
     assert response.headers["X-Frame-Options"] == "DENY"
@@ -177,7 +177,7 @@ def test_factory_keeps_legacy_session_mode_when_server_side_sessions_not_require
     app = _create_app(_config())
 
     assert app.session_interface is not None
-    assert app.test_client().get("/login").status_code == 302
+    assert app.test_client().get("/login/discord").status_code == 302
 
 
 def test_factory_installs_csrf_protection():
@@ -316,7 +316,7 @@ app = create_web_app(config={
     "DISCORD_CLIENT_SECRET": "secret",
     "DISCORD_REDIRECT_URI": "http://localhost/callback",
 })
-assert app.test_client().get("/login").status_code == 302
+assert app.test_client().get("/login/discord").status_code == 302
 assert "main" not in sys.modules
 assert "discord" not in sys.modules
 assert "pymongo" not in sys.modules
@@ -478,7 +478,7 @@ def test_login_uses_injected_session_backend_without_setting_a_client_cookie():
     backend = FakeSessionInterface()
     app = _create_app(_config(), session_interface=backend)
 
-    response = app.test_client().get("/login")
+    response = app.test_client().get("/login/discord")
 
     assert response.status_code == 302
     assert "oauth_state" in backend.session
@@ -549,7 +549,7 @@ def test_oauth_callback_keeps_discord_credentials_in_injected_session_backend():
     )
 
     assert response.status_code == 302
-    assert response.headers["Location"].endswith("/dashboard")
+    assert response.headers["Location"].endswith("/login")
     assert "Set-Cookie" not in response.headers
     assert backend.session["access_token"] == "server-only-access-token"
     assert backend.session["dash_user"]["username"] == "server-session-user"

@@ -32,6 +32,7 @@ GOLDEN_ENDPOINTS = [
     ('dash_guild_page', '/dashboard/<guild_id>', ('GET', 'POST')),
     ('dash_home', '/dashboard', ('GET',)),
     ('dash_login', '/login', ('GET',)),
+    ('dash_login_discord', '/login/discord', ('GET',)),
     ('dash_logout', '/logout', ('POST',)),
     ('dash_permission_add', '/dashboard/<guild_id>/permissions/add', ('POST',)),
     ('dash_permission_remove', '/dashboard/<guild_id>/permissions/remove', ('POST',)),
@@ -112,7 +113,7 @@ def test_status_page_offline_and_online(env, monkeypatch):
 # ------------------------------------------------------------------- login
 
 def test_login_redirects_to_discord_with_state(env):
-    resp = env.client.get("/login")
+    resp = env.client.get("/login/discord")
     assert resp.status_code == 302
     loc = urlparse(resp.headers["Location"])
     assert loc.netloc == "discord.com" and loc.path == "/api/oauth2/authorize"
@@ -177,7 +178,7 @@ def test_callback_success_stores_session_and_redirects(env, monkeypatch):
         sess["oauth_code_verifier"] = "A" * 43
         sess["oauth_state_created_at"] = datetime.datetime.now(datetime.timezone.utc).timestamp()
     resp = env.client.get("/callback?state=s&code=c")
-    assert resp.status_code == 302 and resp.headers["Location"].endswith("/dashboard")
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
         assert sess["access_token"] == "AT"
         assert "refresh_token" not in sess
