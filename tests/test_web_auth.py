@@ -12,7 +12,7 @@ import web.auth as auth
 
 
 def test_login_encodes_oauth_parameters_and_sets_state(env):
-    response = env.client.get("/login")
+    response = env.client.get("/login/discord")
     assert response.status_code == 302
 
     location = urlparse(response.headers["Location"])
@@ -33,6 +33,17 @@ def test_login_encodes_oauth_parameters_and_sets_state(env):
         import hashlib
         expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
         assert query["code_challenge"] == [expected]
+
+
+def test_login_landing_page_renders_premium_branding_and_discord_cta(env):
+    response = env.client.get("/login")
+    body = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Nexus" in body
+    assert "login-logo" in body
+    assert "Continue with Discord" in body
+    assert "login-features" in body
+    assert "/login/discord" in body
 
 
 def test_callback_rejects_expired_state_without_calling_discord(env, monkeypatch):
