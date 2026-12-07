@@ -44,7 +44,9 @@ class InProcessBotService(BotService):
     def _get_account_link_store(self):
         if self._account_link_store is None:
             from stores.account_link_store import AccountLinkStore
-            self._account_link_store = AccountLinkStore()
+            store = AccountLinkStore()
+            store.ensure_indexes()
+            self._account_link_store = store
         return self._account_link_store
 
     def account_create_pending_google_login(self, state: str, nonce: str, code_verifier: str, expires_in: int = 600) -> str:
