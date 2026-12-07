@@ -154,7 +154,7 @@ def test_link_start_forces_discord_reauthorization_and_pkce():
     target = urlparse(response.headers["Location"])
     assert target.netloc == "discord.com"
     params = parse_qs(target.query)
-    assert params["scope"] == ["identify"]
+    assert params["scope"] == ["identify guilds"]
     assert params["prompt"] == ["consent"]
     assert params["code_challenge_method"] == ["S256"]
     assert len(params["state"][0]) >= 32

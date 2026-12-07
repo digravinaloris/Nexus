@@ -80,6 +80,7 @@ class InProcessBotService(BotService):
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
                 timeout=10,
+                allow_redirects=False,
             )
             if token_response.status_code != 200:
                 return None
@@ -104,6 +105,7 @@ class InProcessBotService(BotService):
                 "https://discord.com/api/users/@me",
                 headers={"Authorization": f"Bearer {access_token}"},
                 timeout=10,
+                allow_redirects=False,
             )
             if identity_response.status_code != 200:
                 return None
