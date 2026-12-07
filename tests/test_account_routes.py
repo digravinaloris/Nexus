@@ -40,6 +40,12 @@ class FakeResponse:
         return self._payload
 
 
+class FakeGoogleHttp:
+    def post(self, url, **kwargs):
+        assert url == "https://oauth2.googleapis.com/token"
+        return FakeResponse(200, {"id_token": "signed-google-id-token"})
+
+
 class FakeDiscordHttp:
     def post(self, url, **kwargs):
         assert url.endswith("/oauth2/token")
@@ -165,7 +171,7 @@ def test_google_callback_verifies_claims_before_consuming_pending_link(monkeypat
             "GOOGLE_CLIENT_ID": "google-client",
             "GOOGLE_CLIENT_SECRET": "google-secret",
             "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
-            "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
+            "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
         },
         bot_service=service,
     )
