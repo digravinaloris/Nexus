@@ -406,11 +406,17 @@ def dash_callback():
     except (OAuthTransportError, ValueError):
         return jsonify({"error": "Discord authentication is temporarily unavailable"}), 502
 
-    if oauth_intent == "google_link":
+    if oauth_intent in {"google_link", "google_unlink"}:
         if (
             not isinstance(link_discord_user_id, str)
             or not secrets.compare_digest(link_discord_user_id, user_id)
-            or not isinstance(refresh_token, str)
+        ):
+            session.clear()
+            return jsonify({"error": "Discord account reauthorization failed"}), 403
+
+    if oauth_intent == "google_link":
+        if (
+            not isinstance(refresh_token, str)
             or not 1 <= len(refresh_token) <= 4096
             or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", refresh_token) is None
         ):
@@ -420,6 +426,19 @@ def dash_callback():
     # Rotate any pre-authentication identifier only after both OAuth exchange
     # and identity lookup succeed. Server-side backends must invalidate the old
     # opaque ID before persisting the authenticated session.
+    if oauth_intent == "google_unlink":
+        try:
+            _session_backend_action("rotate_session")
+            get_bot_service().account_unlink_google_for_discord_user(user_id)
+        except Exception:
+            session.clear()
+            return jsonify({"error": "Unable to unlink Google account safely"}), 503
+        session["access_token"] = access_token
+        session["token_expires_at"] = time.time() + min(expires_in, 60 * 60 * 24)
+        session["dash_user"] = user_data
+        session["csrf_token"] = secrets.token_urlsafe(32)
+        return redirect(url_for("account_settings"))
+
     if oauth_intent == "google_link":
         try:
             _session_backend_action("rotate_session")

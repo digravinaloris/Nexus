@@ -20,6 +20,7 @@ from conftest import GUILD, FakeChannel
 GOLDEN_ENDPOINTS = [
     ('account_google_callback', '/account/google/callback', ('GET',)),
     ('account_google_link_start', '/account/google/link', ('POST',)),
+    ('account_google_unlink', '/account/google/unlink', ('POST',)),
     ('account_settings', '/account', ('GET',)),
     ('appeal_form_page', '/appeal/<token>', ('GET',)),
     ('appeal_form_submit', '/appeal/<token>', ('POST',)),

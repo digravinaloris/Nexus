@@ -333,6 +333,11 @@ class AccountLinkStore:
         )
         return result.modified_count == 1
 
+    def unlink_google_account_by_discord_user_id(self, discord_user_id):
+        """Remove the complete Google link using only the authenticated Discord ID."""
+        result = self._collection.delete_one({"_id": discord_user_id})
+        return result.deleted_count == 1
+
     def unlink_google_account(self, discord_user_id, google_issuer, google_subject):
         """Atomically remove the Google mapping and encrypted Discord credential."""
         result = self._collection.delete_one({

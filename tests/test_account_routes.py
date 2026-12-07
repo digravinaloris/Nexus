@@ -14,6 +14,10 @@ class AccountBotService:
     def account_google_link_status(self, discord_user_id):
         return {"linked": False, "linked_at": None}
 
+    def account_unlink_google_for_discord_user(self, discord_user_id):
+        self.unlinked = discord_user_id
+        return True
+
     def account_create_pending_google_link(self, *args):
         self.pending = args
 
@@ -191,3 +195,17 @@ def test_google_callback_verifies_claims_before_consuming_pending_link(monkeypat
     assert service.completed == (
         "pending-state", "https://accounts.google.com", "verified-google-subject"
     )
+
+
+
+def test_unlink_requires_csrf_and_fresh_discord_authorization():
+    client = make_app().test_client()
+    authenticate(client)
+    assert client.post("/account/google/unlink").status_code == 400
+    response = client.post(
+        "/account/google/unlink", data={"csrf_token": "a" * 43}
+    )
+    assert response.status_code == 302
+    params = parse_qs(urlparse(response.headers["Location"]).query)
+    assert params["prompt"] == ["consent"]
+    assert params["scope"] == ["identify"]

@@ -82,6 +82,11 @@ class InProcessBotService(BotService):
             discord_user_id, previous_token, replacement_token
         )
 
+    def account_unlink_google_for_discord_user(self, discord_user_id: str) -> bool:
+        return self._get_account_link_store().unlink_google_account_by_discord_user_id(
+            discord_user_id
+        )
+
     def account_unlink_google(self, discord_user_id: str, google_issuer: str, google_subject: str) -> bool:
         return self._get_account_link_store().unlink_google_account(
             discord_user_id, google_issuer, google_subject

@@ -352,6 +352,10 @@ class BotService:
         """Atomically persist a rotated Discord refresh token."""
         raise NotImplementedError
 
+    def account_unlink_google_for_discord_user(self, discord_user_id: str) -> bool:
+        """Remove the Google link for the Discord account after fresh Discord reauth."""
+        raise NotImplementedError
+
     def account_unlink_google(self, discord_user_id: str, google_issuer: str, google_subject: str) -> bool:
         """Remove a Google identity link and its encrypted Discord credential."""
         raise NotImplementedError
