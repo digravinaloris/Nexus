@@ -1,11 +1,57 @@
+import hashlib
+import secrets
+import time
 from urllib.parse import parse_qs, urlparse
 
 from web.app_factory import create_web_app
 
 
 class AccountBotService:
+    def __init__(self):
+        self.pending = None
+        self.completed = None
+
     def account_google_link_status(self, discord_user_id):
         return {"linked": False, "linked_at": None}
+
+    def account_create_pending_google_link(self, *args):
+        self.pending = args
+
+    def account_pending_google_discord_user_id(self, state):
+        return "123456789012345678" if state == "pending-state" else None
+
+    def account_pending_google_nonce_digest(self, state):
+        return hashlib.sha256(b"pending-nonce").hexdigest() if state == "pending-state" else None
+
+    def account_pending_google_code_verifier(self, state):
+        return "v" * 64 if state == "pending-state" else None
+
+    def account_complete_pending_google_link(self, state, issuer, subject):
+        self.completed = (state, issuer, subject)
+        return "123456789012345678"
+
+
+class FakeResponse:
+    def __init__(self, status, payload):
+        self.status_code = status
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class FakeDiscordHttp:
+    def post(self, url, **kwargs):
+        assert url.endswith("/oauth2/token")
+        return FakeResponse(200, {
+            "access_token": "discord-access",
+            "refresh_token": "discord-refresh-token",
+            "expires_in": 3600,
+        })
+
+    def get(self, url, **kwargs):
+        assert url.endswith("/users/@me")
+        return FakeResponse(200, {"id": "123456789012345678", "username": "loris"})
 
 
 def make_app():
@@ -19,6 +65,7 @@ def make_app():
             "GOOGLE_CLIENT_ID": "google-client",
             "GOOGLE_CLIENT_SECRET": "google-secret",
             "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
         },
         bot_service=AccountBotService(),
     )
@@ -70,3 +117,71 @@ def test_link_start_forces_discord_reauthorization_and_pkce():
     assert params["prompt"] == ["consent"]
     assert params["code_challenge_method"] == ["S256"]
     assert len(params["state"][0]) >= 32
+
+
+
+def test_discord_reauthorization_stores_refresh_token_only_in_pending_store():
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_CLIENT_ID": "discord-client",
+            "DISCORD_CLIENT_SECRET": "discord-secret",
+            "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
+        },
+        bot_service=service,
+    )
+    client = app.test_client()
+    verifier = secrets.token_urlsafe(64)
+    with client.session_transaction() as state:
+        state["oauth_state"] = "discord-link-state"
+        state["oauth_state_created_at"] = time.time()
+        state["oauth_code_verifier"] = verifier
+        state["oauth_intent"] = "google_link"
+        state["link_discord_user_id"] = "123456789012345678"
+    response = client.get("/callback?state=discord-link-state&code=discord-code")
+    assert response.status_code == 302
+    assert urlparse(response.headers["Location"]).netloc == "accounts.google.com"
+    assert service.pending is not None
+    assert service.pending[0] == "123456789012345678"
+    assert service.pending[4] == "discord-refresh-token"
+    with client.session_transaction() as state:
+        assert "discord-refresh-token" not in repr(dict(state))
+
+
+def test_google_callback_verifies_claims_before_consuming_pending_link(monkeypatch):
+    from web import account
+
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
+        },
+        bot_service=service,
+    )
+    monkeypatch.setattr(
+        account,
+        "verify_google_id_token",
+        lambda token, **kwargs: {
+            "issuer": "https://accounts.google.com",
+            "subject": "verified-google-subject",
+        },
+    )
+    client = app.test_client()
+    authenticate(client)
+    response = client.get("/account/google/callback?state=pending-state&code=google-code")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/account")
+    assert service.completed == (
+        "pending-state", "https://accounts.google.com", "verified-google-subject"
+    )
