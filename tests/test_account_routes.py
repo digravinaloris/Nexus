@@ -262,7 +262,9 @@ def test_google_login_start_creates_server_side_pkce_challenge():
     params = parse_qs(target.query)
     assert params["scope"] == ["openid"]
     assert params["code_challenge_method"] == ["S256"]
-    assert service.pending_login[2] == params["nonce"][0] or len(service.pending_login[2]) >= 43
+    assert service.pending_login[0] == params["state"][0]
+    assert service.pending_login[1] == params["nonce"][0]
+    assert len(service.pending_login[2]) >= 43
 
 
 def test_google_login_callback_restores_existing_discord_identity(monkeypatch):
@@ -303,7 +305,10 @@ def test_google_login_callback_restores_existing_discord_identity(monkeypatch):
 
 
 def test_google_login_button_is_shown_only_when_google_is_configured():
-    app = make_app()
+    app = create_web_app(
+        config={"SECRET_KEY": "test-secret", "SESSION_COOKIE_SECURE": False},
+        bot_service=AccountBotService(),
+    )
     response = app.test_client().get("/login")
     assert b"Continue with Google" not in response.data
     configured = create_web_app(
