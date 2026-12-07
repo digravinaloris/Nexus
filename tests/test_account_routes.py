@@ -28,13 +28,13 @@ class AccountBotService:
         self.pending_login = args
 
     def account_pending_google_login_nonce_digest(self, state):
-        return hashlib.sha256(b"pending-nonce").hexdigest() if state == "google-login-state" else None
+        return hashlib.sha256(self.pending_login[1].encode()).hexdigest() if self.pending_login and state == self.pending_login[0] else None
 
     def account_pending_google_login_code_verifier(self, state):
-        return "v" * 64 if state == "google-login-state" else None
+        return self.pending_login[2] if self.pending_login and state == self.pending_login[0] else None
 
     def account_consume_pending_google_login(self, state):
-        return state == "google-login-state"
+        return bool(self.pending_login and state == self.pending_login[0])
 
     def account_resolve_google_identity(self, issuer, subject):
         if issuer == "https://accounts.google.com" and subject == "verified-google-subject":
@@ -292,6 +292,7 @@ def test_google_login_callback_restores_existing_discord_identity(monkeypatch):
             "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
             "GOOGLE_CLIENT_ID": "google-client",
             "GOOGLE_CLIENT_SECRET": "google-secret",
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
             "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
             "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
         },
@@ -306,8 +307,11 @@ def test_google_login_callback_restores_existing_discord_identity(monkeypatch):
         },
     )
     client = app.test_client()
+    start = client.get("/login/google")
+    assert start.status_code == 302
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
     response = client.get(
-        "/account/google/callback?state=google-login-state&code=google-code"
+        "/account/google/callback?state=" + state + "&code=google-code"
     )
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/login")
@@ -363,3 +367,29 @@ def test_unlink_callback_removes_link_only_after_same_discord_identity_is_confir
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/account")
     assert service.unlinked == "123456789012345678"
+
+
+
+def test_google_login_callback_rejects_state_from_another_browser_session(monkeypatch):
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
+        },
+        bot_service=service,
+    )
+    client_a = app.test_client()
+    start = client_a.get("/login/google")
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+    client_b = app.test_client()
+    response = client_b.get(
+        "/account/google/callback?state=" + state + "&code=google-code"
+    )
+    assert response.status_code == 403
+    assert service.completed is None

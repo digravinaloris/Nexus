@@ -3,6 +3,7 @@
 Discord remains the canonical Nexus identity. Google claims are accepted only
 after signature and OIDC validation; email is never used for account matching.
 """
+import hashlib
 import os
 import secrets
 import time
@@ -145,6 +146,9 @@ def login_google_start():
     except Exception:
         abort(503, description="Google sign-in is temporarily unavailable")
     session.clear()
+    # Bind this pre-authentication flow to the initiating browser session to
+    # prevent login-CSRF (an attacker must not log a victim into the attacker's account).
+    session["google_login_state_digest"] = hashlib.sha256(state.encode("ascii")).hexdigest()
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -160,6 +164,13 @@ def login_google_start():
 
 
 def _complete_google_login(state, code, service):
+    expected_state_digest = session.get("google_login_state_digest")
+    actual_state_digest = hashlib.sha256(state.encode("ascii")).hexdigest()
+    if (
+        not isinstance(expected_state_digest, str)
+        or not secrets.compare_digest(expected_state_digest, actual_state_digest)
+    ):
+        return "Google sign-in state is not bound to this browser session", 403
     try:
         nonce_digest = service.account_pending_google_login_nonce_digest(state)
         verifier = service.account_pending_google_login_code_verifier(state)
@@ -194,6 +205,7 @@ def _complete_google_login(state, code, service):
         )
         if not service.account_consume_pending_google_login(state):
             return "Google sign-in attempt expired or was already used", 403
+        session.pop("google_login_state_digest", None)
         discord_user_id = service.account_resolve_google_identity(
             identity["issuer"], identity["subject"]
         )
