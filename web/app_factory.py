@@ -162,7 +162,7 @@ def create_web_app(
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
         if (
-            request.path in {"/login", "/callback", "/logout"}
+            request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
             or request.path.startswith(("/dashboard/", "/appeal/", "/verify/", "/admin/kill-switch/"))
         ):
