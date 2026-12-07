@@ -2,6 +2,7 @@ discord.py
 flask
 pymongo
 cryptography>=44.0.0
+google-auth>=2.0.0
 dnspython
 requests
 pyyaml
