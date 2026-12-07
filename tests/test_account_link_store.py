@@ -91,6 +91,32 @@ def test_ciphertext_tampering_fails_closed():
         store.get_discord_refresh_token(DISCORD_ID)
 
 
+
+def test_ciphertext_cannot_be_decrypted_with_a_different_key():
+    collection = mongomock.MongoClient().db.account_links
+    store = AccountLinkStore(collection=collection, encryption_key=KEY)
+    store.ensure_indexes()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-secret")
+
+    other_key = base64.urlsafe_b64encode(b"z" * 32).decode("ascii").rstrip("=")
+    other_store = AccountLinkStore(collection=collection, encryption_key=other_key)
+    with pytest.raises(AccountLinkIntegrityError):
+        other_store.get_discord_refresh_token(DISCORD_ID)
+
+
+def test_ciphertext_is_bound_to_the_discord_user_id():
+    store, collection = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-secret")
+    document = collection.find_one({"_id": DISCORD_ID})
+    # Copying the encrypted envelope to another account must not authenticate.
+    collection.insert_one({
+        "_id": "223456789012345678",
+        "discord_refresh_token": document["discord_refresh_token"],
+    })
+    with pytest.raises(AccountLinkIntegrityError):
+        store.get_discord_refresh_token("223456789012345678")
+
+
 def test_unlink_removes_the_complete_link_record():
     store, collection = make_store()
     store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")

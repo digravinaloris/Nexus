@@ -20,7 +20,7 @@ Add a dedicated account-link store behind the BotService boundary. The route lay
 Each record is keyed by the immutable Discord user ID and contains:
 - Google OIDC issuer and immutable subject, with a unique compound identity constraint.
 - An authenticated-encryption envelope for the Discord refresh token.
-- Encryption key version, creation/update timestamps, and token rotation metadata.
+- Envelope schema version, creation/update timestamps, and token rotation metadata. Key rotation will require a separately designed versioned keyring before production use.
 
 Required invariants:
 - Unique index on Discord user ID and unique index on (issuer, Google subject); one Google identity cannot link to multiple Discord accounts.
