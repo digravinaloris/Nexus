@@ -369,6 +369,7 @@ def dash_callback():
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             timeout=10,
+            allow_redirects=False,
         )
         if token_r.status_code != 200:
             return jsonify({"error": "Token exchange failed"}), 400
@@ -401,6 +402,7 @@ def dash_callback():
             f"{DISCORD_API_BASE}/users/@me",
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=10,
+            allow_redirects=False,
         )
         if user_r.status_code != 200:
             return jsonify({"error": "Discord user lookup failed"}), 502

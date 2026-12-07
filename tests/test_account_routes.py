@@ -88,6 +88,7 @@ class FakeGoogleHttp:
 class FakeDiscordHttp:
     def post(self, url, **kwargs):
         assert url.endswith("/oauth2/token")
+        assert kwargs.get("allow_redirects") is False
         return FakeResponse(200, {
             "access_token": "discord-access",
             "refresh_token": "discord-refresh-token",
@@ -96,6 +97,7 @@ class FakeDiscordHttp:
 
     def get(self, url, **kwargs):
         assert url.endswith("/users/@me")
+        assert kwargs.get("allow_redirects") is False
         return FakeResponse(200, {"id": "123456789012345678", "username": "loris"})
 
 
