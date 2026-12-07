@@ -1,9 +1,12 @@
+import base64
 import hashlib
 import secrets
 import time
 from urllib.parse import parse_qs, urlparse
 
 from web.app_factory import create_web_app
+
+TEST_ENCRYPTION_KEY = base64.urlsafe_b64encode(b'k' * 32).decode('ascii').rstrip('=')
 
 
 class AccountBotService:
@@ -104,6 +107,8 @@ def make_app():
             "DISCORD_CLIENT_SECRET": "discord-secret",
             "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
             "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
             "GOOGLE_CLIENT_SECRET": "google-secret",
             "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
             "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
