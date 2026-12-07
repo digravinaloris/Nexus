@@ -13,7 +13,7 @@ import time
 from urllib.parse import urlencode
 import importlib
 
-from flask import current_app, jsonify, redirect, request, session, url_for
+from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
 from web.oauth_utils import OAUTH_STATE_MAX_AGE, create_code_challenge, is_finite_number, is_fresh_state_timestamp, is_valid_code_verifier, is_valid_oauth_code
 from web.bot_service import get_bot_service
