@@ -32,6 +32,7 @@ GOLDEN_ENDPOINTS = [
     ('dash_guild_page', '/dashboard/<guild_id>', ('GET', 'POST')),
     ('dash_home', '/dashboard', ('GET',)),
     ('dash_login', '/login', ('GET',)),
+    ('dash_login_discord', '/login/discord', ('GET',)),
     ('dash_logout', '/logout', ('POST',)),
     ('dash_permission_add', '/dashboard/<guild_id>/permissions/add', ('POST',)),
     ('dash_permission_remove', '/dashboard/<guild_id>/permissions/remove', ('POST',)),
