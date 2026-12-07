@@ -12,6 +12,7 @@ import secrets
 from typing import Optional
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from pymongo.errors import DuplicateKeyError
 
 from nexus_runtime.core import col
 
@@ -140,7 +141,7 @@ class AccountLinkStore:
                 "google_subject": google_subject,
                 "discord_refresh_token": envelope,
             })
-        except Exception as exc:
+        except DuplicateKeyError as exc:
             # Duplicate-key errors are deliberately normalized; callers must not
             # disclose whether a Google identity belongs to another Discord user.
             if self._collection.find_one({"_id": discord_user_id}) is not None:

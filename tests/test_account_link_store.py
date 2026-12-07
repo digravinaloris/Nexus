@@ -2,8 +2,6 @@ import base64
 
 import mongomock
 import pytest
-from cryptography.exceptions import InvalidTag
-
 from stores.account_link_store import (
     AccountLinkConflict,
     AccountLinkIntegrityError,
