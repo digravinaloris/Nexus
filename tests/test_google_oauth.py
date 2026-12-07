@@ -57,6 +57,7 @@ def test_legacy_and_canonical_google_issuer_are_normalized(issuer):
         ("azp", "another-client"),
         ("exp", 1_999_999_999),
         ("iat", 2_000_000_100),
+        ("exp", 10 ** 1000),
     ],
 )
 def test_invalid_identity_claims_are_rejected(field, value):

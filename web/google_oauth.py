@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import math
 import re
 import time
 from typing import Any, Dict
@@ -60,14 +59,19 @@ def validate_google_id_token_claims(
     current_time = time.time() if now is None else now
     expiration = claims.get("exp")
     issued_at = claims.get("iat")
+    def valid_number(value):
+        return (
+            not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and (isinstance(value, int) or value == value and value not in (float("inf"), float("-inf")))
+        )
+
     if (
-        isinstance(expiration, bool)
-        or not isinstance(expiration, (int, float))
-        or not math.isfinite(expiration)
+        not valid_number(expiration)
         or expiration <= current_time
-        or isinstance(issued_at, bool)
-        or not isinstance(issued_at, (int, float))
-        or not math.isfinite(issued_at)
+        or expiration > current_time + 24 * 60 * 60
+        or not valid_number(issued_at)
+        or issued_at < current_time - 24 * 60 * 60
         or issued_at > current_time + 60
     ):
         raise GoogleIdentityError("Expired or invalid Google token timestamps")
