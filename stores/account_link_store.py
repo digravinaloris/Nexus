@@ -9,6 +9,7 @@ import base64
 import binascii
 import re
 import secrets
+from datetime import datetime, timezone
 from typing import Optional
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -129,7 +130,7 @@ class AccountLinkStore:
             result = self._collection.update_one(
                 {"_id": discord_user_id, "google_issuer": google_issuer,
                  "google_subject": google_subject},
-                {"$set": {"discord_refresh_token": envelope}},
+                {"$set": {"discord_refresh_token": envelope, "updated_at": datetime.now(timezone.utc)}},
             )
             if result.matched_count != 1:
                 raise AccountLinkConflict("Account link changed concurrently")
@@ -140,6 +141,8 @@ class AccountLinkStore:
                 "google_issuer": google_issuer,
                 "google_subject": google_subject,
                 "discord_refresh_token": envelope,
+                "created_at": datetime.now(timezone.utc),
+                "updated_at": datetime.now(timezone.utc),
             })
         except DuplicateKeyError as exc:
             # Duplicate-key errors are deliberately normalized; callers must not
@@ -147,6 +150,13 @@ class AccountLinkStore:
             if self._collection.find_one({"_id": discord_user_id}) is not None:
                 raise AccountLinkConflict("Discord account already linked") from exc
             raise AccountLinkConflict("Google identity already linked") from exc
+
+    def get_google_link_status(self, discord_user_id):
+        """Return safe account-settings metadata without subject or token material."""
+        record = self._collection.find_one({"_id": discord_user_id}, {"created_at": 1})
+        if not record:
+            return {"linked": False, "linked_at": None}
+        return {"linked": True, "linked_at": record.get("created_at")}
 
     def find_discord_user_id(self, google_issuer, google_subject):
         """Resolve only the canonical Discord ID; never return token material."""
@@ -176,7 +186,7 @@ class AccountLinkStore:
         replacement = self._encrypt(discord_user_id, replacement_token)
         result = self._collection.update_one(
             {"_id": discord_user_id, "discord_refresh_token": previous},
-            {"$set": {"discord_refresh_token": replacement}},
+            {"$set": {"discord_refresh_token": replacement, "updated_at": datetime.now(timezone.utc)}},
         )
         return result.modified_count == 1
 

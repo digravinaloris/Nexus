@@ -39,6 +39,34 @@ class InProcessBotService(BotService):
 
     def __init__(self):
         self._dashboard_presence = {}
+        self._account_link_store = None
+
+    def _get_account_link_store(self):
+        if self._account_link_store is None:
+            from stores.account_link_store import AccountLinkStore
+            self._account_link_store = AccountLinkStore()
+        return self._account_link_store
+
+    def account_link_google(self, discord_user_id: str, google_issuer: str, google_subject: str, discord_refresh_token: str) -> None:
+        self._get_account_link_store().link_google_account(
+            discord_user_id, google_issuer, google_subject, discord_refresh_token
+        )
+
+    def account_google_link_status(self, discord_user_id: str) -> Dict[str, object]:
+        return self._get_account_link_store().get_google_link_status(discord_user_id)
+
+    def account_resolve_google_identity(self, google_issuer: str, google_subject: str) -> Optional[str]:
+        return self._get_account_link_store().find_discord_user_id(google_issuer, google_subject)
+
+    def account_rotate_discord_refresh_token(self, discord_user_id: str, previous_token: str, replacement_token: str) -> bool:
+        return self._get_account_link_store().rotate_discord_refresh_token(
+            discord_user_id, previous_token, replacement_token
+        )
+
+    def account_unlink_google(self, discord_user_id: str, google_issuer: str, google_subject: str) -> bool:
+        return self._get_account_link_store().unlink_google_account(
+            discord_user_id, google_issuer, google_subject
+        )
 
     def dashboard_presence_ping(self, guild_id: str, user_id: str, name: str) -> None:
         now = time.time()
