@@ -28,6 +28,7 @@ COLLECTION_BINDINGS = {
     "quarantine_col": "quarantine",
     "reminders_col": "reminders",
     "templates_col": "templates",
+    "account_links_col": "account_links",
 }
 
 

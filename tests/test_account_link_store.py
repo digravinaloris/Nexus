@@ -1,0 +1,91 @@
+import base64
+
+import mongomock
+import pytest
+from cryptography.exceptions import InvalidTag
+
+from stores.account_link_store import (
+    AccountLinkConflict,
+    AccountLinkIntegrityError,
+    AccountLinkStore,
+    decode_encryption_key,
+)
+
+ISSUER = "https://accounts.google.com"
+DISCORD_ID = "123456789012345678"
+GOOGLE_SUB = "google-subject-123"
+KEY = base64.urlsafe_b64encode(b"k" * 32).decode("ascii").rstrip("=")
+
+
+def make_store():
+    collection = mongomock.MongoClient().db.account_links
+    store = AccountLinkStore(collection=collection, encryption_key=KEY)
+    store.ensure_indexes()
+    return store, collection
+
+
+def test_key_requires_exactly_32_decoded_bytes():
+    assert len(decode_encryption_key(KEY)) == 32
+    with pytest.raises(ValueError):
+        decode_encryption_key("not-a-key")
+    with pytest.raises(ValueError):
+        decode_encryption_key(base64.urlsafe_b64encode(b"short").decode("ascii"))
+
+
+def test_link_persists_ciphertext_only_and_resolves_google_subject():
+    store, collection = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "discord-refresh-secret")
+    document = collection.find_one({"_id": DISCORD_ID})
+    assert document["google_issuer"] == ISSUER
+    assert document["google_subject"] == GOOGLE_SUB
+    assert "discord-refresh-secret" not in repr(document)
+    assert store.find_discord_user_id(ISSUER, GOOGLE_SUB) == DISCORD_ID
+    assert store.get_discord_refresh_token(DISCORD_ID) == "discord-refresh-secret"
+
+
+def test_each_encryption_uses_a_fresh_nonce():
+    store, collection = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-secret")
+    first = collection.find_one({"_id": DISCORD_ID})["discord_refresh_token"]
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-secret")
+    second = collection.find_one({"_id": DISCORD_ID})["discord_refresh_token"]
+    assert first["nonce"] != second["nonce"]
+    assert first["ciphertext"] != second["ciphertext"]
+
+
+def test_google_identity_cannot_be_linked_to_two_discord_users():
+    store, _ = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")
+    with pytest.raises(AccountLinkConflict):
+        store.link_google_account("223456789012345678", ISSUER, GOOGLE_SUB, "refresh-two")
+
+
+def test_discord_account_cannot_silently_replace_google_link():
+    store, _ = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")
+    with pytest.raises(AccountLinkConflict):
+        store.link_google_account(DISCORD_ID, ISSUER, "different-subject", "refresh-two")
+
+
+def test_refresh_rotation_is_compare_and_swap():
+    store, collection = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")
+    assert store.rotate_discord_refresh_token(DISCORD_ID, "refresh-one", "refresh-two")
+    assert store.get_discord_refresh_token(DISCORD_ID) == "refresh-two"
+    assert not store.rotate_discord_refresh_token(DISCORD_ID, "refresh-one", "refresh-three")
+
+
+def test_ciphertext_tampering_fails_closed():
+    store, collection = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")
+    collection.update_one({"_id": DISCORD_ID}, {"$set": {"discord_refresh_token.ciphertext": "AAAA"}})
+    with pytest.raises(AccountLinkIntegrityError):
+        store.get_discord_refresh_token(DISCORD_ID)
+
+
+def test_unlink_removes_the_complete_link_record():
+    store, collection = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")
+    assert store.unlink_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB)
+    assert collection.find_one({"_id": DISCORD_ID}) is None
+    assert store.find_discord_user_id(ISSUER, GOOGLE_SUB) is None
