@@ -3,6 +3,7 @@
 Discord remains the canonical Nexus identity. Google claims are accepted only
 after signature and OIDC validation; email is never used for account matching.
 """
+import os
 import secrets
 import time
 from urllib.parse import urlencode
@@ -25,6 +26,13 @@ def _google_config():
         current_app.config.get("GOOGLE_CLIENT_ID", ""),
         current_app.config.get("GOOGLE_CLIENT_SECRET", ""),
         current_app.config.get("GOOGLE_REDIRECT_URI", ""),
+    )
+
+
+def _refresh_token_storage_configured():
+    return bool(
+        current_app.config.get("DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY")
+        or os.environ.get("DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY")
     )
 
 
@@ -68,7 +76,12 @@ def start_google_authorization(discord_user_id, discord_refresh_token):
 def account_settings():
     user = session.get("dash_user") or {}
     status = get_bot_service().account_google_link_status(user["id"])
-    return render_template("account.html", user=user, google_status=status)
+    return render_template(
+        "account.html",
+        user=user,
+        google_status=status,
+        google_link_enabled=bool(all(_google_config()) and _refresh_token_storage_configured()),
+    )
 
 
 def _start_discord_reauthorization(intent):
@@ -105,8 +118,8 @@ def _start_discord_reauthorization(intent):
 def account_google_link_start():
     if not _csrf_valid():
         abort(400, description="Invalid or missing CSRF token")
-    google_client_id, _google_secret, google_redirect = _google_config()
-    if not all((google_client_id, google_redirect)):
+    google_client_id, google_secret, google_redirect = _google_config()
+    if not all((google_client_id, google_secret, google_redirect)) or not _refresh_token_storage_configured():
         abort(503, description="Google account linking is not configured")
     return _start_discord_reauthorization("google_link")
 
@@ -121,8 +134,8 @@ def account_google_unlink():
 
 @routes.route("/login/google", methods=["GET"])
 def login_google_start():
-    client_id, _client_secret, redirect_uri = _google_config()
-    if not all((client_id, redirect_uri)):
+    client_id, client_secret, redirect_uri = _google_config()
+    if not all((client_id, client_secret, redirect_uri)) or not _refresh_token_storage_configured():
         abort(503, description="Google sign-in is not configured")
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
