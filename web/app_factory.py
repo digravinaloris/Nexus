@@ -62,6 +62,7 @@ def create_web_app(
         GOOGLE_CLIENT_ID=runtime_env.get("GOOGLE_CLIENT_ID", ""),
         GOOGLE_CLIENT_SECRET=runtime_env.get("GOOGLE_CLIENT_SECRET", ""),
         GOOGLE_REDIRECT_URI=runtime_env.get("GOOGLE_REDIRECT_URI", ""),
+        DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY=runtime_env.get("DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY", ""),
         TOTP_SECRET=runtime_env.get("TOTP_SECRET", ""),
         TURNSTILE_SITE_KEY=runtime_env.get("TURNSTILE_SITE_KEY", "").strip(),
         TURNSTILE_SECRET_KEY=runtime_env.get("TURNSTILE_SECRET_KEY", "").strip(),
