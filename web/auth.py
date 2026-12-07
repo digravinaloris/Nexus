@@ -201,7 +201,7 @@ def dash_login():
     authenticated = (
         isinstance(user, dict)
         and isinstance(user.get("id"), str)
-        and re.fullmatch(r"\\d{17,20}", user.get("id", "")) is not None
+        and re.fullmatch(r"\d{17,20}", user.get("id", "")) is not None
         and isinstance(access_token, str)
         and bool(access_token)
         and is_finite_number(expires_at)
@@ -220,7 +220,7 @@ def dash_login():
             avatar_url = f"https://cdn.discordapp.com/embed/avatars/{int(user_id) % 6}.png"
         admin_guilds = get_user_admin_guilds()
         if admin_guilds is None:
-            server_error = "Unable to load your Discord servers. Please retry." if current_app.config.get("LANGUAGE", "en") == "en" else "Impossible de charger vos serveurs Discord. Réessayez."
+            server_error = "Unable to load your Discord servers. Please retry." if session.get("lang", "en") != "fr" else "Impossible de charger vos serveurs Discord. Réessayez."
         else:
             bot_guild_ids = set(get_bot_service().available_guild_ids([guild["id"] for guild in admin_guilds]))
             guilds = [guild for guild in admin_guilds if guild["id"] in bot_guild_ids]
