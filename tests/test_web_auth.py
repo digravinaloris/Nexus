@@ -46,6 +46,38 @@ def test_login_landing_page_renders_premium_branding_and_discord_cta(env):
     assert "/login/discord" in body
 
 
+def test_authenticated_login_page_shows_profile_servers_and_login_history(env, monkeypatch):
+    from datetime import datetime, timezone
+
+    class Service:
+        def available_guild_ids(self, guild_ids):
+            return guild_ids
+
+        def api_audit_snapshot(self, guild_id, limit=20):
+            assert guild_id == "global"
+            return [{"actor_id": "123456789012345678", "action": "Dashboard login",
+                     "timestamp": datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)}]
+
+    monkeypatch.setattr(auth, "get_user_admin_guilds", lambda: [
+        {"id": "234567890123456789", "name": "Nexus Test Server", "owner": True}
+    ])
+    monkeypatch.setattr(auth, "get_bot_service", lambda: Service())
+    with env.client.session_transaction() as sess:
+        sess["access_token"] = "valid-access-token"
+        sess["token_expires_at"] = auth.time.time() + 3600
+        sess["dash_user"] = {"id": "123456789012345678", "username": "loris",
+                            "global_name": "Loris", "avatar": "a1b2c3"}
+
+    response = env.client.get("/login")
+    body = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Loris" in body and "@loris" in body
+    assert "Nexus Test Server" in body
+    assert "/dashboard/234567890123456789" in body
+    assert "RECENT SIGN-INS" in body
+    assert "2026-12-07 12:00 UTC" in body
+
+
 def test_callback_rejects_expired_state_without_calling_discord(env, monkeypatch):
     called = []
     monkeypatch.setattr(auth.requests, "post", lambda *a, **k: called.append(True))
