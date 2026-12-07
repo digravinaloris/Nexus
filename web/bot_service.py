@@ -316,7 +316,7 @@ class BotService:
         """Forward a submitted appeal to its configured Discord review channel."""
         raise NotImplementedError
 
-    def account_create_pending_google_link(self, discord_user_id: str, state: str, nonce: str, code_verifier: str, discord_refresh_token: str) -> str:
+    def account_create_pending_google_link(self, discord_user_id: str, state: str, nonce: str, code_verifier: str, discord_refresh_token: str, expires_in: int = 600) -> str:
         """Persist an encrypted, expiring, one-time Google OAuth link attempt."""
         raise NotImplementedError
 

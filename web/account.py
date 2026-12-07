@@ -4,6 +4,7 @@ Discord remains the canonical Nexus identity. Google claims are accepted only
 after signature and OIDC validation; email is never used for account matching.
 """
 import secrets
+import time
 from urllib.parse import urlencode
 
 from flask import abort, current_app, redirect, render_template, request, session, url_for
@@ -173,4 +174,3 @@ def account_google_callback():
 def account_google_unlink():
     if not _csrf_valid():
         abort(400, description="Invalid or missing CSRF token")
-    abort(501, description="Google unlink is not available yet")
