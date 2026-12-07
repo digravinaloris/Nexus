@@ -55,6 +55,9 @@ class InProcessBotService(BotService):
     def account_pending_google_nonce_digest(self, state: str) -> Optional[str]:
         return self._get_account_link_store().get_pending_google_nonce_digest(state)
 
+    def account_pending_google_discord_user_id(self, state: str) -> Optional[str]:
+        return self._get_account_link_store().get_pending_google_discord_user_id(state)
+
     def account_pending_google_code_verifier(self, state: str) -> Optional[str]:
         return self._get_account_link_store().get_pending_google_code_verifier(state)
 

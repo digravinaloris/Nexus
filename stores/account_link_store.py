@@ -185,6 +185,15 @@ class AccountLinkStore:
         )
         return record.get("nonce_digest") if record else None
 
+    def get_pending_google_discord_user_id(self, state):
+        """Return the canonical Discord ID bound to an unexpired pending attempt."""
+        digest = self._state_digest(state)
+        record = self._pending_collection.find_one(
+            {"state_digest": digest, "expires_at": {"$gt": datetime.now(timezone.utc)}},
+            {"discord_user_id": 1},
+        )
+        return record.get("discord_user_id") if record else None
+
     def get_pending_google_code_verifier(self, state):
         """Return only the PKCE verifier needed for the server-side Google token exchange."""
         digest = self._state_digest(state)

@@ -1,0 +1,21 @@
+{% extends "_layout.html" %}
+{% block title %}Nexus — {{ 'Account settings' if lang() == 'en' else 'Paramètres du compte' }}{% endblock %}
+{% block content %}
+<main style="width:min(760px,calc(100% - 32px));margin:64px auto;color:var(--text,#fff)">
+  <a href="{{ url_for('dash_login') }}" style="color:#60a5fa;text-decoration:none">← {{ 'Back to dashboard' if lang() == 'en' else 'Retour au tableau de bord' }}</a>
+  <h1 style="margin:24px 0 8px;font-size:32px;letter-spacing:-.04em">{{ 'Account settings' if lang() == 'en' else 'Paramètres du compte' }}</h1>
+  <p style="color:var(--muted)">{{ 'Manage the sign-in methods linked to your Nexus identity.' if lang() == 'en' else 'Gérez les méthodes de connexion associées à votre identité Nexus.' }}</p>
+  <section style="margin-top:28px;padding:24px;border:1px solid var(--line);border-radius:16px;background:#05070b">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div><h2 style="margin:0 0 6px;font-size:18px">Google</h2><p style="margin:0;color:var(--muted);font-size:13px">{{ 'Optional sign-in method' if lang() == 'en' else 'Méthode de connexion facultative' }}</p></div>
+      {% if google_status.linked %}<span style="color:#86efac;font-size:12px">{{ 'Linked' if lang() == 'en' else 'Associé' }}</span>{% else %}<span style="color:var(--muted);font-size:12px">{{ 'Not linked' if lang() == 'en' else 'Non associé' }}</span>{% endif %}
+    </div>
+    {% if google_status.linked %}
+      <p style="margin:18px 0 0;color:var(--muted);font-size:13px">{{ 'Your Google identity is associated with this Discord account. Discord remains your recovery method.' if lang() == 'en' else 'Votre identité Google est associée à ce compte Discord. Discord reste votre méthode de récupération.' }}</p>
+    {% else %}
+      <p style="margin:18px 0;color:var(--muted);font-size:13px;line-height:1.6">{{ 'Link Google once after confirming your Discord account. Nexus never matches accounts by email address.' if lang() == 'en' else 'Associez Google une seule fois après confirmation de votre compte Discord. Nexus ne rapproche jamais les comptes par adresse e-mail.' }}</p>
+      <form method="post" action="{{ url_for('account_google_link_start') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" style="min-height:44px;padding:0 18px;border:1px solid #3b82f6;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">{{ 'Associate Google' if lang() == 'en' else 'Associer Google' }}</button></form>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

@@ -10,6 +10,7 @@ from flask import Flask, get_flashed_messages, jsonify, request
 
 from localization.i18n import current_lang, current_theme, t
 from web import auth as web_auth
+from web import account as web_account
 from web import dashboard as web_dashboard
 from web import github_webhook
 from web import public as web_public
@@ -58,6 +59,9 @@ def create_web_app(
         DISCORD_CLIENT_ID=runtime_env.get("DISCORD_CLIENT_ID", ""),
         DISCORD_CLIENT_SECRET=runtime_env.get("DISCORD_CLIENT_SECRET", ""),
         DISCORD_REDIRECT_URI=runtime_env.get("DISCORD_REDIRECT_URI", ""),
+        GOOGLE_CLIENT_ID=runtime_env.get("GOOGLE_CLIENT_ID", ""),
+        GOOGLE_CLIENT_SECRET=runtime_env.get("GOOGLE_CLIENT_SECRET", ""),
+        GOOGLE_REDIRECT_URI=runtime_env.get("GOOGLE_REDIRECT_URI", ""),
         TOTP_SECRET=runtime_env.get("TOTP_SECRET", ""),
         TURNSTILE_SITE_KEY=runtime_env.get("TURNSTILE_SITE_KEY", "").strip(),
         TURNSTILE_SECRET_KEY=runtime_env.get("TURNSTILE_SECRET_KEY", "").strip(),
@@ -122,6 +126,7 @@ def create_web_app(
         )
 
     web_auth.routes.register(app)
+    web_account.routes.register(app)
     web_public.routes.register(app)
     web_dashboard.routes.register(app)
     web_verify.routes.register(app)
@@ -162,7 +167,7 @@ def create_web_app(
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
         if (
-            request.path in {"/login", "/login/discord", "/callback", "/logout"}
+            request.path in {"/login", "/login/discord", "/callback", "/logout", "/account", "/account/google/link", "/account/google/callback", "/account/google/unlink"}
             or request.path == "/dashboard"
             or request.path.startswith(("/dashboard/", "/appeal/", "/verify/", "/admin/kill-switch/"))
         ):

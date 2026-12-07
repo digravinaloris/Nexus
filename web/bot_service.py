@@ -324,6 +324,10 @@ class BotService:
         """Return only the expected nonce digest for an unexpired OAuth attempt."""
         raise NotImplementedError
 
+    def account_pending_google_discord_user_id(self, state: str) -> Optional[str]:
+        """Return the Discord ID bound to an unexpired pending association attempt."""
+        raise NotImplementedError
+
     def account_pending_google_code_verifier(self, state: str) -> Optional[str]:
         """Return the short-lived PKCE verifier for a server-side Google code exchange."""
         raise NotImplementedError
