@@ -324,6 +324,10 @@ class BotService:
         """Return only the expected nonce digest for an unexpired OAuth attempt."""
         raise NotImplementedError
 
+    def account_pending_google_code_verifier(self, state: str) -> Optional[str]:
+        """Return the short-lived PKCE verifier for a server-side Google code exchange."""
+        raise NotImplementedError
+
     def account_complete_pending_google_link(self, state: str, google_issuer: str, google_subject: str) -> Optional[str]:
         """Atomically consume a pending attempt and finalize its verified identity link."""
         raise NotImplementedError

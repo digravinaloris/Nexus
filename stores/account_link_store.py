@@ -185,6 +185,37 @@ class AccountLinkStore:
         )
         return record.get("nonce_digest") if record else None
 
+    def get_pending_google_code_verifier(self, state):
+        """Return only the PKCE verifier needed for the server-side Google token exchange."""
+        digest = self._state_digest(state)
+        record = self._pending_collection.find_one({
+            "state_digest": digest,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        if not record:
+            return None
+        try:
+            envelope = record["payload"]
+            if not isinstance(envelope, dict) or envelope.get("version") != 1:
+                raise ValueError("Unsupported pending payload")
+            nonce_bytes = base64.urlsafe_b64decode(
+                envelope["nonce"] + "=" * (-len(envelope["nonce"]) % 4)
+            )
+            ciphertext = base64.urlsafe_b64decode(
+                envelope["ciphertext"] + "=" * (-len(envelope["ciphertext"]) % 4)
+            )
+            payload = json.loads(self._cipher.decrypt(
+                nonce_bytes, ciphertext,
+                self._pending_aad(record["discord_user_id"], digest),
+            ).decode("ascii"))
+        except Exception as exc:
+            raise AccountLinkIntegrityError("Pending Google link could not be authenticated") from exc
+        verifier = payload.get("code_verifier") if isinstance(payload, dict) else None
+        if (not isinstance(verifier, str) or not 43 <= len(verifier) <= 128
+                or re.fullmatch(r"[A-Za-z0-9._~-]+", verifier) is None):
+            raise AccountLinkIntegrityError("Invalid pending Google PKCE verifier")
+        return verifier
+
     def complete_pending_google_link(self, state, google_issuer, google_subject):
         """Atomically consume the state and finalize the account link exactly once."""
         digest = self._state_digest(state)

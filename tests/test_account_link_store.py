@@ -136,6 +136,7 @@ def test_pending_link_secrets_are_encrypted_and_state_is_one_time():
     assert store.get_pending_google_nonce_digest(state) == hashlib.sha256(
         nonce.encode("ascii")
     ).hexdigest()
+    assert store.get_pending_google_code_verifier(state) == verifier
     assert store.complete_pending_google_link(state, ISSUER, GOOGLE_SUB) == DISCORD_ID
     assert store.complete_pending_google_link(state, ISSUER, GOOGLE_SUB) is None
     assert store.get_discord_refresh_token(DISCORD_ID) == "refresh-secret"
@@ -151,6 +152,7 @@ def test_pending_link_expires_and_cannot_be_consumed():
     )
     pending.update_one({}, {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}})
     assert store.get_pending_google_nonce_digest(state) is None
+    assert store.get_pending_google_code_verifier(state) is None
     assert store.complete_pending_google_link(state, ISSUER, GOOGLE_SUB) is None
 
 
