@@ -253,6 +253,10 @@ def dash_login():
         guilds=guilds,
         server_error=server_error,
         login_history=login_history,
+        google_login_enabled=bool(
+            current_app.config.get("GOOGLE_CLIENT_ID")
+            and current_app.config.get("GOOGLE_REDIRECT_URI")
+        ),
     )
 
 

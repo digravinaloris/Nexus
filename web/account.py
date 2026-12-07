@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from flask import abort, current_app, redirect, render_template, request, session, url_for
 
-from web.auth import DISCORD_API_BASE, OAuthTransportError, _oauth_http_client, dash_login_required
+from web.auth import DISCORD_API_BASE, OAuthTransportError, _oauth_config, _oauth_http_client, dash_login_required
 from web.bot_service import get_bot_service
 from web.google_oauth import GoogleIdentityError, verify_google_id_token
 from web.oauth_utils import create_code_challenge, is_valid_oauth_code, is_valid_code_verifier
@@ -71,16 +71,11 @@ def account_settings():
     return render_template("account.html", user=user, google_status=status)
 
 
-@routes.route("/account/google/link", methods=["POST"])
-@dash_login_required
-def account_google_link_start():
-    if not _csrf_valid():
-        abort(400, description="Invalid or missing CSRF token")
-    google_client_id, _google_secret, google_redirect = _google_config()
+def _start_discord_reauthorization(intent):
     discord_client_id = current_app.config.get("DISCORD_CLIENT_ID", "")
     discord_redirect = current_app.config.get("DISCORD_REDIRECT_URI", "")
-    if not all((google_client_id, google_redirect, discord_client_id, discord_redirect)):
-        abort(503, description="Google account linking is not configured")
+    if not all((discord_client_id, discord_redirect)):
+        abort(503, description="Discord OAuth is not configured")
     user = session.get("dash_user") or {}
     user_id = user.get("id")
     if not isinstance(user_id, str) or not user_id.isdecimal():
@@ -90,7 +85,7 @@ def account_google_link_start():
     session["oauth_state"] = state
     session["oauth_state_created_at"] = time.time()
     session["oauth_code_verifier"] = verifier
-    session["oauth_intent"] = "google_link"
+    session["oauth_intent"] = intent
     session["link_discord_user_id"] = user_id
     params = {
         "client_id": discord_client_id,
@@ -105,6 +100,136 @@ def account_google_link_start():
     return redirect(f"{DISCORD_API_BASE}/oauth2/authorize?{urlencode(params)}")
 
 
+@routes.route("/account/google/link", methods=["POST"])
+@dash_login_required
+def account_google_link_start():
+    if not _csrf_valid():
+        abort(400, description="Invalid or missing CSRF token")
+    google_client_id, _google_secret, google_redirect = _google_config()
+    if not all((google_client_id, google_redirect)):
+        abort(503, description="Google account linking is not configured")
+    return _start_discord_reauthorization("google_link")
+
+
+@routes.route("/account/google/unlink", methods=["POST"])
+@dash_login_required
+def account_google_unlink():
+    if not _csrf_valid():
+        abort(400, description="Invalid or missing CSRF token")
+    return _start_discord_reauthorization("google_unlink")
+
+
+@routes.route("/login/google", methods=["GET"])
+def login_google_start():
+    client_id, _client_secret, redirect_uri = _google_config()
+    if not all((client_id, redirect_uri)):
+        abort(503, description="Google sign-in is not configured")
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64)
+    try:
+        get_bot_service().account_create_pending_google_login(state, nonce, verifier, 600)
+    except Exception:
+        abort(503, description="Google sign-in is temporarily unavailable")
+    session.clear()
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid",
+        "state": state,
+        "nonce": nonce,
+        "code_challenge": create_code_challenge(verifier),
+        "code_challenge_method": "S256",
+        "prompt": "select_account",
+    }
+    return redirect(f"{GOOGLE_AUTHORIZE_URL}?{urlencode(params)}")
+
+
+def _complete_google_login(state, code, service):
+    try:
+        nonce_digest = service.account_pending_google_login_nonce_digest(state)
+        verifier = service.account_pending_google_login_code_verifier(state)
+    except Exception:
+        return "Google sign-in is temporarily unavailable", 503
+    if not isinstance(nonce_digest, str) or not is_valid_code_verifier(verifier):
+        return "Invalid or expired Google sign-in attempt", 403
+    client_id, client_secret, redirect_uri = _google_config()
+    if not all((client_id, client_secret, redirect_uri)):
+        return "Google sign-in is not configured", 503
+    try:
+        response = _oauth_http_client().post(
+            GOOGLE_TOKEN_URL,
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "code_verifier": verifier,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=10,
+        )
+        if response.status_code != 200:
+            return "Google token exchange failed", 400
+        token_data = response.json()
+        encoded_id_token = token_data.get("id_token") if isinstance(token_data, dict) else None
+        identity = verify_google_id_token(
+            encoded_id_token, audience=client_id, expected_nonce_digest=nonce_digest
+        )
+        if not service.account_consume_pending_google_login(state):
+            return "Google sign-in attempt expired or was already used", 403
+        discord_user_id = service.account_resolve_google_identity(
+            identity["issuer"], identity["subject"]
+        )
+        if not isinstance(discord_user_id, str) or not discord_user_id.isdecimal():
+            return "This Google account is not linked. Sign in with Discord and link it in account settings.", 403
+        discord_client_id, discord_client_secret, _discord_redirect = _oauth_config()
+        credentials = service.account_refresh_discord_credentials(
+            discord_user_id, discord_client_id, discord_client_secret
+        )
+        if not isinstance(credentials, dict):
+            return "Unable to restore the linked Discord session. Please sign in with Discord.", 401
+        access_token = credentials.get("access_token")
+        expires_in = credentials.get("expires_in")
+        user_data = credentials.get("user")
+        if (
+            not isinstance(access_token, str)
+            or not access_token
+            or not isinstance(user_data, dict)
+            or str(user_data.get("id", "")) != discord_user_id
+            or isinstance(expires_in, bool)
+            or not isinstance(expires_in, (int, float))
+            or not 0 < expires_in <= 86400
+        ):
+            return "Unable to restore the linked Discord session. Please sign in with Discord.", 401
+    except (OAuthTransportError, GoogleIdentityError, ValueError):
+        return "Google identity verification failed", 400
+    except Exception:
+        return "Google sign-in is temporarily unavailable", 503
+
+    from web.auth import _session_backend_action
+    session.clear()
+    try:
+        _session_backend_action("rotate_session")
+    except Exception:
+        session.clear()
+        return "Session storage is temporarily unavailable", 503
+    session["access_token"] = access_token
+    session["token_expires_at"] = time.time() + min(float(expires_in), 86400)
+    session["dash_user"] = user_data
+    session["csrf_token"] = secrets.token_urlsafe(32)
+    try:
+        user_name = user_data.get("global_name") or user_data.get("username") or "Discord user"
+        service.api_record_audit(
+            "global", discord_user_id, user_name, "Dashboard login", "Google OIDC"
+        )
+    except Exception:
+        pass
+    return redirect(url_for("dash_login"))
+
+
 @routes.route("/account/google/callback", methods=["GET"])
 def account_google_callback():
     states, codes = request.args.getlist("state"), request.args.getlist("code")
@@ -113,12 +238,18 @@ def account_google_callback():
     state, code = states[0], codes[0]
     if not is_valid_oauth_code(code):
         return "Invalid Google OAuth code", 400
+    service = get_bot_service()
+    try:
+        pending_link_user_id = service.account_pending_google_discord_user_id(state)
+    except Exception:
+        return "Google OAuth is temporarily unavailable", 503
+    if pending_link_user_id is None:
+        return _complete_google_login(state, code, service)
     user = session.get("dash_user")
     user_id = user.get("id") if isinstance(user, dict) else None
     if not isinstance(user_id, str) or not user_id.isdecimal():
         return redirect(url_for("dash_login"))
 
-    service = get_bot_service()
     try:
         pending_user_id = service.account_pending_google_discord_user_id(state)
         nonce_digest = service.account_pending_google_nonce_digest(state)

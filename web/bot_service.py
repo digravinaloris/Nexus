@@ -316,6 +316,22 @@ class BotService:
         """Forward a submitted appeal to its configured Discord review channel."""
         raise NotImplementedError
 
+    def account_create_pending_google_login(self, state: str, nonce: str, code_verifier: str, expires_in: int = 600) -> str:
+        raise NotImplementedError
+
+    def account_pending_google_login_nonce_digest(self, state: str) -> Optional[str]:
+        raise NotImplementedError
+
+    def account_pending_google_login_code_verifier(self, state: str) -> Optional[str]:
+        raise NotImplementedError
+
+    def account_consume_pending_google_login(self, state: str) -> bool:
+        raise NotImplementedError
+
+    def account_refresh_discord_credentials(self, discord_user_id: str, client_id: str, client_secret: str) -> Optional[Dict[str, object]]:
+        """Refresh Discord credentials without returning the stored refresh token."""
+        raise NotImplementedError
+
     def account_create_pending_google_link(self, discord_user_id: str, state: str, nonce: str, code_verifier: str, discord_refresh_token: str, expires_in: int = 600) -> str:
         """Persist an encrypted, expiring, one-time Google OAuth link attempt."""
         raise NotImplementedError

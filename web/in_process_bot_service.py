@@ -47,6 +47,81 @@ class InProcessBotService(BotService):
             self._account_link_store = AccountLinkStore()
         return self._account_link_store
 
+    def account_create_pending_google_login(self, state: str, nonce: str, code_verifier: str, expires_in: int = 600) -> str:
+        return self._get_account_link_store().create_pending_google_login(
+            state, nonce, code_verifier, expires_in
+        )
+
+    def account_pending_google_login_nonce_digest(self, state: str) -> Optional[str]:
+        return self._get_account_link_store().get_pending_google_login_nonce_digest(state)
+
+    def account_pending_google_login_code_verifier(self, state: str) -> Optional[str]:
+        return self._get_account_link_store().get_pending_google_login_code_verifier(state)
+
+    def account_consume_pending_google_login(self, state: str) -> bool:
+        return self._get_account_link_store().consume_pending_google_login(state)
+
+    def account_refresh_discord_credentials(self, discord_user_id: str, client_id: str, client_secret: str) -> Optional[Dict[str, object]]:
+        """Refresh the encrypted Discord credential without exposing the refresh token."""
+        import importlib
+        try:
+            requests_module = importlib.import_module("requests")
+            store = self._get_account_link_store()
+            previous_refresh_token = store.get_discord_refresh_token(discord_user_id)
+            if not previous_refresh_token:
+                return None
+            token_response = requests_module.post(
+                "https://discord.com/api/oauth2/token",
+                data={
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "grant_type": "refresh_token",
+                    "refresh_token": previous_refresh_token,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=10,
+            )
+            if token_response.status_code != 200:
+                return None
+            token_data = token_response.json()
+            access_token = token_data.get("access_token") if isinstance(token_data, dict) else None
+            expires_in = token_data.get("expires_in") if isinstance(token_data, dict) else None
+            replacement_refresh_token = token_data.get("refresh_token") if isinstance(token_data, dict) else None
+            if (
+                not isinstance(access_token, str)
+                or len(access_token) > 4096
+                or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", access_token) is None
+                or isinstance(expires_in, bool)
+                or not isinstance(expires_in, (int, float))
+                or not math.isfinite(expires_in)
+                or not 0 < expires_in <= 86400
+                or not isinstance(replacement_refresh_token, str)
+                or not 1 <= len(replacement_refresh_token) <= 4096
+                or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", replacement_refresh_token) is None
+            ):
+                return None
+            identity_response = requests_module.get(
+                "https://discord.com/api/users/@me",
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=10,
+            )
+            if identity_response.status_code != 200:
+                return None
+            user_data = identity_response.json()
+            if not isinstance(user_data, dict) or str(user_data.get("id", "")) != str(discord_user_id):
+                return None
+            if not store.rotate_discord_refresh_token(
+                discord_user_id, previous_refresh_token, replacement_refresh_token
+            ):
+                return None
+            return {
+                "access_token": access_token,
+                "expires_in": min(float(expires_in), 86400),
+                "user": user_data,
+            }
+        except Exception:
+            return None
+
     def account_create_pending_google_link(self, discord_user_id: str, state: str, nonce: str, code_verifier: str, discord_refresh_token: str, expires_in: int = 600) -> str:
         return self._get_account_link_store().create_pending_google_link(
             discord_user_id, state, nonce, code_verifier, discord_refresh_token, expires_in

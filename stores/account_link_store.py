@@ -164,6 +164,7 @@ class AccountLinkStore:
         now = datetime.now(timezone.utc)
         self._pending_collection.insert_one({
             "state_digest": digest,
+            "purpose": "link",
             "discord_user_id": discord_user_id,
             "nonce_digest": hashlib.sha256(nonce.encode("ascii")).hexdigest(),
             "payload": {
@@ -180,7 +181,7 @@ class AccountLinkStore:
         """Return only a hash for callback nonce comparison, never OAuth secrets."""
         digest = self._state_digest(state)
         record = self._pending_collection.find_one(
-            {"state_digest": digest, "expires_at": {"$gt": datetime.now(timezone.utc)}},
+            {"state_digest": digest, "purpose": "link", "expires_at": {"$gt": datetime.now(timezone.utc)}},
             {"nonce_digest": 1},
         )
         return record.get("nonce_digest") if record else None
@@ -199,6 +200,7 @@ class AccountLinkStore:
         digest = self._state_digest(state)
         record = self._pending_collection.find_one({
             "state_digest": digest,
+            "purpose": "link",
             "expires_at": {"$gt": datetime.now(timezone.utc)},
         })
         if not record:
@@ -259,6 +261,94 @@ class AccountLinkStore:
             payload["discord_refresh_token"],
         )
         return record["discord_user_id"]
+
+    def create_pending_google_login(self, state, nonce, code_verifier, expires_in=600):
+        """Persist an encrypted, expiring Google login challenge without an account ID."""
+        if (not isinstance(nonce, str) or not 32 <= len(nonce) <= 256
+                or not nonce.isascii() or any(ord(char) < 33 or ord(char) > 126 for char in nonce)):
+            raise ValueError("Invalid Google OIDC nonce")
+        if (not isinstance(code_verifier, str) or not 43 <= len(code_verifier) <= 128
+                or re.fullmatch(r"[A-Za-z0-9._~-]+", code_verifier) is None):
+            raise ValueError("Invalid Google PKCE verifier")
+        if type(expires_in) is not int or not 60 <= expires_in <= 900:
+            raise ValueError("Invalid pending-login lifetime")
+        digest = self._state_digest(state)
+        sentinel = "__google_login__"
+        payload = json.dumps(
+            {"nonce": nonce, "code_verifier": code_verifier},
+            separators=(",", ":"), ensure_ascii=True,
+        ).encode("ascii")
+        nonce_bytes = secrets.token_bytes(12)
+        ciphertext = self._cipher.encrypt(
+            nonce_bytes, payload, self._pending_aad(sentinel, digest)
+        )
+        now = datetime.now(timezone.utc)
+        self._pending_collection.insert_one({
+            "state_digest": digest,
+            "purpose": "login",
+            "discord_user_id": sentinel,
+            "nonce_digest": hashlib.sha256(nonce.encode("ascii")).hexdigest(),
+            "payload": {
+                "version": 1,
+                "nonce": base64.urlsafe_b64encode(nonce_bytes).decode("ascii").rstrip("="),
+                "ciphertext": base64.urlsafe_b64encode(ciphertext).decode("ascii").rstrip("="),
+            },
+            "created_at": now,
+            "expires_at": now + timedelta(seconds=expires_in),
+        })
+        return digest
+
+    def _get_pending_google_login(self, state):
+        digest = self._state_digest(state)
+        record = self._pending_collection.find_one({
+            "state_digest": digest,
+            "purpose": "login",
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        if not record:
+            return None
+        try:
+            envelope = record["payload"]
+            if not isinstance(envelope, dict) or envelope.get("version") != 1:
+                raise ValueError("Unsupported pending login payload")
+            nonce_bytes = base64.urlsafe_b64decode(
+                envelope["nonce"] + "=" * (-len(envelope["nonce"]) % 4)
+            )
+            ciphertext = base64.urlsafe_b64decode(
+                envelope["ciphertext"] + "=" * (-len(envelope["ciphertext"]) % 4)
+            )
+            payload = json.loads(self._cipher.decrypt(
+                nonce_bytes, ciphertext, self._pending_aad("__google_login__", digest)
+            ).decode("ascii"))
+        except Exception as exc:
+            raise AccountLinkIntegrityError("Pending Google login could not be authenticated") from exc
+        if not isinstance(payload, dict) or set(payload) != {"nonce", "code_verifier"}:
+            raise AccountLinkIntegrityError("Invalid pending Google login payload")
+        return record, payload
+
+    def get_pending_google_login_nonce_digest(self, state):
+        result = self._get_pending_google_login(state)
+        return result[0].get("nonce_digest") if result else None
+
+    def get_pending_google_login_code_verifier(self, state):
+        result = self._get_pending_google_login(state)
+        if not result:
+            return None
+        verifier = result[1].get("code_verifier")
+        if (not isinstance(verifier, str) or not 43 <= len(verifier) <= 128
+                or re.fullmatch(r"[A-Za-z0-9._~-]+", verifier) is None):
+            raise AccountLinkIntegrityError("Invalid pending Google login PKCE verifier")
+        return verifier
+
+    def consume_pending_google_login(self, state):
+        """Atomically consume a verified Google login challenge exactly once."""
+        digest = self._state_digest(state)
+        record = self._pending_collection.find_one_and_delete({
+            "state_digest": digest,
+            "purpose": "login",
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        return record is not None
 
     def link_google_account(self, discord_user_id, google_issuer, google_subject, refresh_token):
         """Create or refresh the same existing link; never silently replace identities."""

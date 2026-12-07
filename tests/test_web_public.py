@@ -18,6 +18,7 @@ from conftest import GUILD, FakeChannel
 # Endpoint Flask -> (règle, méthodes) de TOUTES les routes non-REST. Les templates
 # font url_for('dash_guild_page'...) : ces noms ne doivent jamais changer.
 GOLDEN_ENDPOINTS = [
+    ('login_google_start', '/login/google', ('GET',)),
     ('account_google_callback', '/account/google/callback', ('GET',)),
     ('account_google_link_start', '/account/google/link', ('POST',)),
     ('account_google_unlink', '/account/google/unlink', ('POST',)),
