@@ -48,8 +48,8 @@ def _csrf_valid():
 
 def start_google_authorization(discord_user_id, discord_refresh_token):
     """Create an encrypted one-time attempt and redirect to Google OIDC + PKCE."""
-    client_id, _client_secret, redirect_uri = _google_config()
-    if not all((client_id, redirect_uri, discord_refresh_token)):
+    client_id, client_secret, redirect_uri = _google_config()
+    if not all((client_id, client_secret, redirect_uri, discord_refresh_token)) or not _refresh_token_storage_configured():
         raise RuntimeError("Google OAuth is not configured")
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
