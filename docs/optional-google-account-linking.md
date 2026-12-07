@@ -2,83 +2,78 @@
 
 ## Product behavior
 
-Google linking is optional and is never part of first-time Discord sign-in.
-
 - Discord remains the canonical Nexus identity and the default sign-in method.
-- An authenticated user can open **Account settings** and explicitly start **Link Google**.
-- The Google callback must prove the Google identity with OpenID Connect (issuer, audience, expiry, nonce, and verified immutable subject). Email addresses are not account identifiers.
-- A linked user may choose **Continue with Google** on /login. An unlinked Google identity must never create a Nexus account or be matched by email.
-- Unlinking Google requires a recent authenticated Discord session and CSRF protection. If unlinking would remove the only sign-in method, require Discord re-authentication first.
-- Every authenticated dashboard request continues to validate the current Discord access token and current Discord guild permissions. Google authentication must not grant permissions by itself.
+- Google linking is optional and is started only from authenticated **Account settings**.
+- Linking always begins with a fresh Discord authorization using PKCE and the `identify guilds` scopes. Nexus verifies that the returned Discord user ID is the same account already signed in.
+- Google sign-in uses the same configured Google redirect URI as account linking. The login button appears only when Google client ID and redirect URI are configured; an unlinked Google identity receives a sign-in-with-Discord instruction and never creates a new Nexus account.
+- Google identities are resolved only by the verified `(issuer, sub)` pair. Email is never used for account matching.
+- Unlinking always requires a fresh Discord authorization and removes the Google mapping and encrypted refresh credential. Discord remains available as the recovery method.
 
-## Required persistence contract
+## Persistence and cryptography
 
-The current Discord OAuth callback deliberately discards the refresh token. A Google-only sign-in therefore cannot safely be implemented by adding a Google button: Nexus needs a durable way to recover a Discord access token.
+The BotService boundary owns access to the Mongo-backed store. Web routes never import MongoDB or read plaintext refresh tokens.
 
-Add a dedicated account-link store behind the BotService boundary. The route layer must not import MongoDB, PyMongo, BSON, or nexus_runtime.core.
+- Account links are keyed by immutable Discord user ID.
+- A unique compound index protects Google `issuer + subject`; a separate unique index protects one-time OAuth state digests.
+- Discord refresh tokens are encrypted with AES-256-GCM using a dedicated, high-entropy `DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY`, never the Flask session key.
+- Each encryption uses a fresh 96-bit nonce. Associated data binds the encrypted payload to its Discord user ID and envelope version.
+- Pending Google link and login challenges are purpose-separated, expire after 10 minutes, store only a SHA-256 state digest, and encrypt the nonce and PKCE verifier. Link challenges additionally encrypt the Discord refresh token.
+- Pending challenges are consumed atomically. Replayed callbacks cannot complete a second association or login.
+- Refresh-token rotation uses compare-and-swap. A replacement token is persisted before its access token is returned to the web route. If Discord returns `invalid_grant`, the unusable link record is deleted and the user must sign in with Discord and link again.
+- The refresh token is never placed in a browser session, cookie, template, audit event, or log. The refresh-token exchange adapter returns only the short-lived access token, expiry, and verified Discord user profile.
 
-Each record is keyed by the immutable Discord user ID and contains:
-- Google OIDC issuer and immutable subject, with a unique compound identity constraint.
-- An authenticated-encryption envelope for the Discord refresh token.
-- Envelope schema version, creation/update timestamps, and token rotation metadata. Key rotation will require a separately designed versioned keyring before production use.
-
-Required invariants:
-- Unique index on Discord user ID and unique index on (issuer, Google subject); one Google identity cannot link to multiple Discord accounts.
-- Encrypt refresh tokens with AES-256-GCM using a dedicated, high-entropy DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY, never the Flask signing key. Use a fresh random nonce for every encryption and bind the Discord user ID plus schema/key version as associated data.
-- Never store or log plaintext access/refresh tokens, Google authorization codes, ID tokens, or client secrets.
-- Refresh-token rotation must be persisted atomically before a newly issued access token is used. On invalid_grant, revoke/remove the unusable credential and require Discord sign-in again.
-- Storage errors fail closed. Do not silently fall back to browser cookies or in-memory storage.
-- The Google subject mapping and refresh-token envelope must be updated/deleted atomically during link/unlink.
-- Do not expose token material through BotService DTOs, audit events, templates, logs, or Worker responses.
-
-## OAuth flow requirements
+## OAuth flows
 
 ### Link Google
-1. Require an authenticated Discord session and a valid CSRF-protected POST from account settings.
-2. Start Google Authorization Code + PKCE with OpenID Connect scopes only (openid profile).
-3. Store a one-time state and nonce server-side, bound to the current Discord user ID and session. Consume them atomically on callback.
-4. Verify the Google ID token signature against Google's published keys and validate issuer, audience, expiry, nonce, and subject.
-5. Reject an already-linked Google subject or a Discord user that already has a different Google link unless the user explicitly unlinks first.
-6. Persist the unique subject mapping and encrypted Discord refresh token only after all checks succeed.
 
-### Continue with Google
-1. Run Google Authorization Code + PKCE and validate state, nonce, and the OIDC ID token.
-2. Resolve the exact (issuer, subject) mapping. Do not use email fallback.
-3. Decrypt the linked Discord refresh token only inside the server-side service boundary, exchange it with Discord, and validate the returned Discord identity equals the stored Discord user ID.
-4. Rotate and persist any replacement refresh token atomically.
-5. Create a fresh authenticated Nexus session with session-ID rotation and CSRF regeneration, then redirect to the normal server selector.
-6. Continue using the normal Discord guild/permission checks. If refresh, identity validation, or storage fails, deny login and provide a Discord sign-in fallback.
+1. An authenticated user submits a CSRF-protected action on `/account`.
+2. Nexus redirects to Discord for fresh authorization with PKCE and `identify guilds`.
+3. The callback validates Discord state, PKCE, and that the returned user ID matches the signed-in Discord account.
+4. Nexus encrypts the Discord refresh token in an expiring pending record and redirects to Google Authorization Code + PKCE with `openid`.
+5. Google returns to `/account/google/callback`. Nexus verifies Google's ID-token signature, issuer, audience, timestamps, nonce, and immutable subject.
+6. Nexus atomically consumes the pending state and persists the unique subject mapping plus encrypted refresh token.
+
+### Sign in with Google
+
+1. `/login/google` creates an expiring, encrypted, one-time state/nonce/PKCE challenge and redirects to Google with the `openid` scope.
+2. The shared Google callback verifies the ID-token signature and all required OIDC claims.
+3. Nexus atomically consumes the login challenge and resolves the exact Google issuer/subject mapping. No email lookup or account creation occurs.
+4. The in-process service decrypts the Discord refresh token internally, exchanges it with Discord, and verifies that `/users/@me` returns the canonical Discord ID from the mapping.
+5. The service compare-and-swap rotates the refresh token before returning a short-lived access token and safe profile DTO.
+6. Nexus rotates the session identifier, creates a fresh session and CSRF token, then redirects to the normal server selector. Existing Discord guild-permission checks remain in force.
+
+### Unlink Google
+
+1. An authenticated user submits a CSRF-protected unlink action on `/account`.
+2. Nexus requires fresh Discord OAuth authorization with PKCE.
+3. The callback verifies the same Discord user ID and then deletes the link record and encrypted refresh token.
+4. The user returns to account settings with Discord sign-in intact.
 
 ## Configuration and rollout
 
-Required environment variables (no defaults, no placeholder secrets accepted):
-- GOOGLE_CLIENT_ID
-- GOOGLE_CLIENT_SECRET
-- GOOGLE_REDIRECT_URI
-- DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY
+Required environment variables:
 
-Do not enable the Google login CTA until all required configuration, durable storage, unique indexes, encryption/decryption, refresh rotation, revocation, and failure-mode tests are present. No production secrets or provider credentials belong in the repository. Deployment and Google Cloud Console configuration are separate operator-approved steps.
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_REDIRECT_URI` — register the exact public URL ending in `/account/google/callback` in the Google OAuth client.
+- `DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY` — URL-safe base64 encoding of exactly 32 random bytes.
+
+The Google provider and production secrets are configured separately by an operator. No credentials, Google Cloud Console changes, or deployment are included in this PR. If the encryption key is missing or invalid, account-link storage fails closed.
 
 ## Cloudflare compatibility
 
-The Worker route gate is default-deny. Google link, callback, unlink, and login routes must remain disabled there until the remote BotService contract supports atomic account-link operations and the Worker has a compatible encrypted durable store. Do not widen the Worker route allowlist as part of a UI-only change.
+Google routes and account-link operations are not enabled in the Cloudflare Worker. Its route gate remains default-deny for these paths until the remote BotService contract and encrypted durable store implement the same atomic storage and refresh-token guarantees. This PR does not widen the Worker route allowlist.
 
-## Test matrix
-- Optional linking: normal Discord login works with no Google configuration.
-- Google CTA is absent when the provider is not configured or the current Discord account is not linked.
-- State/nonce mismatch, replay, missing parameters, duplicate parameters, wrong audience/issuer, expired ID token, invalid signature, and callback account-switch attempts fail closed.
-- Email collision does not link accounts.
-- One Google subject cannot link to two Discord users; one Discord user cannot silently replace an existing link.
-- CSRF and recent-auth checks protect link/unlink.
-- Ciphertext differs across encryptions, decrypts only with the correct key/associated data, and plaintext never appears in MongoDB documents, browser cookies, logs, or audit records.
-- Discord refresh-token rotation is atomic; invalid_grant and storage outages deny login without falling back to stale tokens.
-- A valid Google login creates a fresh session and still enforces current Discord guild permissions.
-- Discord login and dashboard behavior remain unchanged when Google is disabled.
-- Worker route-gate tests prove all Google routes remain unavailable until the complete Worker storage contract is implemented.
+## Tests
 
-## Implementation order
-1. Add the durable encrypted account-link store and BotService contract with unit tests.
-2. Add Discord refresh-token capture/rotation only after the encrypted store is available; preserve the current no-token-in-browser-session invariant.
-3. Add optional account settings and Google link/unlink OAuth flow.
-4. Add Google sign-in and the login-page CTA only after identity-to-Discord token recovery is tested end to end.
-5. Add Worker support in a separate migration step; keep production deployment and Google provider setup out of this PR.
+- Encryption, AAD binding, nonce uniqueness, duplicate identity conflicts, refresh-token compare-and-swap, unlink, TTL expiry, purpose separation, and one-time state consumption.
+- Google OIDC issuer, audience, authorized party, timestamps, subject, and nonce validation; email changes do not affect identity.
+- Account page authentication, CSRF, Discord reauthorization, identity matching, Google callback, Google login session restoration, and unlink reauthorization.
+- Existing application and Cloudflare spike test suites continue to run in CI.
+
+## Remaining rollout gates
+
+- Configure the Google OAuth client and exact redirect URI in the provider console.
+- Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY` in the production secret store.
+- Run a production-like OAuth smoke test before enabling the Google CTA in production.
+- Implement a separate Cloudflare durable-store and signed BotService contract before exposing any Google routes on Workers.

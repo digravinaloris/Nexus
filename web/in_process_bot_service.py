@@ -83,6 +83,16 @@ class InProcessBotService(BotService):
                 allow_redirects=False,
             )
             if token_response.status_code != 200:
+                try:
+                    error_payload = token_response.json()
+                    if (
+                        token_response.status_code == 400
+                        and isinstance(error_payload, dict)
+                        and error_payload.get("error") == "invalid_grant"
+                    ):
+                        store.unlink_google_account_by_discord_user_id(discord_user_id)
+                except Exception:
+                    pass
                 return None
             token_data = token_response.json()
             access_token = token_data.get("access_token") if isinstance(token_data, dict) else None
