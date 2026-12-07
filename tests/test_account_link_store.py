@@ -170,3 +170,25 @@ def test_unlink_removes_the_complete_link_record():
     assert store.unlink_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB)
     assert collection.find_one({"_id": DISCORD_ID}) is None
     assert store.find_discord_user_id(ISSUER, GOOGLE_SUB) is None
+
+
+
+def test_pending_google_login_is_encrypted_purpose_scoped_and_one_time():
+    import hashlib
+
+    store, collection = make_store()
+    state = "google-login-state-0123456789abcdef"
+    nonce = "google-login-nonce-0123456789abcdef"
+    verifier = "v" * 64
+    digest = store.create_pending_google_login(state, nonce, verifier)
+    record = collection.find_one({"state_digest": digest})
+    assert record["purpose"] == "login"
+    assert nonce not in repr(record)
+    assert verifier not in repr(record)
+    assert store.get_pending_google_nonce_digest(state) is None
+    assert store.get_pending_google_login_nonce_digest(state) == hashlib.sha256(
+        nonce.encode("ascii")
+    ).hexdigest()
+    assert store.get_pending_google_login_code_verifier(state) == verifier
+    assert store.consume_pending_google_login(state) is True
+    assert store.consume_pending_google_login(state) is False
