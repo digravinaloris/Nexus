@@ -81,6 +81,7 @@ class FakeResponse:
 class FakeGoogleHttp:
     def post(self, url, **kwargs):
         assert url == "https://oauth2.googleapis.com/token"
+        assert kwargs.get("allow_redirects") is False
         return FakeResponse(200, {"id_token": "signed-google-id-token"})
 
 
