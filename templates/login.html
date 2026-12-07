@@ -71,6 +71,7 @@
     <section class="login-card" aria-labelledby="login-card-title">
       {% if authenticated %}
         <h2 id="login-card-title">{{ 'Welcome back' if lang() == 'en' else 'Bon retour' }}</h2>
+        <p style="margin:0 0 16px"><a href="{{ url_for('account_settings') }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ 'Account settings' if lang() == 'en' else 'Paramètres du compte' }} →</a></p>
         <p class="login-card-copy">{{ 'Signed in with Discord. Choose a server to open its dashboard.' if lang() == 'en' else 'Connecté avec Discord. Choisissez un serveur pour ouvrir son tableau de bord.' }}</p>
         <div class="login-user">
           <img src="{{ avatar_url }}" alt="" referrerpolicy="no-referrer">

@@ -167,10 +167,3 @@ def account_google_callback():
     if linked_user_id is None or not secrets.compare_digest(str(linked_user_id), user_id):
         return "Google account-link attempt expired or was already used", 403
     return redirect(url_for("account_settings"))
-
-
-@routes.route("/account/google/unlink", methods=["POST"])
-@dash_login_required
-def account_google_unlink():
-    if not _csrf_valid():
-        abort(400, description="Invalid or missing CSRF token")
