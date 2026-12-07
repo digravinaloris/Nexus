@@ -262,6 +262,10 @@ def test_google_login_start_creates_server_side_pkce_challenge():
         },
         bot_service=service,
     )
+    from web import account
+    with app.app_context():
+        assert all(account._google_config())
+        assert account._refresh_token_storage_configured()
     response = app.test_client().get("/login/google")
     assert response.status_code == 302
     target = urlparse(response.headers["Location"])
