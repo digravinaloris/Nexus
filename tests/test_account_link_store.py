@@ -41,6 +41,16 @@ def test_link_persists_ciphertext_only_and_resolves_google_subject():
     assert store.get_discord_refresh_token(DISCORD_ID) == "discord-refresh-secret"
 
 
+def test_link_status_never_exposes_google_subject_or_token():
+    store, _ = make_store()
+    assert store.get_google_link_status(DISCORD_ID) == {"linked": False, "linked_at": None}
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-secret")
+    status = store.get_google_link_status(DISCORD_ID)
+    assert status["linked"] is True
+    assert status["linked_at"] is not None
+    assert "google_subject" not in status and "refresh_token" not in status
+
+
 def test_each_encryption_uses_a_fresh_nonce():
     store, collection = make_store()
     store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-secret")
