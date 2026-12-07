@@ -15,7 +15,11 @@
       <form method="post" action="{{ url_for('account_google_unlink') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" style="min-height:42px;padding:0 16px;border:1px solid #475569;border-radius:10px;background:#111827;color:#e5e7eb;font-weight:650;cursor:pointer">{{ 'Unlink Google' if lang() == 'en' else 'Dissocier Google' }}</button></form>
     {% else %}
       <p style="margin:18px 0;color:var(--muted);font-size:13px;line-height:1.6">{{ 'Link Google once after confirming your Discord account. Nexus never matches accounts by email address.' if lang() == 'en' else 'Associez Google une seule fois après confirmation de votre compte Discord. Nexus ne rapproche jamais les comptes par adresse e-mail.' }}</p>
+      {% if google_link_enabled %}
       <form method="post" action="{{ url_for('account_google_link_start') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" style="min-height:44px;padding:0 18px;border:1px solid #3b82f6;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">{{ 'Associate Google' if lang() == 'en' else 'Associer Google' }}</button></form>
+      {% else %}
+      <p style="color:var(--muted);font-size:12px">{{ 'Google sign-in is not configured on this instance.' if lang() == 'en' else 'La connexion Google n’est pas configurée sur cette instance.' }}</p>
+      {% endif %}
     {% endif %}
   </section>
 </main>

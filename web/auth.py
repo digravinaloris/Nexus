@@ -255,7 +255,9 @@ def dash_login():
         login_history=login_history,
         google_login_enabled=bool(
             current_app.config.get("GOOGLE_CLIENT_ID")
+            and current_app.config.get("GOOGLE_CLIENT_SECRET")
             and current_app.config.get("GOOGLE_REDIRECT_URI")
+            and current_app.config.get("DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY")
         ),
     )
 
