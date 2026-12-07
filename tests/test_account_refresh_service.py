@@ -111,3 +111,27 @@ def test_concurrent_refresh_rotation_conflict_fails_closed(monkeypatch):
     assert store.rotated == (
         DISCORD_ID, "old-refresh-token", "rotated-refresh-token"
     )
+
+
+
+def test_account_link_store_indexes_are_initialized_once_on_first_use(monkeypatch):
+    from stores import account_link_store
+    from web.in_process_bot_service import InProcessBotService
+
+    instances = []
+
+    class FakeStore:
+        def __init__(self):
+            self.index_calls = 0
+            instances.append(self)
+
+        def ensure_indexes(self):
+            self.index_calls += 1
+
+    monkeypatch.setattr(account_link_store, "AccountLinkStore", FakeStore)
+    service = InProcessBotService()
+    first = service._get_account_link_store()
+    second = service._get_account_link_store()
+    assert first is second
+    assert len(instances) == 1
+    assert first.index_calls == 1
