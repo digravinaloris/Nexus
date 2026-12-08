@@ -142,6 +142,28 @@ def test_account_page_shows_optional_google_link_state():
     assert b"never matches accounts by email" in response.data
 
 
+def test_account_page_shows_existing_link_when_google_provider_is_temporarily_unconfigured():
+    class LinkedService(AccountBotService):
+        def account_google_link_status(self, discord_user_id):
+            return {"linked": True, "linked_at": None}
+
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+        },
+        bot_service=LinkedService(),
+    )
+    client = app.test_client()
+    authenticate(client)
+    response = client.get("/account")
+    assert response.status_code == 200
+    assert b"Linked" in response.data
+    assert b"Unlink Google" in response.data
+    assert b"Associate Google" not in response.data
+
+
 def test_account_page_remains_available_when_google_is_not_configured():
     class UnconfiguredService(AccountBotService):
         def account_google_link_status(self, discord_user_id):
