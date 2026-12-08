@@ -19,6 +19,7 @@ MAX_TRACKED_EVENTS = 1_001
 
 _recent_messages = OrderedDict()
 _recent_joins = OrderedDict()
+_recent_raid_assessments = OrderedDict()
 _recent_join_names = OrderedDict()
 _media_flood_tracker = OrderedDict()
 _channel_activity_tracker = OrderedDict()
@@ -114,7 +115,7 @@ def record_join_and_assess_raid(
     now = time.time()
     key = guild_id
     entries = [
-        item for item in _recent_joins.get(key, [])
+        item for item in _recent_raid_assessments.get(key, [])
         if now - item[0] < window
     ]
     member_key = str(member_id)
@@ -122,10 +123,10 @@ def record_join_and_assess_raid(
     if not any(item[1] == member_key for item in entries):
         entries.append((now, member_key, age_days, str(inviter_id) if inviter_id else None))
     entries = entries[-MAX_TRACKED_EVENTS:]
-    _recent_joins[key] = entries
-    _recent_joins.move_to_end(key)
-    while len(_recent_joins) > MAX_TRACKED_KEYS:
-        _recent_joins.popitem(last=False)
+    _recent_raid_assessments[key] = entries
+    _recent_raid_assessments.move_to_end(key)
+    while len(_recent_raid_assessments) > MAX_TRACKED_KEYS:
+        _recent_raid_assessments.popitem(last=False)
 
     if len(entries) < threshold:
         return None
