@@ -60,6 +60,20 @@ def test_rejects_unsafe_utils_base_urls(monkeypatch, url):
         client.upload_ticket_transcript_to_utils(**_payload())
 
 
+def test_rejects_partial_utils_configuration(monkeypatch):
+    monkeypatch.setenv("NEXUS_UTILS_URL", "https://utils.example")
+    monkeypatch.delenv("NEXUS_UTILS_API_KEY", raising=False)
+    with pytest.raises(client.NexusUtilsError):
+        client.upload_ticket_transcript_to_utils(**_payload())
+
+
+def test_rejects_utils_base_url_with_path(monkeypatch):
+    monkeypatch.setenv("NEXUS_UTILS_URL", "https://utils.example/api")
+    monkeypatch.setenv("NEXUS_UTILS_API_KEY", "s" * 40)
+    with pytest.raises(client.NexusUtilsError):
+        client.upload_ticket_transcript_to_utils(**_payload())
+
+
 def test_rejects_invalid_transcript_payload_before_network_call(monkeypatch):
     monkeypatch.setenv("NEXUS_UTILS_URL", "https://utils.example")
     monkeypatch.setenv("NEXUS_UTILS_API_KEY", "s" * 40)
