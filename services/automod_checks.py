@@ -85,6 +85,83 @@ def record_join_name_and_check_pattern(guild_id, display_name, window_seconds=30
     return detect_raid_username_pattern([name for _, name in entries])
 
 
+def record_join_and_assess_raid(
+    guild_id,
+    member_id,
+    account_age_days,
+    inviter_id=None,
+    username_pattern_detected=False,
+    cfg=None,
+):
+    """Record a unique join and return an explainable raid-risk snapshot.
+
+    The legacy join-count threshold remains the trigger by default. Servers may
+    opt into signal-gated automatic locking with automod_raid_require_signal.
+    """
+    cfg = cfg or get_config(guild_id)
+    try:
+        threshold = max(2, min(int(cfg.get("automod_raid_count", RAID_JOIN_COUNT)), 500))
+        window = max(1.0, min(float(cfg.get("automod_raid_window", RAID_WINDOW_SECONDS)), 3600.0))
+        young_days = max(0, min(int(cfg.get("automod_raid_young_account_days", 7)), 3650))
+        signal_ratio = max(0.5, min(float(cfg.get("automod_raid_signal_ratio", 0.6)), 1.0))
+        age_days = max(0, int(account_age_days))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+    if member_id is None:
+        return None
+
+    now = time.time()
+    key = guild_id
+    entries = [
+        item for item in _recent_joins.get(key, [])
+        if now - item[0] < window
+    ]
+    member_key = str(member_id)
+    # Discord can dispatch duplicate gateway events; count each member once.
+    if not any(item[1] == member_key for item in entries):
+        entries.append((now, member_key, age_days, str(inviter_id) if inviter_id else None))
+    entries = entries[-MAX_TRACKED_EVENTS:]
+    _recent_joins[key] = entries
+    _recent_joins.move_to_end(key)
+    while len(_recent_joins) > MAX_TRACKED_KEYS:
+        _recent_joins.popitem(last=False)
+
+    if len(entries) < threshold:
+        return None
+
+    young_count = sum(1 for item in entries if item[2] <= young_days)
+    inviter_counts = {}
+    for item in entries:
+        if item[3]:
+            inviter_counts[item[3]] = inviter_counts.get(item[3], 0) + 1
+    same_inviter_count = max(inviter_counts.values(), default=0)
+    young_ratio = young_count / len(entries)
+    inviter_ratio = same_inviter_count / len(entries)
+    signals = []
+    if young_ratio >= signal_ratio:
+        signals.append("new_accounts")
+    if inviter_ratio >= signal_ratio and same_inviter_count >= 2:
+        signals.append("shared_inviter")
+    if username_pattern_detected:
+        signals.append("username_pattern")
+
+    if cfg.get("automod_raid_require_signal") and not signals:
+        return None
+
+    risk_level = "high" if len(signals) >= 2 else "elevated" if signals else "burst"
+    return {
+        "join_count": len(entries),
+        "window_seconds": window,
+        "young_account_count": young_count,
+        "young_account_ratio": round(young_ratio, 2),
+        "shared_inviter_count": same_inviter_count,
+        "shared_inviter_ratio": round(inviter_ratio, 2),
+        "signals": signals,
+        "risk_level": risk_level,
+    }
+
+
 def check_media_flood(guild_id, user_id, cfg):
     count_threshold = cfg.get("media_flood_count", 5)
     window = cfg.get("media_flood_window", 10)
