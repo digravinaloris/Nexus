@@ -23,8 +23,12 @@ class NexusUtilsError(RuntimeError):
 def _configuration():
     base_url = os.environ.get("NEXUS_UTILS_URL", "").strip().rstrip("/")
     api_key = os.environ.get("NEXUS_UTILS_API_KEY", "")
-    if not base_url or len(api_key) < 32:
+    if not base_url and not api_key:
         return None
+    if not base_url or not isinstance(api_key, str) or not 32 <= len(api_key) <= 512:
+        raise NexusUtilsError("Incomplete Nexus Utils configuration")
+    if not api_key.isascii() or any(ord(char) < 33 or ord(char) > 126 for char in api_key):
+        raise NexusUtilsError("Invalid Nexus Utils API key configuration")
     try:
         parsed = urlsplit(base_url)
         port = parsed.port
@@ -36,6 +40,7 @@ def _configuration():
         or parsed.username is not None
         or parsed.password is not None
         or port not in (None, 443)
+        or parsed.path not in ("", "/")
         or parsed.query
         or parsed.fragment
     ):
