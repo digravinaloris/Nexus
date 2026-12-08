@@ -23,10 +23,9 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
 
 def _google_config():
-    return (
-        current_app.config.get("GOOGLE_CLIENT_ID", ""),
-        current_app.config.get("GOOGLE_CLIENT_SECRET", ""),
-        current_app.config.get("GOOGLE_REDIRECT_URI", ""),
+    return tuple(
+        current_app.config.get(key) or os.environ.get(key, "")
+        for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI")
     )
 
 
