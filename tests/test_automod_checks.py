@@ -144,7 +144,11 @@ def test_raid_assessment_detects_username_pattern_signal(monkeypatch):
     cfg = {"automod_raid_count": 2, "automod_raid_window": 10, "automod_raid_require_signal": True}
     assert automod_checks.record_join_and_assess_raid(
         93, 1, 100, username_pattern_detected=True, cfg=cfg
-    )["signals"] == ["username_pattern"]
+    ) is None
+    result = automod_checks.record_join_and_assess_raid(
+        93, 2, 100, username_pattern_detected=True, cfg=cfg
+    )
+    assert result["signals"] == ["username_pattern"]
 
 
 def test_raid_assessment_expires_old_joins_and_bounds_tracked_guilds(monkeypatch):
