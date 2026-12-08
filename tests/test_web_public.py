@@ -484,6 +484,16 @@ def test_public_responses_include_baseline_security_headers(env):
     assert response.headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
 
 
+def test_hsts_is_only_emitted_for_https_public_origins(env):
+    env.nexus.api.config["PUBLIC_BASE_URL"] = "https://nexus.example"
+    secure_response = env.client.get("/")
+    assert secure_response.headers["Strict-Transport-Security"] == "max-age=31536000"
+
+    env.nexus.api.config["PUBLIC_BASE_URL"] = "http://localhost"
+    insecure_response = env.client.get("/")
+    assert "Strict-Transport-Security" not in insecure_response.headers
+
+
 
 def test_status_page_renders_transport_neutral_snapshot(env, monkeypatch):
     from web import public
