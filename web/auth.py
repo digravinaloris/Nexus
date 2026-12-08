@@ -12,6 +12,7 @@ import secrets
 import time
 from urllib.parse import urlencode
 import importlib
+import os
 
 from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
@@ -253,11 +254,14 @@ def dash_login():
         guilds=guilds,
         server_error=server_error,
         login_history=login_history,
-        google_login_enabled=bool(
-            current_app.config.get("GOOGLE_CLIENT_ID")
-            and current_app.config.get("GOOGLE_CLIENT_SECRET")
-            and current_app.config.get("GOOGLE_REDIRECT_URI")
-            and current_app.config.get("DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY")
+        google_login_enabled=all(
+            current_app.config.get(key) or os.environ.get(key)
+            for key in (
+                "GOOGLE_CLIENT_ID",
+                "GOOGLE_CLIENT_SECRET",
+                "GOOGLE_REDIRECT_URI",
+                "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY",
+            )
         ),
     )
 
