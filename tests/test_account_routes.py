@@ -338,6 +338,27 @@ def test_google_login_callback_restores_existing_discord_identity(monkeypatch):
         assert state["access_token"] == "restored-discord-access"
 
 
+def test_google_oauth_config_uses_environment_when_app_config_is_empty(monkeypatch):
+    from web import account
+
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "google-client-env")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "google-secret-env")
+    monkeypatch.setenv(
+        "GOOGLE_REDIRECT_URI",
+        "https://nexus.example/account/google/callback",
+    )
+    app = create_web_app(
+        config={"SECRET_KEY": "test-secret", "SESSION_COOKIE_SECURE": False},
+        bot_service=AccountBotService(),
+    )
+    with app.app_context():
+        assert account._google_config() == (
+            "google-client-env",
+            "google-secret-env",
+            "https://nexus.example/account/google/callback",
+        )
+
+
 def test_google_login_button_uses_environment_configuration(monkeypatch):
     for key, value in {
         "GOOGLE_CLIENT_ID": "google-client",
