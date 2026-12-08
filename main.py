@@ -83,8 +83,6 @@ from security.verification import (
 )
 from services.activity_charts import _generate_activity_chart
 from services.automod_checks import (
-    RAID_JOIN_COUNT,
-    RAID_WINDOW_SECONDS,
     SPAM_MESSAGE_COUNT,
     SPAM_WINDOW_SECONDS,
     check_channel_burst,
