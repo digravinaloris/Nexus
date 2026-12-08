@@ -88,6 +88,7 @@ from services.automod_checks import (
     check_channel_burst,
     check_invite_link,
     check_media_flood,
+    check_raid,
     check_spam,
     is_automod_exempt,
     record_join_and_assess_raid,
