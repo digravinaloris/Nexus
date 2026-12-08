@@ -83,8 +83,6 @@ from security.verification import (
 )
 from services.activity_charts import _generate_activity_chart
 from services.automod_checks import (
-    RAID_JOIN_COUNT,
-    RAID_WINDOW_SECONDS,
     SPAM_MESSAGE_COUNT,
     SPAM_WINDOW_SECONDS,
     check_channel_burst,
@@ -93,6 +91,7 @@ from services.automod_checks import (
     check_raid,
     check_spam,
     is_automod_exempt,
+    record_join_and_assess_raid,
     record_join_name_and_check_pattern,
 )
 from services.bridge import run_coroutine
@@ -1576,8 +1575,11 @@ async def config_accountage(interaction: discord.Interaction, days: int):
     spam_count="Messages within the spam window before it's flagged as spam (default 10)",
     spam_window="Spam detection window in seconds (default 5)",
     caps_ratio="Fraction of capital letters that counts as caps spam, 0-1 (default 0.7)",
-    raid_count="Joins within the raid window before it's flagged as a raid (default 5)",
+    raid_count="Unique joins within the raid window before it's flagged as a raid (default 5)",
     raid_window="Raid detection window in seconds (default 10)",
+    raid_require_signal="Only auto-lock when a risk signal is present (new accounts, shared inviter, or similar usernames)",
+    raid_young_account_days="Account age in days considered new for raid scoring (default 7)",
+    raid_signal_ratio="Minimum share of joins needed for a risk signal, from 0.5 to 1.0 (default 0.6)",
 )
 @has_admin()
 async def config_automod(
@@ -1587,6 +1589,9 @@ async def config_automod(
     caps_ratio: float = None,
     raid_count: int = None,
     raid_window: int = None,
+    raid_require_signal: bool = None,
+    raid_young_account_days: int = None,
+    raid_signal_ratio: float = None,
 ):
     changes = []
     if spam_count is not None:
@@ -1603,15 +1608,30 @@ async def config_automod(
         update_config(interaction.guild_id, "automod_raid_count", max(2, raid_count))
         changes.append(f"raid count → {raid_count}")
     if raid_window is not None:
-        update_config(interaction.guild_id, "automod_raid_window", max(2, raid_window))
-        changes.append(f"raid window → {raid_window}s")
+        value = max(2, raid_window)
+        update_config(interaction.guild_id, "automod_raid_window", value)
+        changes.append(f"raid window → {value}s")
+    if raid_require_signal is not None:
+        update_config(interaction.guild_id, "automod_raid_require_signal", raid_require_signal)
+        changes.append(f"raid signal gate → {'on' if raid_require_signal else 'off'}")
+    if raid_young_account_days is not None:
+        value = max(0, min(3650, raid_young_account_days))
+        update_config(interaction.guild_id, "automod_raid_young_account_days", value)
+        changes.append(f"new-account threshold → {value}d")
+    if raid_signal_ratio is not None:
+        value = max(0.5, min(1.0, raid_signal_ratio))
+        update_config(interaction.guild_id, "automod_raid_signal_ratio", value)
+        changes.append(f"risk-signal ratio → {value:.0%}")
 
     if not changes:
         cfg = get_config(interaction.guild_id)
         await interaction.response.send_message(
             f"Current thresholds: spam {cfg.get('automod_spam_count', 10)} msgs/{cfg.get('automod_spam_window', 5)}s, "
             f"caps ratio {cfg.get('automod_caps_ratio', 0.7)}, "
-            f"raid {cfg.get('automod_raid_count', 5)} joins/{cfg.get('automod_raid_window', 10)}s.",
+            f"raid {cfg.get('automod_raid_count', 5)} joins/{cfg.get('automod_raid_window', 10)}s, "
+            f"signal gate {'on' if cfg.get('automod_raid_require_signal', False) else 'off'}, "
+            f"new-account threshold {cfg.get('automod_raid_young_account_days', 7)}d, "
+            f"signal ratio {cfg.get('automod_raid_signal_ratio', 0.6):.0%}.",
             ephemeral=True,
         )
         return
@@ -4260,10 +4280,11 @@ async def on_member_join(member):
         if welcome_channel:
             asyncio.create_task(send_welcome(member, welcome_channel, cfg.get("welcome_message")))
 
-    # Détection de pattern de raid par pseudo (indépendante du seuil brut de
-    # check_raid -- peut capter un raid coordonné même sous le seuil de comptage).
+    # Détecte les pseudos coordonnés avant de calculer le niveau de risque.
+    raid_pattern_detected = False
     if cfg.get("raid_pattern_alert_enabled"):
-        if record_join_name_and_check_pattern(member.guild.id, member.name):
+        raid_pattern_detected = record_join_name_and_check_pattern(member.guild.id, member.name)
+        if raid_pattern_detected:
             pattern_alert = discord.Embed(
                 title="⚠️ Suspicious Join Pattern",
                 description=f"Recent joins share a suspicious username pattern (possible coordinated raid). Latest: **{member}**.",
@@ -4277,13 +4298,32 @@ async def on_member_join(member):
     embed.set_thumbnail(url=member.display_avatar.url)
     await _send_log_embed(member.guild, embed)
 
-    # Anti-raid : seuils configurables par serveur (/config automod raidcount/raidwindow).
-    if check_raid(member.guild.id, cfg) and member.guild.id not in bot.locked_guilds:
+    # Analyse le burst avec plusieurs signaux, sans compter deux fois un même membre.
+    account_age_days = max(
+        0,
+        (datetime.datetime.now(datetime.timezone.utc) - member.created_at).days,
+    )
+    raid_assessment = record_join_and_assess_raid(
+        guild_id=member.guild.id,
+        member_id=member.id,
+        account_age_days=account_age_days,
+        inviter_id=inviter_id,
+        username_pattern_detected=raid_pattern_detected,
+        cfg=cfg,
+    )
+    if raid_assessment and member.guild.id not in bot.locked_guilds:
         bot.locked_guilds.add(member.guild.id)
+        signals = ", ".join(raid_assessment["signals"]) or "join-rate threshold"
         alert = discord.Embed(
             title="🚨 Raid Detected",
             description=(
-                f"{RAID_JOIN_COUNT}+ members joined **{member.guild.name}** in under {RAID_WINDOW_SECONDS} seconds.\n"
+                f"**{raid_assessment['join_count']}** unique members joined "
+                f"**{member.guild.name}** within **{raid_assessment['window_seconds']:g}s**.\n"
+                f"Risk: **{raid_assessment['risk_level'].upper()}** · Signals: `{signals}`.\n"
+                f"New accounts: **{raid_assessment['young_account_count']}** "
+                f"({raid_assessment['young_account_ratio']:.0%}) · "
+                f"Shared inviter: **{raid_assessment['shared_inviter_count']}** "
+                f"({raid_assessment['shared_inviter_ratio']:.0%}).\n\n"
                 "The server has been **automatically locked** — most commands now require Administrator until it's unlocked.\n\n"
                 f"Use `/botunlock` (server owner only) to unlock once it's safe."
             ),

@@ -90,3 +90,75 @@ def test_join_name_tracker_event_history_is_capped(monkeypatch):
     automod_checks.record_join_name_and_check_pattern(3, "member-three")
 
     assert len(automod_checks._recent_join_names[3]) == 2
+
+
+
+def test_raid_assessment_reports_new_account_and_shared_inviter_signals(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(automod_checks, "_recent_raid_assessments", OrderedDict())
+    cfg = {
+        "automod_raid_count": 3,
+        "automod_raid_window": 10,
+        "automod_raid_young_account_days": 7,
+        "automod_raid_signal_ratio": 0.6,
+    }
+    assert automod_checks.record_join_and_assess_raid(90, 1, 1, 44, cfg=cfg) is None
+    assert automod_checks.record_join_and_assess_raid(90, 2, 2, 44, cfg=cfg) is None
+    result = automod_checks.record_join_and_assess_raid(90, 3, 90, 99, cfg=cfg)
+    assert result["join_count"] == 3
+    assert result["young_account_count"] == 2
+    assert result["shared_inviter_count"] == 2
+    assert result["signals"] == ["new_accounts", "shared_inviter"]
+    assert result["risk_level"] == "high"
+
+
+def test_raid_assessment_deduplicates_gateway_join_events(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 1100.0)
+    monkeypatch.setattr(automod_checks, "_recent_raid_assessments", OrderedDict())
+    cfg = {"automod_raid_count": 2, "automod_raid_window": 10}
+    assert automod_checks.record_join_and_assess_raid(91, 123, 30, cfg=cfg) is None
+    assert automod_checks.record_join_and_assess_raid(91, 123, 30, cfg=cfg) is None
+    result = automod_checks.record_join_and_assess_raid(91, 456, 30, cfg=cfg)
+    assert result["join_count"] == 2
+    assert result["risk_level"] == "burst"
+
+
+def test_raid_assessment_can_require_a_confidence_signal(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 1200.0)
+    monkeypatch.setattr(automod_checks, "_recent_raid_assessments", OrderedDict())
+    cfg = {
+        "automod_raid_count": 2,
+        "automod_raid_window": 10,
+        "automod_raid_require_signal": True,
+    }
+    assert automod_checks.record_join_and_assess_raid(92, 1, 100, cfg=cfg) is None
+    # A third join sharing the inviter crosses the configured concentration threshold.
+    assert automod_checks.record_join_and_assess_raid(92, 2, 100, inviter_id=7, cfg=cfg) is None
+    result = automod_checks.record_join_and_assess_raid(92, 3, 100, inviter_id=7, cfg=cfg)
+    assert result["signals"] == ["shared_inviter"]
+
+
+def test_raid_assessment_detects_username_pattern_signal(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 1300.0)
+    monkeypatch.setattr(automod_checks, "_recent_raid_assessments", OrderedDict())
+    cfg = {"automod_raid_count": 2, "automod_raid_window": 10, "automod_raid_require_signal": True}
+    assert automod_checks.record_join_and_assess_raid(
+        93, 1, 100, username_pattern_detected=True, cfg=cfg
+    ) is None
+    result = automod_checks.record_join_and_assess_raid(
+        93, 2, 100, username_pattern_detected=True, cfg=cfg
+    )
+    assert result["signals"] == ["username_pattern"]
+
+
+def test_raid_assessment_expires_old_joins_and_bounds_tracked_guilds(monkeypatch):
+    now = [1400.0]
+    monkeypatch.setattr(automod_checks.time, "time", lambda: now[0])
+    monkeypatch.setattr(automod_checks, "_recent_raid_assessments", OrderedDict())
+    cfg = {"automod_raid_count": 2, "automod_raid_window": 5}
+    assert automod_checks.record_join_and_assess_raid(94, 1, 100, cfg=cfg) is None
+    now[0] += 6
+    assert automod_checks.record_join_and_assess_raid(94, 2, 100, cfg=cfg) is None
+    monkeypatch.setattr(automod_checks, "MAX_TRACKED_KEYS", 1)
+    automod_checks.record_join_and_assess_raid(95, 1, 100, cfg=cfg)
+    assert list(automod_checks._recent_raid_assessments) == [95]
