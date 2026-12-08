@@ -161,6 +161,14 @@ def create_web_app(
             "Content-Security-Policy",
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
+        public_base_url = str(app.config.get("PUBLIC_BASE_URL", "")).strip().lower()
+        if request.is_secure or public_base_url.startswith("https://"):
+            # Only advertise HTTPS for a deployment whose public origin is HTTPS.
+            # Avoid includeSubDomains: Nexus does not own every possible subdomain.
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000",
+            )
         if (
             request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
