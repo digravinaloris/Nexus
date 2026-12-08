@@ -75,14 +75,19 @@ def start_google_authorization(discord_user_id, discord_refresh_token):
 @dash_login_required
 def account_settings():
     user = session.get("dash_user") or {}
-    google_link_enabled = bool(all(_google_config()) and _refresh_token_storage_configured())
+    storage_configured = _refresh_token_storage_configured()
+    google_link_enabled = bool(all(_google_config()) and storage_configured)
     status = {"linked": False, "linked_at": None}
-    if google_link_enabled:
+    if storage_configured:
         try:
+            # Read link status whenever encrypted storage is available, even if
+            # Google provider credentials are temporarily absent. This keeps an
+            # existing association visible and lets the user unlink it.
             status = get_bot_service().account_google_link_status(user["id"])
         except Exception:
             # An absent/invalid encryption key or unavailable durable store must
             # disable the optional integration, not break ordinary account settings.
+            storage_configured = False
             google_link_enabled = False
     return render_template(
         "account.html",
