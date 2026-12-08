@@ -142,6 +142,22 @@ def test_account_page_shows_optional_google_link_state():
     assert b"never matches accounts by email" in response.data
 
 
+def test_account_page_remains_available_when_google_is_not_configured():
+    class UnconfiguredService(AccountBotService):
+        def account_google_link_status(self, discord_user_id):
+            raise AssertionError("Google storage must not initialize when disabled")
+
+    app = create_web_app(
+        config={"SECRET_KEY": "test-secret", "SESSION_COOKIE_SECURE": False},
+        bot_service=UnconfiguredService(),
+    )
+    client = app.test_client()
+    authenticate(client)
+    response = client.get("/account")
+    assert response.status_code == 200
+    assert b"Associate Google" not in response.data
+
+
 def test_link_start_requires_csrf():
     client = make_app().test_client()
     authenticate(client)
