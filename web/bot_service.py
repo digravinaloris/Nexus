@@ -316,6 +316,66 @@ class BotService:
         """Forward a submitted appeal to its configured Discord review channel."""
         raise NotImplementedError
 
+    def account_create_pending_google_login(self, state: str, nonce: str, code_verifier: str, expires_in: int = 600) -> str:
+        raise NotImplementedError
+
+    def account_pending_google_login_nonce_digest(self, state: str) -> Optional[str]:
+        raise NotImplementedError
+
+    def account_pending_google_login_code_verifier(self, state: str) -> Optional[str]:
+        raise NotImplementedError
+
+    def account_consume_pending_google_login(self, state: str) -> bool:
+        raise NotImplementedError
+
+    def account_refresh_discord_credentials(self, discord_user_id: str, client_id: str, client_secret: str) -> Optional[Dict[str, object]]:
+        """Refresh Discord credentials without returning the stored refresh token."""
+        raise NotImplementedError
+
+    def account_create_pending_google_link(self, discord_user_id: str, state: str, nonce: str, code_verifier: str, discord_refresh_token: str, expires_in: int = 600) -> str:
+        """Persist an encrypted, expiring, one-time Google OAuth link attempt."""
+        raise NotImplementedError
+
+    def account_pending_google_nonce_digest(self, state: str) -> Optional[str]:
+        """Return only the expected nonce digest for an unexpired OAuth attempt."""
+        raise NotImplementedError
+
+    def account_pending_google_discord_user_id(self, state: str) -> Optional[str]:
+        """Return the Discord ID bound to an unexpired pending association attempt."""
+        raise NotImplementedError
+
+    def account_pending_google_code_verifier(self, state: str) -> Optional[str]:
+        """Return the short-lived PKCE verifier for a server-side Google code exchange."""
+        raise NotImplementedError
+
+    def account_complete_pending_google_link(self, state: str, google_issuer: str, google_subject: str) -> Optional[str]:
+        """Atomically consume a pending attempt and finalize its verified identity link."""
+        raise NotImplementedError
+
+    def account_link_google(self, discord_user_id: str, google_issuer: str, google_subject: str, discord_refresh_token: str) -> None:
+        """Persist a verified Google identity and encrypted Discord refresh token."""
+        raise NotImplementedError
+
+    def account_google_link_status(self, discord_user_id: str) -> Dict[str, object]:
+        """Return safe link status for the authenticated account settings page."""
+        raise NotImplementedError
+
+    def account_resolve_google_identity(self, google_issuer: str, google_subject: str) -> Optional[str]:
+        """Resolve a verified Google subject to its existing Discord user ID."""
+        raise NotImplementedError
+
+    def account_rotate_discord_refresh_token(self, discord_user_id: str, previous_token: str, replacement_token: str) -> bool:
+        """Atomically persist a rotated Discord refresh token."""
+        raise NotImplementedError
+
+    def account_unlink_google_for_discord_user(self, discord_user_id: str) -> bool:
+        """Remove the Google link for the Discord account after fresh Discord reauth."""
+        raise NotImplementedError
+
+    def account_unlink_google(self, discord_user_id: str, google_issuer: str, google_subject: str) -> bool:
+        """Remove a Google identity link and its encrypted Discord credential."""
+        raise NotImplementedError
+
     def notify_owner_bruteforce(self, ip: str):
         """Send the owner a best-effort alert for a kill-switch brute-force attempt."""
         raise NotImplementedError

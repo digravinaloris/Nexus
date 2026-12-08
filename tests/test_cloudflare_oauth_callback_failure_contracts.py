@@ -21,11 +21,13 @@ class OAuthClient:
         self.user_response = user_response
         self.calls = []
 
-    def post(self, url, *, data, headers, timeout):
+    def post(self, url, *, data, headers, timeout, allow_redirects):
+        assert allow_redirects is False
         self.calls.append(("post", url))
         return self.token_response
 
-    def get(self, url, *, headers, timeout):
+    def get(self, url, *, headers, timeout, allow_redirects):
+        assert allow_redirects is False
         self.calls.append(("get", url))
         return self.user_response
 
