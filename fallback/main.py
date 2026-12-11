@@ -1,0 +1,199 @@
+"""Minimal emergency Nexus bot + health/error web page.
+
+This entrypoint is intentionally standalone and does not import the full app.
+Configure it with environment variables; see fallback/README.md.
+"""
+from __future__ import annotations
+
+import os
+import re
+import time
+from collections import defaultdict, deque
+from threading import Thread
+
+import discord
+from discord.ext import commands
+from flask import Flask, jsonify, render_template_string
+
+INVITE_RE = re.compile(r"(?:discord\.gg/|discord(?:app)?\.com/invite/)", re.IGNORECASE)
+SPAM_LIMIT = 6
+SPAM_WINDOW = 8
+
+ERROR_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexus — Service unavailable</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#05070b;color:#e8edf7}
+*{box-sizing:border-box}body{min-height:100vh;margin:0;display:grid;place-items:center;padding:24px}
+main{width:min(560px,100%);padding:36px;border:1px solid #1e293b;border-radius:20px;background:#0b1019}
+.mark{color:#60a5fa;font-size:13px;font-weight:700;letter-spacing:.18em;text-transform:uppercase}
+h1{margin:18px 0 10px;font-size:clamp(28px,6vw,42px)}p{color:#9aa8bd;line-height:1.7}
+a{display:inline-block;margin-top:16px;color:#93c5fd;text-decoration:none}a:hover{text-decoration:underline}
+</style></head><body><main><div class="mark">Nexus fallback</div>
+<h1>Service temporarily unavailable</h1>
+<p>The main Nexus service is currently unavailable. The essential bot functions may still be running.</p>
+<a href="/">Check service health →</a></main></body></html>"""
+
+
+def create_web_app():
+    app = Flask(__name__)
+
+    @app.get("/")
+    @app.get("/healthz")
+    def health():
+        return jsonify({"service": "nexus-fallback", "status": "ok"})
+
+    @app.get("/error")
+    def error_page():
+        return render_template_string(ERROR_PAGE), 503
+
+    @app.errorhandler(404)
+    def not_found(_error):
+        return render_template_string(ERROR_PAGE), 404
+
+    @app.errorhandler(500)
+    def server_error(_error):
+        return render_template_string(ERROR_PAGE), 500
+
+    return app
+
+
+def create_bot():
+    intents = discord.Intents.default()
+    intents.guilds = True
+    intents.members = True
+    intents.messages = True
+    intents.message_content = True
+    bot = commands.Bot(command_prefix="!", intents=intents, help_command=None)
+    recent_messages = defaultdict(lambda: deque())
+
+    async def send_log(guild, text):
+        raw_channel_id = os.getenv("JOIN_LEAVE_CHANNEL_ID", "")
+        if not raw_channel_id.isdigit():
+            return
+        channel = guild.get_channel(int(raw_channel_id))
+        if channel is not None:
+            try:
+                await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                pass
+
+    @bot.event
+    async def on_ready():
+        print(f"Nexus fallback connected as {bot.user}")
+
+    @bot.event
+    async def on_member_join(member):
+        raw_role_id = os.getenv("AUTOROLE_ID", "")
+        if raw_role_id.isdigit():
+            role = member.guild.get_role(int(raw_role_id))
+            if role is not None and role < member.guild.me.top_role:
+                try:
+                    await member.add_roles(role, reason="Nexus fallback autorole")
+                except discord.HTTPException:
+                    pass
+        await send_log(member.guild, f"↗ {member} joined ({member.id})")
+
+    @bot.event
+    async def on_member_remove(member):
+        await send_log(member.guild, f"↙ {member} left ({member.id})")
+
+    @bot.event
+    async def on_message(message):
+        if message.author.bot or message.guild is None:
+            return
+        content = message.content or ""
+        now = time.monotonic()
+        key = (message.guild.id, message.author.id)
+        history = recent_messages[key]
+        while history and now - history[0] > SPAM_WINDOW:
+            history.popleft()
+        history.append(now)
+        if message.author.guild_permissions.manage_messages:
+            await bot.process_commands(message)
+            return
+        reason = None
+        if INVITE_RE.search(content):
+            reason = "Discord invite links are disabled by basic AutoMod."
+        elif len(history) >= SPAM_LIMIT:
+            reason = "Message spam detected by basic AutoMod."
+            history.clear()
+        if reason:
+            try:
+                await message.delete()
+                await message.channel.send(reason, delete_after=5, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                pass
+            return
+        await bot.process_commands(message)
+
+    @bot.command(name="addrole")
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
+    async def add_role(ctx, member: discord.Member, *, role: discord.Role):
+        if role >= ctx.guild.me.top_role:
+            await ctx.reply("I cannot assign a role at or above my highest role.", mention_author=False)
+            return
+        await member.add_roles(role, reason=f"Requested by {ctx.author}")
+        await ctx.reply(f"Added **{role.name}** to **{member}**.", mention_author=False)
+
+    @bot.command(name="removerole")
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
+    async def remove_role(ctx, member: discord.Member, *, role: discord.Role):
+        if role >= ctx.guild.me.top_role:
+            await ctx.reply("I cannot remove a role at or above my highest role.", mention_author=False)
+            return
+        await member.remove_roles(role, reason=f"Requested by {ctx.author}")
+        await ctx.reply(f"Removed **{role.name}** from **{member}**.", mention_author=False)
+
+    @bot.command(name="kick")
+    @commands.guild_only()
+    @commands.has_permissions(kick_members=True)
+    async def kick_member(ctx, member: discord.Member, *, reason="No reason provided"):
+        await member.kick(reason=f"{ctx.author}: {reason[:400]}")
+        await ctx.reply(f"Kicked **{member}**.", mention_author=False)
+
+    @bot.command(name="ban")
+    @commands.guild_only()
+    @commands.has_permissions(ban_members=True)
+    async def ban_member(ctx, member: discord.Member, *, reason="No reason provided"):
+        await member.ban(reason=f"{ctx.author}: {reason[:400]}", delete_message_seconds=0)
+        await ctx.reply(f"Banned **{member}**.", mention_author=False)
+
+    @bot.event
+    async def on_command_error(ctx, error):
+        if isinstance(error, commands.CommandNotFound):
+            return
+        if isinstance(error, commands.MissingPermissions):
+            message = "You do not have permission to use this command."
+        elif isinstance(error, commands.BotMissingPermissions):
+            message = "I am missing the required Discord permissions."
+        elif isinstance(error, commands.MissingRequiredArgument):
+            message = "Missing argument. Check the command syntax."
+        elif isinstance(error, commands.MemberNotFound):
+            message = "Member not found."
+        elif isinstance(error, commands.RoleNotFound):
+            message = "Role not found."
+        else:
+            message = "The command failed. Check bot permissions and role hierarchy."
+        try:
+            await ctx.reply(message, mention_author=False)
+        except discord.HTTPException:
+            pass
+
+    return bot
+
+
+def main():
+    token = os.getenv("DISCORD_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError("DISCORD_TOKEN is required")
+    app = create_web_app()
+    port = int(os.getenv("PORT", "10000"))
+    Thread(target=lambda: app.run(host="0.0.0.0", port=port, use_reloader=False), daemon=True).start()
+    create_bot().run(token)
+
+
+if __name__ == "__main__":
+    main()
