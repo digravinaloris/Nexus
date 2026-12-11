@@ -109,3 +109,27 @@ def test_short_or_missing_api_key_fails_closed():
     client = _client(collection, NEXUS_UTILS_API_KEY="short")
     response = client.post("/api/v1/transcripts", json=_payload(), headers={"Authorization": "Bearer short"})
     assert response.status_code == 401
+
+
+def test_readiness_is_separate_from_liveness_and_checks_storage():
+    client = _client(MemoryCollection())
+    response = client.get("/readyz")
+    assert response.status_code == 200
+    assert response.get_json() == {"service": "nexus-utils", "status": "ready"}
+
+def test_readiness_reports_missing_storage_without_breaking_liveness():
+    client = _client()
+    assert client.get("/healthz").status_code == 200
+    response = client.get("/readyz")
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "not_ready"
+
+def test_readiness_reports_database_ping_failure():
+    class BrokenDatabase:
+        def command(self, name):
+            raise RuntimeError("database unavailable")
+    class MongoLikeCollection(MemoryCollection):
+        database = BrokenDatabase()
+    response = _client(MongoLikeCollection()).get("/readyz")
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "not_ready"
