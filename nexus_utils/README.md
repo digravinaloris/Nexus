@@ -10,7 +10,7 @@ Configure these environment variables:
 - `NEXUS_UTILS_MONGODB_URI`: MongoDB connection URI for the Utils database.
 - `NEXUS_UTILS_DB_NAME`: optional database name (defaults to `nexus_utils`).
 
-Expose the WSGI application as `nexus_utils.wsgi:app` using a production WSGI server. The service provides `GET /` and `GET /healthz` health endpoints, plus authenticated transcript endpoints:
+Expose the WSGI application as `nexus_utils.wsgi:app` using a production WSGI server. The service provides `GET /` and `GET /healthz` liveness endpoints, plus `GET /readyz` to verify transcript storage availability. Use `/healthz` for process liveness and `/readyz` for deployment readiness. Transcript endpoints are authenticated:
 
 - `POST /api/v1/transcripts` stores a transcript and returns an opaque `transcript_id`.
 - `GET /api/v1/transcripts/<transcript_id>` retrieves the stored transcript.
