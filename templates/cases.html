@@ -61,7 +61,9 @@
   .cases-count strong { color:var(--text); font-size:15px; margin-right:4px; font-variant-numeric:tabular-nums; }
   .cases-toolbar { display:grid; grid-template-columns:minmax(180px, .7fr) minmax(240px, 1.3fr); gap:14px; padding:16px; margin-bottom:16px; background:var(--surface); border:1px solid var(--line); border-radius:13px; }
   .cases-toolbar label { margin-bottom:7px; }
-  .cases-toolbar select, .cases-toolbar input { margin:0; }
+  .cases-toolbar select, .cases-toolbar input { margin:0; min-height:44px; }
+  .cases-toolbar form, .cases-search-wrap { min-width:0; }
+  .case-user code { max-width:100%; overflow-wrap:anywhere; }
   .cases-search { width:100%; }
   .cases-list { display:grid; gap:10px; }
   .case-card { min-width:0; padding:16px 18px; background:var(--surface); border:1px solid var(--line); border-radius:12px; transition:border-color .15s, background .15s; }
@@ -80,6 +82,7 @@
   @media(max-width:640px) {
     .cases-heading { align-items:flex-start; flex-direction:column; }
     .cases-toolbar { grid-template-columns:minmax(0,1fr); padding:13px; }
+    .cases-toolbar select, .cases-toolbar input { width:100%; min-height:46px; }
     .case-card { padding:14px; }
     .case-time { width:100%; margin-left:0; }
   }
