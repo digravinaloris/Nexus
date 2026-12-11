@@ -224,7 +224,9 @@
     .row { flex-direction: column; gap: 0; }
     .row > * { min-width: 0; width: 100%; }
     .panel-head { align-items: flex-start; }
-    button, .btn { min-height: 40px; }
+    button, .btn, .dashboard-nav-link { min-height: 44px; }
+    .dashboard-main .lang-switch button, .dashboard-main .logout { min-height: 44px; }
+    .dashboard-main .sidebar-toggle { width: 44px; height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -238,12 +240,12 @@
 
   /* Shared dashboard shell: compact sidebar on desktop, off-canvas on mobile. */
   .nexus-dashboard-shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
-  .dashboard-sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 26px; padding: 24px 16px; background: var(--surface); border-right: 1px solid var(--line); z-index: 30; }
+  .dashboard-sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 26px; padding: 24px 16px; background: var(--surface); border-right: 1px solid var(--line); z-index: 30; }
   .dashboard-brand { display: flex; align-items: center; gap: 11px; padding: 0 9px; font-size: 19px; font-weight: 750; letter-spacing: -.04em; }
   .dashboard-brand img { width: 36px; height: 36px; object-fit: contain; border-radius: 10px; }
   .dashboard-nav { display: grid; gap: 5px; }
   .dashboard-nav-label { padding: 0 11px 7px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-  .dashboard-nav-link { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 9px 11px; border-radius: 9px; color: var(--muted); font-size: 13px; transition: background .15s, color .15s; }
+  .dashboard-nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 11px; border-radius: 9px; color: var(--muted); font-size: 13px; transition: background .15s, color .15s; }
   .dashboard-nav-link:hover { background: var(--surface-2); color: var(--text); }
   .dashboard-nav-link.active { background: var(--raspberry-dim); color: var(--raspberry); font-weight: 700; }
   .dashboard-nav-icon { width: 18px; text-align: center; font-size: 15px; }
@@ -253,7 +255,7 @@
   .dashboard-main > .topbar { padding: 15px 28px; gap: 16px; }
   .dashboard-topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .dashboard-topbar-title { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sidebar-toggle { display: none; flex: 0 0 auto; width: 38px; height: 38px; padding: 0; align-items: center; justify-content: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); border-radius: 9px; }
+  .sidebar-toggle { display: none; flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px; padding: 0; align-items: center; justify-content: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); border-radius: 9px; }
   .sidebar-backdrop { display: none; }
   @media (max-width: 760px) {
     .nexus-dashboard-shell { display: block; }
