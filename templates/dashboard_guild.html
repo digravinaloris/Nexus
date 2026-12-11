@@ -102,29 +102,67 @@
       checkRiskyRole(document.getElementById('autorole'));
     });
 
-    // Présence live : ping toutes les 10s pour signaler "je regarde cette page",
-    // et récupère la liste de qui d'autre est dessus. Polling simple plutôt que
-    // websocket -- le service Render tourne avec un seul worker, un dict en
-    // mémoire suffit, pas besoin d'une dépendance type flask-socketio.
-    function pollPresence() {
-      fetch("{{ url_for('dash_presence_ping', guild_id=guild.id) }}", { method: "POST", headers: { "X-CSRF-Token": "{{ csrf_token }}" } });
-      fetch("{{ url_for('dash_presence_who', guild_id=guild.id) }}")
-        .then(r => r.json())
-        .then(data => {
-          var widget = document.getElementById('presence-widget');
-          var names = document.getElementById('presence-names');
-          var others = data.viewers.filter(function(n) { return n !== "{{ user.global_name or user.username }}"; });
-          if (others.length > 0) {
-            names.textContent = others.join(', ') + '{{ " also viewing" if lang()=="en" else " regarde aussi" }}';
-            widget.style.display = 'inline-flex';
-          } else {
-            widget.style.display = 'none';
-          }
-        })
-        .catch(function() {});
+    // Keep presence lightweight: one heartbeat every 20s (the server-side
+    // presence TTL is 25s), no overlapping requests, and no background polling
+    // while the tab is hidden.
+    var presenceInFlight = false;
+    var presenceTimer = null;
+
+    async function pollPresence() {
+      if (document.hidden || presenceInFlight) return;
+      presenceInFlight = true;
+      try {
+        var ping = await fetch("{{ url_for('dash_presence_ping', guild_id=guild.id) }}", {
+          method: "POST",
+          headers: { "X-CSRF-Token": "{{ csrf_token }}" },
+          cache: "no-store"
+        });
+        if (!ping.ok) return;
+
+        var response = await fetch("{{ url_for('dash_presence_who', guild_id=guild.id) }}", {
+          cache: "no-store"
+        });
+        if (!response.ok) return;
+        var data = await response.json();
+        if (!Array.isArray(data.viewers)) return;
+
+        var widget = document.getElementById('presence-widget');
+        var names = document.getElementById('presence-names');
+        var others = data.viewers.filter(function(n) { return n !== "{{ user.global_name or user.username }}"; });
+        if (others.length > 0) {
+          names.textContent = others.join(', ') + '{{ " also viewing" if lang()=="en" else " regarde aussi" }}';
+          widget.style.display = 'inline-flex';
+        } else {
+          widget.style.display = 'none';
+        }
+      } catch (error) {
+        // Presence is an optional dashboard enhancement; failures stay silent.
+      } finally {
+        presenceInFlight = false;
+      }
     }
-    pollPresence();
-    setInterval(pollPresence, 10000);
+
+    function startPresencePolling() {
+      if (document.hidden || presenceTimer !== null) return;
+      pollPresence();
+      presenceTimer = setInterval(pollPresence, 20000);
+    }
+
+    function stopPresencePolling() {
+      if (presenceTimer !== null) {
+        clearInterval(presenceTimer);
+        presenceTimer = null;
+      }
+    }
+
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden) {
+        stopPresencePolling();
+      } else {
+        startPresencePolling();
+      }
+    });
+    startPresencePolling();
   </script>
 
   <form data-nexus-async method="POST" action="{{ url_for('dash_automod', guild_id=guild.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
