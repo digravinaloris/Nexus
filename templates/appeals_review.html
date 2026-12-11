@@ -55,6 +55,15 @@
   </div>
   {% endif %}
 </div>
+<style>
+  .appeals-page .appeal-card, .appeals-page .appeal-detail { min-width:0; }
+  .appeals-page .appeal-user, .appeals-page .appeal-detail p { overflow-wrap:anywhere; }
+  .appeals-page .appeal-actions button { min-height:44px; }
+  @media(max-width:640px) {
+    .appeals-page .appeal-actions { gap:10px; }
+    .appeals-page .appeal-actions button { min-height:46px; }
+  }
+</style>
 {% if appeals %}
 <script>
   (function () {
