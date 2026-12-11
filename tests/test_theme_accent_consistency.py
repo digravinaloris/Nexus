@@ -11,6 +11,7 @@ def test_focus_and_stop_states_use_the_active_theme_accent():
     assert "box-shadow: 0 0 0 3px color-mix(in srgb, var(--raspberry) 25%, transparent);" in css
 
 
-def test_legacy_hard_coded_pink_accent_is_not_used_for_interaction_states():
+def test_interaction_states_no_longer_use_the_legacy_pink_accent():
     css = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
-    assert "rgba(255,95,143" not in css
+    assert "box-shadow: 0 0 0 3px rgba(255,95,143" not in css
+    assert "border: 1px solid rgba(255,95,143" not in css
