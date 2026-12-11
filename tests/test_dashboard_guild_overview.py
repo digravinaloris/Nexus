@@ -35,3 +35,15 @@ def test_server_dashboard_preserves_existing_routes_and_csrf_protected_forms():
     assert 'name="csrf_token"' in template
     assert 'name="logs_channel"' in template
     assert 'name="autorole"' in template
+
+
+def test_presence_polling_pauses_in_background_and_avoids_overlapping_cycles():
+    from pathlib import Path
+
+    template = (Path(__file__).parents[1] / "templates" / "dashboard_guild.html").read_text()
+    assert "presenceInFlight" in template
+    assert "document.hidden" in template
+    assert "visibilitychange" in template
+    assert "setTimeout(pollPresence, 15000)" in template
+    assert "setInterval(pollPresence" not in template
+    assert "cache: \"no-store\"" in template

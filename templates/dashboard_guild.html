@@ -102,29 +102,57 @@
       checkRiskyRole(document.getElementById('autorole'));
     });
 
-    // Présence live : ping toutes les 10s pour signaler "je regarde cette page",
-    // et récupère la liste de qui d'autre est dessus. Polling simple plutôt que
-    // websocket -- le service Render tourne avec un seul worker, un dict en
-    // mémoire suffit, pas besoin d'une dépendance type flask-socketio.
-    function pollPresence() {
-      fetch("{{ url_for('dash_presence_ping', guild_id=guild.id) }}", { method: "POST", headers: { "X-CSRF-Token": "{{ csrf_token }}" } });
-      fetch("{{ url_for('dash_presence_who', guild_id=guild.id) }}")
-        .then(r => r.json())
-        .then(data => {
-          var widget = document.getElementById('presence-widget');
-          var names = document.getElementById('presence-names');
-          var others = data.viewers.filter(function(n) { return n !== "{{ user.global_name or user.username }}"; });
-          if (others.length > 0) {
-            names.textContent = others.join(', ') + '{{ " also viewing" if lang()=="en" else " regarde aussi" }}';
-            widget.style.display = 'inline-flex';
-          } else {
-            widget.style.display = 'none';
-          }
-        })
-        .catch(function() {});
+    // Presence polling is suspended in background tabs and rescheduled only
+    // after the previous cycle finishes, avoiding overlapping requests.
+    let presenceTimer = null;
+    let presenceInFlight = false;
+    const presencePingUrl = "{{ url_for('dash_presence_ping', guild_id=guild.id) }}";
+    const presenceWhoUrl = "{{ url_for('dash_presence_who', guild_id=guild.id) }}";
+    async function pollPresence() {
+      if (document.hidden || presenceInFlight) return;
+      presenceInFlight = true;
+      try {
+        await fetch(presencePingUrl, {
+          method: "POST",
+          headers: { "X-CSRF-Token": "{{ csrf_token }}" },
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+        const response = await fetch(presenceWhoUrl, {
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+        if (!response.ok) throw new Error("Presence request failed");
+        const data = await response.json();
+        if (!Array.isArray(data.viewers)) throw new Error("Invalid presence response");
+        const widget = document.getElementById("presence-widget");
+        const names = document.getElementById("presence-names");
+        const others = data.viewers.filter(function(n) { return n !== "{{ user.global_name or user.username }}"; });
+        if (others.length > 0) {
+          names.textContent = others.join(", ") + '{{ " also viewing" if lang()=="en" else " regarde aussi" }}';
+          widget.style.display = "inline-flex";
+        } else {
+          widget.style.display = "none";
+        }
+      } catch (error) {
+        // Presence is informational; a transient failure must not affect settings.
+      } finally {
+        presenceInFlight = false;
+        schedulePresencePoll();
+      }
     }
+    function schedulePresencePoll() {
+      window.clearTimeout(presenceTimer);
+      if (!document.hidden) presenceTimer = window.setTimeout(pollPresence, 15000);
+    }
+    document.addEventListener("visibilitychange", function() {
+      if (document.hidden) {
+        window.clearTimeout(presenceTimer);
+      } else {
+        pollPresence();
+      }
+    });
     pollPresence();
-    setInterval(pollPresence, 10000);
   </script>
 
   <form data-nexus-async method="POST" action="{{ url_for('dash_automod', guild_id=guild.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
