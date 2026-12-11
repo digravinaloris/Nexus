@@ -115,7 +115,7 @@
   }
   textarea { resize: vertical; min-height: 110px; }
   select[multiple] { min-height: 110px; }
-  select:focus, input:focus, textarea:focus { outline: none; border-color: var(--raspberry); box-shadow: 0 0 0 3px rgba(255,95,143,.12); }
+  select:focus, input:focus, textarea:focus { outline: none; border-color: var(--raspberry); box-shadow: 0 0 0 3px color-mix(in srgb, var(--raspberry) 12%, transparent); }
   .hint { color: var(--muted); font-size: 11px; margin-top: -12px; margin-bottom: 18px; }
   .risky-warning { background: var(--amber-dim); border: 1px solid var(--amber); color: var(--amber); padding: 10px 14px; border-radius: 10px; font-size: 12.5px; margin: -6px 0 18px; }
   .cmd-toggle-row { display: flex; gap: 8px; margin-bottom: 10px; }
@@ -136,7 +136,7 @@
   button.ghost, a.ghost.btn { background: transparent; border: 1px solid var(--line); color: var(--text); }
   button.ghost:hover, a.ghost.btn:hover { border-color: var(--raspberry); }
   button.warn { background: var(--amber); }
-  button.stop { background: var(--surface-3); color: var(--raspberry); border: 1px solid rgba(255,95,143,.4); }
+  button.stop { background: var(--surface-3); color: var(--raspberry); border: 1px solid color-mix(in srgb, var(--raspberry) 40%, transparent); }
 
   .back { color: var(--muted); font-size: 13px; display: inline-block; margin-bottom: 18px; transition: color .15s; }
   .back:hover { color: var(--text); }
@@ -201,7 +201,7 @@
   .switch .slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: var(--muted); border-radius: 50%; transition: transform .15s, background .15s; }
   .switch input:checked + .slider { background: var(--lime-dim); border-color: var(--lime); }
   .switch input:checked + .slider::before { transform: translateX(20px); background: var(--lime); }
-  .switch input:focus-visible + .slider { box-shadow: 0 0 0 3px rgba(255,95,143,.25); }
+  .switch input:focus-visible + .slider { box-shadow: 0 0 0 3px color-mix(in srgb, var(--raspberry) 25%, transparent); }
   .field { margin-bottom: 4px; }
   .panel[id^="sec-"] { scroll-margin-top: 90px; }
   .settings-jump-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 22px 0 18px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
