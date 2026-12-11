@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from threading import Thread
 
 import discord
@@ -65,7 +65,8 @@ def create_bot():
     intents.messages = True
     intents.message_content = True
     bot = commands.Bot(command_prefix="!", intents=intents, help_command=None)
-    recent_messages = defaultdict(lambda: deque())
+    recent_messages = OrderedDict()
+    max_tracked_users = 5_000
 
     async def send_log(guild, text):
         raw_channel_id = os.getenv("JOIN_LEAVE_CHANNEL_ID", "")
@@ -105,7 +106,10 @@ def create_bot():
         content = message.content or ""
         now = time.monotonic()
         key = (message.guild.id, message.author.id)
-        history = recent_messages[key]
+        history = recent_messages.setdefault(key, deque())
+        recent_messages.move_to_end(key)
+        while len(recent_messages) > max_tracked_users:
+            recent_messages.popitem(last=False)
         while history and now - history[0] > SPAM_WINDOW:
             history.popleft()
         history.append(now)
