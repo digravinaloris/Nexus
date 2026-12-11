@@ -52,6 +52,20 @@ def create_app(*, config=None, collection=None) -> Flask:
     def health():
         return jsonify({"service": "nexus-utils", "status": "ok"})
 
+    @app.get("/readyz")
+    def readiness():
+        """Report whether transcript persistence can currently serve requests."""
+        if transcripts is None:
+            return jsonify({"service": "nexus-utils", "status": "not_ready"}), 503
+        database = getattr(transcripts, "database", None)
+        if database is not None:
+            try:
+                database.command("ping")
+            except Exception:
+                app.logger.warning("Nexus Utils readiness check failed", exc_info=True)
+                return jsonify({"service": "nexus-utils", "status": "not_ready"}), 503
+        return jsonify({"service": "nexus-utils", "status": "ready"}), 200
+
     def authorized():
         configured_key = app.config.get("NEXUS_UTILS_API_KEY")
         supplied = request.headers.get("Authorization", "")
