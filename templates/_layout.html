@@ -419,9 +419,10 @@
   .public-appeal-reason > span { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
   .public-appeal-reason p { margin: 7px 0 0; color: var(--text); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .public-appeal-form { margin-top: 22px; }
-  .public-appeal-form label { color: var(--text); font-size: 12px; }
-  .public-appeal-form textarea { min-height: 150px; resize: vertical; }
-  .public-appeal-form button { width: 100%; margin-top: 12px; }
+  .public-appeal-form label { display: block; margin-bottom: 8px; color: var(--text); font-size: 12px; line-height: 1.5; }
+  .public-appeal-form textarea { display: block; width: 100%; min-height: 160px; box-sizing: border-box; resize: vertical; }
+  .public-appeal-form textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .public-appeal-form button { width: 100%; min-height: 48px; margin-top: 12px; }
   .public-appeal-help { margin-top: 6px; color: var(--muted); font-size: 10px; text-align: right; }
   .public-result-mark { display: grid; place-items: center; width: 48px; height: 48px; margin: 22px auto 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface-2); color: var(--raspberry); font-size: 22px; font-weight: 800; }
   .public-result-mark.is-success { color: var(--lime); }
@@ -445,8 +446,9 @@
   .public-verify-card h1 { margin: 12px 0 8px; color: var(--text); font-size: clamp(24px, 5vw, 31px); line-height: 1.15; letter-spacing: -.045em; text-align: center; overflow-wrap: anywhere; }
   .public-verify-lead { max-width: 430px; margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: center; overflow-wrap: anywhere; }
   .public-verify-error { margin: 18px 0 0; padding: 11px 13px; border: 1px solid var(--amber); border-radius: 10px; background: var(--amber-dim); color: var(--amber); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-  .public-verify-widget { display: flex; justify-content: center; margin: 24px 0 18px; min-height: 65px; }
-  .public-verify-form button { width: 100%; justify-content: center; min-height: 44px; }
+  .public-verify-widget { display: flex; width: 100%; min-width: 0; justify-content: center; margin: 24px 0 18px; min-height: 65px; }
+  .public-verify-widget .cf-turnstile { max-width: 100%; }
+  .public-verify-form button { width: 100%; min-height: 48px; justify-content: center; }
   .public-verify-attempts { margin: 16px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; text-align: center; }
   .public-verify-footer { margin: 18px 0 0; color: var(--muted); font-size: 10px; text-align: center; }
   .public-verify-result-mark { display: grid; place-items: center; width: 48px; height: 48px; margin: 22px auto 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface-2); color: var(--raspberry); font-size: 22px; font-weight: 800; }
@@ -454,7 +456,7 @@
   @media (max-width: 520px) {
     .public-verify-page { width: min(100% - 24px, 520px); padding: 28px 0; }
     .public-verify-card { padding: 22px 18px; border-radius: 14px; }
-    .public-verify-widget { overflow-x: auto; }
+    .public-verify-widget { justify-content: flex-start; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; }
   }
 
 
