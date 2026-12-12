@@ -389,9 +389,15 @@
   .template-role-source strong{display:block;margin-top:5px;overflow-wrap:anywhere}
   .template-role-source .eyebrow{font-size:10px}.template-role-arrow{color:var(--muted);text-align:center}
   .template-role-target label{display:block;margin-bottom:6px;color:var(--muted);font-size:11px}
-  .template-role-target select{margin:0}.template-import-actions{justify-content:flex-end;margin-top:18px}
+  .template-role-target select{width:100%;min-height:44px;margin:0}
+  .template-import-actions{justify-content:flex-end;margin-top:18px}
+  .template-import-link{min-height:44px;justify-content:center}
+  .template-marketplace-toolbar input{min-height:44px}
+  .template-code-panel form{min-width:0}
+  .template-code-panel input,.template-code-panel button{min-height:44px;box-sizing:border-box}
+  .template-import-actions>*{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
   @media(max-width:700px){.template-marketplace-grid{grid-template-columns:1fr}}
-  @media(max-width:560px){.template-code-panel{align-items:stretch;flex-direction:column}.template-code-panel form{flex-direction:column;align-items:stretch}.template-code-panel input,.template-code-panel button{width:100%}.template-role-row{grid-template-columns:1fr;gap:8px}.template-role-arrow{display:none}.template-import-actions,.template-import-actions>*{width:100%}}
+  @media(max-width:560px){.template-code-panel{align-items:stretch;flex-direction:column}.template-code-panel form{width:100%;flex-direction:column;align-items:stretch}.template-code-panel input,.template-code-panel button{width:100%}.template-role-row{grid-template-columns:1fr;gap:8px}.template-role-arrow{display:none}.template-import-actions,.template-import-actions>*{width:100%}}
 
 
   /* Public status and appeal pages share the OLED dashboard visual language. */
