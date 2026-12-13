@@ -67,3 +67,17 @@ Before adding static files, decide whether each URL is served by Flask, by an ex
 ## Scope and non-goals
 
 This audit is documentation-only. It does not change templates, route registration, cache headers, CSP, Wrangler runtime behavior, Pages settings, Cloudflare resources, secrets, DNS, production hosting, or deployment. The existing persistent Flask host remains untouched.
+
+
+## Implementation update — 2026-12-13
+
+The first narrowly scoped static asset is now implemented without changing ownership of dynamic pages:
+
+- The shared 40 KB stylesheet has been extracted from `templates/_layout.html` into `static/nexus.css`.
+- Flask disables its implicit catch-all static endpoint and exposes only the explicit `GET /static/nexus.css` route. The existing `/favicon.ico` route remains unchanged.
+- The stylesheet URL carries the configured asset version (`20261213-1`). Only the exact versioned URL receives `Cache-Control: public, max-age=31536000, immutable`; an unversioned request receives a one-hour cache policy.
+- Authenticated dashboard pages, OAuth routes, appeals, verification, APIs, and the JSON `/` health endpoint are not included in this cache rule.
+- The Cloudflare Flask staging allowlist now includes the reviewed `static/` directory. The Worker route capability map exposes only the dedicated stylesheet endpoint as a public static asset; unknown paths remain default-deny.
+- Application tests, staged Flask smoke tests, Worker route-contract tests, and the real WSGI smoke script cover the stylesheet MIME type, cache policy, security headers, and read-only methods.
+
+This is an asset-delivery improvement for the existing Flask host and the isolated Cloudflare WSGI spike. It does not create a Pages project, change DNS or hosting, configure Cloudflare resources, or deploy the application. The full dynamic frontend remains Flask/Jinja-owned.
