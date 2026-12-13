@@ -1,37 +1,37 @@
 # Nexus minimal fallback
 
 This branch is a deliberately small emergency runtime. It is separate from the
-full Nexus application and is not merged into \`main\`.
+full Nexus application and is not merged into `main`.
 
 ## Included
 
-- Autorole on member join (\`AUTOROLE_ID\`).
-- Join/leave logs (\`JOIN_LEAVE_CHANNEL_ID\`).
-- Prefix commands: \`!addrole\`, \`!removerole\`, \`!kick\`, and \`!ban\`.
+- Autorole on member join (`AUTOROLE_ID`).
+- Join/leave logs (`JOIN_LEAVE_CHANNEL_ID`).
+- Prefix commands: `!addrole`, `!removerole`, `!kick`, and `!ban`.
 - Basic AutoMod: delete Discord invite links and repeated-message bursts.
-- Flask JSON health endpoints at \`/\` and \`/healthz\`.
-- A minimal OLED-black, blue-accent error page at \`/error\` and for HTTP 404/500 errors.
+- Flask JSON health endpoints at `/` and `/healthz`.
+- A minimal OLED-black, blue-accent error page at `/error` and for HTTP 404/500 errors.
 - No database, dashboard, OAuth, ticket system, external assets, or gradients.
 
 ## Runtime
 
-Install the repository's existing dependencies and start with:
+Install only the dependencies needed by the fallback and start with:
 
-\`\`\`bash
+```bash
 python -m pip install --upgrade pip
-python -m pip install --upgrade -r requirements.txt
+python -m pip install --upgrade -r fallback/requirements.txt
 python fallback/main.py
-\`\`\`
+```
 
 Required environment variable:
 
-- \`DISCORD_TOKEN\`: bot token (set it only in the hosting provider's secret environment).
+- `DISCORD_TOKEN`: bot token (set it only in the hosting provider's secret environment).
 
 Optional environment variables:
 
-- \`AUTOROLE_ID\`: role ID assigned to new members.
-- \`JOIN_LEAVE_CHANNEL_ID\`: channel ID receiving join/leave messages.
-- \`PORT\`: HTTP port (defaults to \`10000\`).
+- `AUTOROLE_ID`: role ID assigned to new members.
+- `JOIN_LEAVE_CHANNEL_ID`: channel ID receiving join/leave messages.
+- `PORT`: HTTP port (defaults to `10000`).
 
 Enable the **Server Members Intent** and **Message Content Intent** in the
 Discord Developer Portal. Grant the bot only the permissions it needs:
@@ -40,9 +40,9 @@ Manage Roles, Kick Members, and Ban Members. Keep the bot's highest role
 above any role it must assign or remove.
 
 Commands require the corresponding Discord permissions:
-- \`!addrole @member @role\` and \`!removerole @member @role\`: Manage Roles.
-- \`!kick @member [reason]\`: Kick Members.
-- \`!ban @member [reason]\`: Ban Members.
+- `!addrole @member @role` and `!removerole @member @role`: Manage Roles.
+- `!kick @member [reason]`: Kick Members.
+- `!ban @member [reason]`: Ban Members.
 
 ## Safety and limitations
 

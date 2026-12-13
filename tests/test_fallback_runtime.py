@@ -1,6 +1,20 @@
 """Contract tests for the standalone emergency fallback runtime."""
 
+from pathlib import Path
+
 from fallback.main import create_bot, create_web_app
+
+
+def test_fallback_runtime_has_a_minimal_standalone_dependency_set():
+    requirements = (Path(__file__).resolve().parents[1] / "fallback" / "requirements.txt").read_text(encoding="utf-8")
+    dependencies = {
+        line.strip().split("=", 1)[0].lower()
+        for line in requirements.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    assert dependencies == {"discord.py", "flask", "waitress"}
+    readme = (Path(__file__).resolve().parents[1] / "fallback" / "README.md").read_text(encoding="utf-8")
+    assert "-r fallback/requirements.txt" in readme
 
 
 def test_fallback_health_endpoints_remain_json():
@@ -114,8 +128,6 @@ def test_fallback_kick_and_ban_respect_invoker_and_bot_hierarchy():
 
 
 def test_fallback_moderation_commands_use_shared_hierarchy_checks():
-    from pathlib import Path
-
     source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
     assert "if not _can_manage_role(ctx.author, ctx.guild, member, role):" in source
     assert "if not _can_moderate_member(ctx.author, ctx.guild, member):" in source
@@ -177,14 +189,11 @@ def test_fallback_autorole_rejects_privileged_managed_default_and_high_roles():
 
 
 def test_fallback_join_handler_uses_safe_autorole_gate():
-    from pathlib import Path
-
     source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
     assert "if _is_safe_autorole(role, member.guild.me):" in source
 
-def test_fallback_automod_exempt_moderators_are_not_added_to_spam_history():
-    from pathlib import Path
 
+def test_fallback_automod_exempt_moderators_are_not_added_to_spam_history():
     source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
     handler = source.split("    @bot.event\n    async def on_message(message):", 1)[1].split(
         "    @bot.command(name=\"addrole\")", 1
@@ -193,7 +202,6 @@ def test_fallback_automod_exempt_moderators_are_not_added_to_spam_history():
     history = handler.index("recent_messages.setdefault(key, deque())")
     assert exemption < history
     assert "await bot.process_commands(message)\n            return" in handler[:history]
-
 
 
 def test_fallback_automod_allows_fast_distinct_messages():
@@ -236,6 +244,7 @@ def test_fallback_automod_expires_old_repetitions():
         assert not _is_repeated_message(history, "same", index)
     assert not _is_repeated_message(history, "same", 20)
     assert len(history) == 1
+
 
 def test_fallback_automod_caps_per_user_history_and_stores_fixed_size_fingerprints():
     from collections import deque
