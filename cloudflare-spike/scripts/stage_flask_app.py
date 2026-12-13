@@ -84,6 +84,16 @@ def stage_flask_source(repository_root: Path, worker_source: Path) -> tuple[Path
         destination_dir = worker_source / name
         shutil.copytree(source_dir, destination_dir)
         copied.extend(path for path in destination_dir.rglob("*") if path.is_file())
+        if name == "static":
+            # The CPython staged-app smoke reads src/static directly; the
+            # Workers WSGI runtime serves the same allowlisted bundle through
+            # the explicit ASSETS binding under public/static.
+            public_asset_dir = worker_source.parent / "public" / "static"
+            if public_asset_dir.exists():
+                shutil.rmtree(public_asset_dir)
+            public_asset_dir.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(source_dir, public_asset_dir)
+            copied.extend(path for path in public_asset_dir.rglob("*") if path.is_file())
 
     for name in ASSET_FILES:
         source = repository_root / name
