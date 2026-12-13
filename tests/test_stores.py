@@ -681,3 +681,31 @@ def test_sanctions_store_submits_and_resolves_appeal(mongo_db):
 
     with pytest.raises(ValueError):
         sanctions_store.resolve_submitted_sanction_appeal("appeal-token", "processing")
+
+
+# ------------------------------------------------ per-guild bot lock persistence
+
+def test_per_guild_locks_persist_and_restore_independently(mongo_db):
+    config_store.add_locked_guild_id(101)
+    config_store.add_locked_guild_id("202")
+    config_store.add_locked_guild_id(101)  # $addToSet prevents duplicates
+
+    assert config_store.get_locked_guild_ids() == {101, 202}
+    config_store.remove_locked_guild_id(101)
+    assert config_store.get_locked_guild_ids() == {202}
+    assert mongo_db["bot_state"].find_one({"_id": "guild_locks"})["locked_guild_ids"] == ["202"]
+
+
+def test_per_guild_lock_store_ignores_corrupt_ids(mongo_db):
+    mongo_db["bot_state"].insert_one({
+        "_id": "guild_locks",
+        "locked_guild_ids": ["303", "not-a-guild", None, -1, "0"],
+    })
+    assert config_store.get_locked_guild_ids() == {303}
+
+
+def test_per_guild_lock_store_rejects_non_positive_ids():
+    with pytest.raises(ValueError):
+        config_store.add_locked_guild_id(0)
+    with pytest.raises(ValueError):
+        config_store.remove_locked_guild_id(-1)
