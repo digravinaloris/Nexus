@@ -28,3 +28,13 @@ def test_server_selector_has_responsive_grid_and_no_gradients():
     assert "grid-template-columns: minmax(0, 1fr)" in layout
     assert "linear-gradient(" not in layout
     assert "radial-gradient(" not in layout
+
+
+def test_server_selector_has_mobile_touch_targets_and_keyboard_focus():
+    page = (ROOT / "templates" / "dashboard_list.html").read_text(encoding="utf-8")
+    assert "server-picker-page .server-picker-search" in page
+    assert "min-height: 46px" in page
+    assert "server-picker-page .server-picker-card" in page
+    assert "min-height: 80px" in page
+    assert ".server-picker-card:focus-visible" in page
+    assert "outline-offset: 3px" in page
