@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_appeals_review_has_searchable_accessible_cards():
     template = (ROOT / "templates" / "appeals_review.html").read_text(encoding="utf-8")
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
 
     assert 'id="appeals-search"' in template
     assert 'id="appeals-count" aria-live="polite"' in template
