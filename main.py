@@ -1084,8 +1084,16 @@ async def slowmode(interaction: discord.Interaction, channel: discord.TextChanne
 @app_commands.default_permissions(manage_nicknames=True)
 async def nickname(interaction: discord.Interaction, member: discord.Member, nickname: str = None):
     if not await check_access(interaction, "nickname", "manage_nicknames"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't rename this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't rename this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     try:
@@ -1113,7 +1121,12 @@ async def groupnickname(interaction: discord.Interaction, role: discord.Role, pr
     await interaction.response.defer()
     updated, skipped = 0, 0
     for member in role.members:
-        if member.top_role >= interaction.guild.me.top_role:
+        if not can_moderate_member(
+            interaction.user,
+            member,
+            interaction.guild.me,
+            guild_owner_id=interaction.guild.owner_id,
+        ):
             skipped += 1
             continue
         current = member.nick or member.name

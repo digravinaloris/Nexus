@@ -263,3 +263,25 @@ def test_unwarn_command_uses_moderation_hierarchy_guard():
         and node.func.id == "can_moderate_member"
         for node in ast.walk(function)
     ), "unwarn must check the invoker and target hierarchy"
+
+
+def test_nickname_commands_enforce_invoker_and_bot_hierarchy():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    for name in ("nickname", "groupnickname"):
+        function = next(
+            node for node in ast.walk(module)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == name
+        )
+        calls = [
+            node for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "can_moderate_member"
+        ]
+        assert calls, f"{name} must validate invoker, target and bot hierarchy"
+        assert any(
+            keyword.arg == "guild_owner_id"
+            for call in calls
+            for keyword in call.keywords
+        ), f"{name} must protect the guild owner"
