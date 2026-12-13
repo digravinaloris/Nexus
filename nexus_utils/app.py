@@ -23,6 +23,15 @@ _TRANSCRIPT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
 _DISCORD_ID_RE = re.compile(r"^[0-9]{1,25}$")
 
 
+def _valid_html_document(value) -> bool:
+    if not isinstance(value, str) or not value.lstrip().lower().startswith("<!doctype html>"):
+        return False
+    try:
+        return len(value.encode("utf-8")) <= MAX_TRANSCRIPT_BYTES
+    except UnicodeEncodeError:
+        return False
+
+
 def _valid_api_key(value) -> bool:
     return (
         isinstance(value, str)
@@ -113,9 +122,7 @@ def create_app(*, config=None, collection=None) -> Flask:
             or not isinstance(ticket_name, str)
             or not ticket_name.strip()
             or len(ticket_name) > 100
-            or not isinstance(html, str)
-            or not html.lstrip().lower().startswith("<!doctype html>")
-            or len(html.encode("utf-8")) > MAX_TRANSCRIPT_BYTES
+            or not _valid_html_document(html)
         ):
             return jsonify({"error": "invalid transcript payload"}), 400
 
