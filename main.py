@@ -862,7 +862,7 @@ async def mutelist(interaction: discord.Interaction):
 @app_commands.default_permissions(manage_roles=True)
 async def roleadd(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
     if not await check_access(interaction, "roleadd", "manage_roles"): return
-    if not can_manage_role(interaction.user, role, interaction.guild.me, target_member=member):
+    if not can_manage_role(interaction.user, role, interaction.guild.me):
         embed = discord.Embed(
             description="❌ You or I can't manage this role because of its hierarchy or permissions.",
             color=0xff0000,
