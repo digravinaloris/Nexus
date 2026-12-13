@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from nexus_utils.app import create_app
+from nexus_utils.app import MAX_TRANSCRIPT_BYTES, create_app
 
 
 class MemoryCollection:
@@ -76,6 +76,21 @@ def test_transcript_upload_and_retrieval_round_trip():
     assert body["ticket_name"] == "ticket-support"
     assert body["html"] == _payload()["html"]
     assert datetime.fromisoformat(body["created_at"]).tzinfo == timezone.utc
+
+
+def test_maximum_utf8_transcript_survives_json_escaping():
+    client = _client(MemoryCollection())
+    prefix = "<!DOCTYPE html>"
+    emoji_count = (MAX_TRANSCRIPT_BYTES - len(prefix.encode("utf-8"))) // 4
+    html = prefix + "😀" * emoji_count
+    assert len(html.encode("utf-8")) <= MAX_TRANSCRIPT_BYTES
+
+    response = client.post(
+        "/api/v1/transcripts",
+        json=_payload(html=html),
+        headers=_headers(),
+    )
+    assert response.status_code == 201
 
 
 def test_transcript_api_responses_are_never_cached():

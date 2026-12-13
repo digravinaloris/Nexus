@@ -18,7 +18,8 @@ from pymongo import MongoClient
 
 
 MAX_TRANSCRIPT_BYTES = 1_000_000
-MAX_REQUEST_BYTES = 1_100_000
+# JSON escaping can expand a 1 MB UTF-8 HTML document to roughly 6 MB.
+MAX_REQUEST_BYTES = 6_100_000
 _TRANSCRIPT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
 _DISCORD_ID_RE = re.compile(r"^[0-9]{1,25}$")
 
