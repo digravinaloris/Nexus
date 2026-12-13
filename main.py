@@ -3784,6 +3784,13 @@ class VerificationView(discord.ui.View):
 
     @discord.ui.button(label="Verify", style=discord.ButtonStyle.success, emoji="✅", custom_id="nexus_verify")
     async def verify(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if (interaction.guild_id in bot.locked_guilds
+                and not interaction.user.guild_permissions.administrator):
+            await interaction.response.send_message(
+                "🔒 Verification is temporarily paused while this server is protected against a raid.",
+                ephemeral=True,
+            )
+            return
         cfg = get_config(interaction.guild_id)
         unverified_id = cfg.get("unverified_role_id")
         verified_id = cfg.get("verified_role_id")
@@ -4467,6 +4474,8 @@ async def on_message_edit(before, after):
 async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
     if payload.guild_id is None or payload.member is None or payload.member.bot:
         return
+    if payload.guild_id in bot.locked_guilds:
+        return
     emoji_str = str(payload.emoji)
 
     doc = get_reaction_role(payload.guild_id, payload.message_id, emoji_str)
@@ -4485,7 +4494,7 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
 
 @bot.event
 async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
-    if payload.guild_id is None:
+    if payload.guild_id is None or payload.guild_id in bot.locked_guilds:
         return
     emoji_str = str(payload.emoji)
     doc = get_reaction_role(payload.guild_id, payload.message_id, emoji_str)
