@@ -1,6 +1,7 @@
 """Tests for the standalone Nexus Utils transcript API."""
 
 from datetime import datetime, timezone
+from pathlib import Path
 
 import yaml
 
@@ -186,7 +187,7 @@ def test_transcript_retrieval_failure_does_not_log_exception_details(caplog):
 
 
 def test_render_blueprint_is_manual_free_and_uses_bounded_waitress():
-    blueprint = yaml.safe_load((ROOT / "render.yaml").read_text(encoding="utf-8"))
+    blueprint = yaml.safe_load((Path(__file__).resolve().parents[1] / "render.yaml").read_text(encoding="utf-8"))
     service = next(item for item in blueprint["services"] if item["name"] == "nexus-utils")
     assert service["type"] == "web"
     assert service["plan"] == "free"
