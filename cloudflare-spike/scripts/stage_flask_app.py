@@ -39,7 +39,7 @@ SOURCE_FILES = (
     "nexus_logging/__init__.py",
     "nexus_logging/jsonlog.py",
 )
-ASSET_DIRECTORIES = ("templates", "locales")
+ASSET_DIRECTORIES = ("templates", "locales", "static")
 ASSET_FILES = ("Nexus.png",)
 PACKAGE_DIRECTORIES = (
     "web",
