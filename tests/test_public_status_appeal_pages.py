@@ -12,6 +12,14 @@ def test_public_status_page_keeps_existing_live_context():
     assert "Bot is offline" in template
 
 
+def test_public_status_page_stacks_metrics_on_very_narrow_screens():
+    template = (ROOT / "templates" / "status_page.html").read_text(encoding="utf-8")
+    assert "@media (max-width: 380px)" in template
+    assert ".status-page-card .public-status-grid { grid-template-columns: minmax(0, 1fr);" in template
+    assert ".status-page-card .public-status-metric" in template
+    assert "max-height: 560px" in template
+
+
 def test_public_appeal_form_preserves_post_contract_and_limits():
     template = (ROOT / "templates" / "appeal_form.html").read_text(encoding="utf-8")
     assert '<form method="POST"' in template
