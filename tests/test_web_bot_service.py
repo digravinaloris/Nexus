@@ -601,13 +601,18 @@ def test_api_members_snapshot_returns_none_when_bot_unavailable(monkeypatch):
     assert InProcessBotService().api_members_snapshot("123") is None
 
 
-def test_set_guild_locked_adds_and_removes_ids(monkeypatch):
+def test_set_guild_locked_persists_dashboard_changes(monkeypatch):
+    import web.in_process_bot_service as service_module
+
     class LockBot:
         def is_ready(self):
             return True
 
         locked_guilds = set()
 
+    calls = []
+    monkeypatch.setattr(service_module, "add_locked_guild_id", lambda guild_id: calls.append(("add", guild_id)))
+    monkeypatch.setattr(service_module, "remove_locked_guild_id", lambda guild_id: calls.append(("remove", guild_id)))
     bot = LockBot()
     monkeypatch.setattr(core, "bot", bot)
     service = InProcessBotService()
@@ -616,6 +621,39 @@ def test_set_guild_locked_adds_and_removes_ids(monkeypatch):
     assert service.set_guild_locked("123", False) is True
     assert bot.locked_guilds == set()
     assert service.set_guild_locked("456", False) is True
+    assert calls == [("add", 123), ("remove", 123), ("remove", 456)]
+
+
+def test_dashboard_unlock_fails_closed_when_persistence_fails(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    class LockBot:
+        def is_ready(self):
+            return True
+
+        locked_guilds = {123}
+
+    monkeypatch.setattr(service_module, "remove_locked_guild_id", lambda _guild_id: (_ for _ in ()).throw(RuntimeError("database unavailable")))
+    bot = LockBot()
+    monkeypatch.setattr(core, "bot", bot)
+    assert InProcessBotService().set_guild_locked("123", False) is False
+    assert bot.locked_guilds == {123}
+
+
+def test_dashboard_lock_remains_active_in_memory_when_persistence_fails(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    class LockBot:
+        def is_ready(self):
+            return True
+
+        locked_guilds = set()
+
+    monkeypatch.setattr(service_module, "add_locked_guild_id", lambda _guild_id: (_ for _ in ()).throw(RuntimeError("database unavailable")))
+    bot = LockBot()
+    monkeypatch.setattr(core, "bot", bot)
+    assert InProcessBotService().set_guild_locked("123", True) is False
+    assert bot.locked_guilds == {123}
 
 
 def test_set_guild_locked_fails_when_bot_unavailable(monkeypatch):
