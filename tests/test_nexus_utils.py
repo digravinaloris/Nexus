@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 
+import yaml
+
 from nexus_utils.app import create_app
 
 
@@ -181,3 +183,18 @@ def test_transcript_retrieval_failure_does_not_log_exception_details(caplog):
     assert response.status_code == 503
     assert "Nexus Utils transcript retrieval failed" in caplog.text
     assert "sensitive MongoDB URI and credentials" not in caplog.text
+
+
+def test_render_blueprint_is_manual_free_and_uses_bounded_waitress():
+    blueprint = yaml.safe_load((ROOT / "render.yaml").read_text(encoding="utf-8"))
+    service = next(item for item in blueprint["services"] if item["name"] == "nexus-utils")
+    assert service["type"] == "web"
+    assert service["plan"] == "free"
+    assert service["autoDeploy"] is False
+    assert service["healthCheckPath"] == "/healthz"
+    assert "--threads=4" in service["startCommand"]
+    assert "--connection-limit=32" in service["startCommand"]
+    assert "--channel-timeout=10" in service["startCommand"]
+    env = {item["key"]: item for item in service["envVars"]}
+    assert env["NEXUS_UTILS_API_KEY"]["generateValue"] is True
+    assert env["NEXUS_UTILS_MONGODB_URI"]["sync"] is False
