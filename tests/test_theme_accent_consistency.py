@@ -34,7 +34,7 @@ def test_every_color_mix_percentage_is_valid():
         float(value)
         for line in css.splitlines()
         if "color-mix(" in line
-        for value in re.findall(r"(?<![\\w.-])(\\d+(?:\\.\\d+)?)%", line)
+        for value in re.findall(r"(?<![\w.-])(\d+(?:\.\d+)?)%", line)
     ]
     assert percentages
     assert all(0 <= value <= 100 for value in percentages)
