@@ -6,14 +6,24 @@ import services.role_menus as role_menus
 
 
 class FakeRole:
-    def __init__(self, role_id):
+    def __init__(self, role_id, permissions=None, position=None):
         self.id = role_id
+        self.position = position if position is not None else role_id
+        self.permissions = permissions or SimpleNamespace()
+        self.managed = False
+
+    def __ge__(self, other):
+        return self.position >= other.position
+
+    def is_default(self):
+        return False
 
 
 class FakeGuild:
     def __init__(self, guild_id, roles):
         self.id = guild_id
         self.roles = {role.id: role for role in roles}
+        self.me = SimpleNamespace(top_role=FakeRole(999, position=999))
         self.lookups = []
 
     def get_role(self, role_id):
@@ -156,3 +166,29 @@ def test_role_menu_allows_administrators_during_raid_lock(monkeypatch):
     )
     assert [role.id for role in interaction.user.added] == [10]
     assert interaction.response.messages == [("✅ Your roles have been updated.", True)]
+
+
+def test_role_menu_rejects_privileged_role_even_if_stored_in_menu(monkeypatch):
+    guild = FakeGuild(100, [FakeRole(10, permissions=SimpleNamespace(administrator=True))])
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 10}]},
+        ["10"],
+        guild=guild,
+    )
+    assert interaction.user.added == []
+    assert interaction.user.removed == []
+    assert "invalid role" in interaction.response.messages[0][0].lower()
+
+
+def test_role_menu_rejects_role_at_or_above_bot_hierarchy(monkeypatch):
+    guild = FakeGuild(100, [FakeRole(1000, position=1000)])
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 1000}]},
+        ["1000"],
+        guild=guild,
+    )
+    assert interaction.user.added == []
+    assert interaction.user.removed == []
+    assert "invalid role" in interaction.response.messages[0][0].lower()
