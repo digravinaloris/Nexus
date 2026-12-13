@@ -112,3 +112,42 @@ def test_fallback_moderation_commands_use_shared_hierarchy_checks():
     source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
     assert "if not _can_manage_role(ctx.author, ctx.guild, member, role):" in source
     assert "if not _can_moderate_member(ctx.author, ctx.guild, member):" in source
+
+
+def test_fallback_health_server_uses_bounded_waitress(monkeypatch):
+    from fallback import main as fallback_main
+
+    captured = {}
+
+    class FakeThread:
+        def __init__(self, target, daemon):
+            captured["daemon"] = daemon
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    class FakeBot:
+        def run(self, token):
+            captured["token"] = token
+
+    def fake_serve(app, **kwargs):
+        captured["app"] = app
+        captured.update(kwargs)
+
+    monkeypatch.setenv("DISCORD_TOKEN", "test-token")
+    monkeypatch.setenv("PORT", "12345")
+    monkeypatch.setattr(fallback_main, "Thread", FakeThread)
+    monkeypatch.setattr(fallback_main, "serve", fake_serve)
+    monkeypatch.setattr(fallback_main, "create_bot", lambda: FakeBot())
+
+    fallback_main.main()
+
+    assert captured["daemon"] is True
+    assert captured["token"] == "test-token"
+    assert captured["host"] == "0.0.0.0"
+    assert captured["port"] == 12345
+    assert captured["threads"] == 4
+    assert captured["connection_limit"] == 32
+    assert captured["channel_timeout"] == 10
+    assert captured["cleanup_interval"] == 10
