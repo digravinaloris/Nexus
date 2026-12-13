@@ -1,7 +1,21 @@
 {% extends "_layout.html" %}
 {% block title %}Nexus — {{ 'Account settings' if lang() == 'en' else 'Paramètres du compte' }}{% endblock %}
+{% block extra_head %}
+<style>
+  .account-page { width:min(760px,calc(100% - 32px)); margin:clamp(28px,7vh,64px) auto; color:var(--text,#fff); }
+  .account-card { margin-top:28px; padding:24px; border:1px solid var(--line); border-radius:16px; background:#05070b; }
+  .account-card button { min-height:48px; max-width:100%; padding:0 18px; }
+  .account-back:focus-visible, .account-card button:focus-visible { outline:2px solid #60a5fa; outline-offset:3px; }
+  .account-page h1 { font-size:clamp(26px,5vw,32px); overflow-wrap:anywhere; }
+  @media(max-width:480px) {
+    .account-page { width:calc(100% - 28px); margin:28px auto; }
+    .account-card { padding:18px 16px; }
+    .account-card form button { width:100%; }
+  }
+</style>
+{% endblock %}
 {% block content %}
-<main style="width:min(760px,calc(100% - 32px));margin:64px auto;color:var(--text,#fff)">
+<main style="width:min(760px,calc(100% - 32px));margin:clamp(28px,7vh,64px) auto;color:var(--text,#fff)">
   <a href="{{ url_for('dash_login') }}" style="color:#60a5fa;text-decoration:none">← {{ 'Back to dashboard' if lang() == 'en' else 'Retour au tableau de bord' }}</a>
   <h1 style="margin:24px 0 8px;font-size:32px;letter-spacing:-.04em">{{ 'Account settings' if lang() == 'en' else 'Paramètres du compte' }}</h1>
   <p style="color:var(--muted)">{{ 'Manage the sign-in methods linked to your Nexus identity.' if lang() == 'en' else 'Gérez les méthodes de connexion associées à votre identité Nexus.' }}</p>
