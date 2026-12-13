@@ -66,6 +66,15 @@ class RoleMenuSelect(discord.ui.Select):
             await interaction.response.send_message(_INVALID_MENU, ephemeral=True)
             return
 
+        locked_guilds = getattr(interaction.client, "locked_guilds", set())
+        permissions = getattr(interaction.user, "guild_permissions", None)
+        if guild.id in locked_guilds and not getattr(permissions, "administrator", False):
+            await interaction.response.send_message(
+                "🔒 Role changes are temporarily paused while this server is protected against a raid.",
+                ephemeral=True,
+            )
+            return
+
         menu = get_role_menu(interaction.message.id)
         if not isinstance(menu, dict) or menu.get("guild_id") != str(guild.id):
             await interaction.response.send_message(_INVALID_MENU, ephemeral=True)
