@@ -1571,6 +1571,9 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
     deliveries = []
 
     class DeliveryCollection:
+        def find_one(self, query):
+            return next((item for item in deliveries if item["_id"] == query["_id"]), None)
+
         def insert_one(self, document):
             if any(item["_id"] == document["_id"] for item in deliveries):
                 raise DuplicateKeyError("duplicate delivery")
