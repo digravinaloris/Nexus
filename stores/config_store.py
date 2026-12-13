@@ -132,3 +132,45 @@ def get_global_lock():
 
 def set_global_lock(locked: bool):
     col.bot_state.update_one({"_id": "global"}, {"$set": {"locked": locked}}, upsert=True)
+
+
+
+def get_locked_guild_ids():
+    """Return persisted per-guild bot locks as positive integer IDs."""
+    doc = col.bot_state.find_one({"_id": "guild_locks"})
+    values = doc.get("locked_guild_ids", []) if isinstance(doc, dict) else []
+    if not isinstance(values, list):
+        return set()
+    locked = set()
+    for value in values:
+        try:
+            guild_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if guild_id > 0:
+            locked.add(guild_id)
+    return locked
+
+
+def add_locked_guild_id(guild_id):
+    """Persist a guild lock without overwriting locks from other guilds."""
+    guild_id = int(guild_id)
+    if guild_id <= 0:
+        raise ValueError("guild_id must be a positive integer")
+    col.bot_state.update_one(
+        {"_id": "guild_locks"},
+        {"$addToSet": {"locked_guild_ids": str(guild_id)}},
+        upsert=True,
+    )
+
+
+def remove_locked_guild_id(guild_id):
+    """Remove only the selected guild's persisted lock."""
+    guild_id = int(guild_id)
+    if guild_id <= 0:
+        raise ValueError("guild_id must be a positive integer")
+    col.bot_state.update_one(
+        {"_id": "guild_locks"},
+        {"$pull": {"locked_guild_ids": str(guild_id)}},
+        upsert=True,
+    )
