@@ -37,7 +37,7 @@ Run `/updates status` in the server that was configured. If no channel is set, u
 The 10-minute GitHub release poll remains enabled as a fallback. Webhook deliveries are deduplicated by GitHub delivery ID, and release IDs are tracked to avoid repeat announcements.
 
 - Use `/updates check` to publish the latest stable release only if it has not already been announced.
-- Use `/updates resend confirm:True` to deliberately post the latest stable release again, even if it was already announced. The command asks for confirmation first; use it only when a previous announcement is missing.
+- Use `/resend confirm:True` to deliberately post the latest stable release again, even if it was already announced. This top-level owner-only command asks for confirmation first; use it only when a previous announcement is missing.
 - If `/updates status` reports that the configured channel is missing or inaccessible, restore the channel or configure a replacement with `/updates channel #channel` before retrying. Make sure Nexus has View Channel and Send Messages permissions.
 
 
