@@ -92,6 +92,32 @@ def _can_moderate_member(actor, guild, member):
     return True
 
 
+
+_AUTOROLE_BLOCKED_PERMISSIONS = (
+    "administrator", "manage_guild", "manage_roles", "manage_channels",
+    "manage_webhooks", "manage_messages", "manage_threads", "manage_nicknames",
+    "manage_emojis_and_stickers", "manage_events", "ban_members", "kick_members",
+    "moderate_members", "mention_everyone",
+)
+
+
+def _is_safe_autorole(role, bot_member):
+    """Never auto-assign managed, default, privileged, or bot-inaccessible roles."""
+    if role is None or bot_member is None or getattr(role, "managed", False):
+        return False
+    is_default = getattr(role, "is_default", None)
+    if callable(is_default) and is_default():
+        return False
+    bot_top_role = getattr(bot_member, "top_role", None)
+    if bot_top_role is None or role >= bot_top_role:
+        return False
+    permissions = getattr(role, "permissions", None)
+    return not any(
+        getattr(permissions, permission, False)
+        for permission in _AUTOROLE_BLOCKED_PERMISSIONS
+    )
+
+
 def create_bot():
     intents = discord.Intents.default()
     intents.guilds = True
@@ -122,7 +148,7 @@ def create_bot():
         raw_role_id = os.getenv("AUTOROLE_ID", "")
         if raw_role_id.isdigit():
             role = member.guild.get_role(int(raw_role_id))
-            if role is not None and role < member.guild.me.top_role:
+            if _is_safe_autorole(role, member.guild.me):
                 try:
                     await member.add_roles(role, reason="Nexus fallback autorole")
                 except discord.HTTPException:
