@@ -665,8 +665,16 @@ async def kick(interaction: discord.Interaction, member: discord.Member, reason:
 @app_commands.default_permissions(moderate_members=True)
 async def mute(interaction: discord.Interaction, member: discord.Member, minutes: int = 10, reason: str = "No reason provided"):
     if not await check_access(interaction, "mute", "moderate_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't mute this member, their role is too high.", color=0xff6600)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't mute this member because of their role hierarchy.",
+            color=0xff6600,
+        )
         await interaction.response.send_message(embed=embed)
         return
 
@@ -700,8 +708,16 @@ async def mute(interaction: discord.Interaction, member: discord.Member, minutes
 @app_commands.default_permissions(moderate_members=True)
 async def unmute(interaction: discord.Interaction, member: discord.Member):
     if not await check_access(interaction, "unmute", "moderate_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't unmute this member, their role is too high.", color=0xff6600)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't unmute this member because of their role hierarchy.",
+            color=0xff6600,
+        )
         await interaction.response.send_message(embed=embed)
         return
     await member.timeout(None)
@@ -733,8 +749,16 @@ async def unban(interaction: discord.Interaction, user_id: str):
 @app_commands.default_permissions(manage_messages=True)
 async def warn(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
     if not await check_access(interaction, "warn", "manage_messages"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't warn this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't warn this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
     await interaction.response.defer()
@@ -1280,8 +1304,16 @@ async def notes(interaction: discord.Interaction, member: discord.Member):
 @app_commands.default_permissions(ban_members=True)
 async def softban(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided", delete_days: int = 1):
     if not await check_access(interaction, "softban", "ban_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't softban this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't softban this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     delete_days = max(0, min(delete_days, 7))
@@ -3363,8 +3395,16 @@ async def poll(interaction: discord.Interaction, question: str, option1: str = N
 @app_commands.default_permissions(ban_members=True)
 async def tempban(interaction: discord.Interaction, member: discord.Member, duration: str, reason: str = "No reason provided"):
     if not await check_access(interaction, "tempban", "ban_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't ban this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't tempban this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     seconds = parse_duration(duration)

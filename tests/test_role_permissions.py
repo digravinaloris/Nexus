@@ -226,3 +226,25 @@ def test_ban_and_kick_commands_use_shared_moderation_hierarchy_guard():
             and node.func.id == "can_moderate_member"
             for node in ast.walk(function)
         ), f"{name} must check both invoker and bot hierarchy"
+
+
+def test_moderation_commands_use_shared_invoker_target_and_bot_hierarchy_guard():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    for name in ("mute", "unmute", "warn", "softban", "tempban"):
+        function = next(
+            node for node in ast.walk(module)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == name
+        )
+        calls = [
+            node for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "can_moderate_member"
+        ]
+        assert calls, f"{name} must check both invoker and bot hierarchy"
+        assert any(
+            keyword.arg == "guild_owner_id"
+            for call in calls
+            for keyword in call.keywords
+        ), f"{name} must protect the guild owner"
