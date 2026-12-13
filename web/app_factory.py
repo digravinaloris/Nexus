@@ -19,7 +19,7 @@ from web.csrf import register_csrf
 
 def create_web_app(
     *,
-        config: Optional[Mapping[str, object]] = None,
+    config: Optional[Mapping[str, object]] = None,
     environ: Optional[Mapping[str, str]] = None,
     template_folder: Optional[str] = None,
     bot_service=None,
