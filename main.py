@@ -862,7 +862,7 @@ async def mutelist(interaction: discord.Interaction):
 @app_commands.default_permissions(manage_roles=True)
 async def roleadd(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
     if not await check_access(interaction, "roleadd", "manage_roles"): return
-    if not can_manage_role(interaction.user, role, interaction.guild.me):
+    if not can_manage_role(interaction.user, role, interaction.guild.me, target_member=member):
         embed = discord.Embed(
             description="❌ You or I can't manage this role because of its hierarchy or permissions.",
             color=0xff0000,
@@ -3410,7 +3410,7 @@ async def reactionrole(interaction: discord.Interaction, title: str, channel: di
         if not role:
             await interaction.followup.send(f"❌ Role `{role_name}` not found.", ephemeral=True)
             return
-        if not can_manage_role(interaction.user, role, interaction.guild.me, target_member=member):
+        if not can_manage_role(interaction.user, role, interaction.guild.me):
             await interaction.followup.send(
                 f"❌ Role `{role_name}` is above your authority, has privileged permissions, or is too high for me to manage.",
                 ephemeral=True,
