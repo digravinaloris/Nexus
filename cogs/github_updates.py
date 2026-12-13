@@ -377,8 +377,20 @@ class GitHubUpdates(commands.Cog):
             await interaction.response.send_message("GitHub release announcements are not configured.", ephemeral=True)
             return
         channel = interaction.guild.get_channel(int(state["channel_id"]))
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(int(state["channel_id"]))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
+        if (
+            not isinstance(channel, discord.TextChannel)
+            or channel.guild.id != int(state["guild_id"])
+        ):
+            channel_label = "configured channel is missing or inaccessible"
+        else:
+            channel_label = channel.mention
         await interaction.response.send_message(
-            f"📡 GitHub announcements: {channel.mention if channel else 'configured channel is missing'}\n"
+            f"📡 GitHub announcements: {channel_label}\n"
             f"Last announced release: **{state.get('last_release_tag', 'Not yet recorded')}**",
             ephemeral=True,
         )

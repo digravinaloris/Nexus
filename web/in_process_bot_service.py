@@ -211,22 +211,61 @@ class InProcessBotService(BotService):
         bot = core.bot
         if db is None or bot is None or not bot.is_ready():
             return "unavailable"
+        from pymongo.errors import DuplicateKeyError
+
         deliveries = db["github_webhook_deliveries"]
-        if deliveries.find_one({"_id": delivery_id}):
-            return "duplicate"
+        # Claim the delivery before sending. A read-then-send-then-insert sequence
+        # lets concurrent GitHub retries both pass the read and post duplicates.
+        claimed_at = datetime.datetime.now(datetime.timezone.utc)
+        try:
+            deliveries.insert_one({
+                "_id": delivery_id,
+                "status": "processing",
+                "claimed_at": claimed_at,
+            })
+        except DuplicateKeyError:
+            try:
+                existing = deliveries.find_one({"_id": delivery_id})
+                if not isinstance(existing, dict):
+                    return "delivery_failed"
+                if existing.get("status") == "processing":
+                    # Never steal an in-flight claim based only on its age: a slow
+                    # Discord/API operation could still complete and emit a duplicate.
+                    return "delivery_failed"
+                return "duplicate"
+            except Exception:
+                return "delivery_failed"
+        except Exception:
+            return "delivery_failed"
+
+        def release_claim():
+            try:
+                deliveries.delete_one({"_id": delivery_id, "status": "processing"})
+            except Exception:
+                # Keep the claim if storage is unavailable; this is safer than
+                # allowing a retry to send the same release twice.
+                pass
+
         cog = bot.get_cog("GitHubUpdates")
         if cog is None:
+            release_claim()
             return "handler_unavailable"
         try:
             sent = run_coroutine(cog.handle_webhook_release(release))
         except Exception:
+            release_claim()
             return "delivery_failed"
         if not sent:
+            release_claim()
             return "ignored"
         try:
-            deliveries.insert_one({"_id": delivery_id})
+            deliveries.update_one(
+                {"_id": delivery_id, "status": "processing"},
+                {"$set": {"status": "sent"}},
+            )
         except Exception:
-            # The Discord message is already sent; do not report a delivery failure.
+            # The release is already announced and the processing claim remains,
+            # so retries cannot emit a duplicate Discord message.
             return "record_failed"
         return "sent"
 
