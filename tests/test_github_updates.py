@@ -355,3 +355,62 @@ def test_post_release_force_bypasses_already_announced_guard(monkeypatch):
     assert len(channel.sent) == 1
     assert "last_release_id" not in collection.claim_query
     assert collection.claim_query["pending_release_id"] == {"$ne": "123"}
+
+
+def test_updates_status_fetches_channel_when_not_cached(monkeypatch):
+    class FakeTextChannel:
+        mention = "<#2>"
+
+        def __init__(self):
+            self.guild = type("FakeGuildRef", (), {"id": 1})()
+
+    class FakeCollection:
+        def find_one(self, query):
+            return {
+                "_id": github_updates.STATE_ID,
+                "guild_id": "1",
+                "channel_id": "2",
+                "last_release_tag": "v2.0.0",
+            }
+
+    class FakeResponse:
+        def __init__(self):
+            self.message = None
+
+        async def send_message(self, message, **kwargs):
+            self.message = message
+            assert kwargs["ephemeral"] is True
+
+    class FakeGuild:
+        id = 1
+        owner_id = 10
+
+        def get_channel(self, channel_id):
+            return None
+
+    class FakeBot:
+        db = {"bot_state": FakeCollection()}
+
+        async def is_owner(self, user):
+            return True
+
+        async def fetch_channel(self, channel_id):
+            assert channel_id == 2
+            return FakeTextChannel()
+
+    class FakeInteraction:
+        guild = FakeGuild()
+        guild_id = 1
+        user = type("FakeUser", (), {"id": 10})()
+
+        def __init__(self):
+            self.response = FakeResponse()
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    interaction = FakeInteraction()
+    cog = github_updates.GitHubUpdates(FakeBot())
+
+    asyncio.run(cog.status(interaction))
+
+    assert "GitHub announcements: <#2>" in interaction.response.message
+    assert "v2.0.0" in interaction.response.message
