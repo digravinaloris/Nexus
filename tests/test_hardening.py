@@ -49,7 +49,13 @@ def test_run_api_serves_with_waitress(nexus, monkeypatch):
     monkeypatch.setattr(nexus.api, "run", lambda **kw: calls.update(dev_server=True))
     monkeypatch.setenv("PORT", "9123")
     nexus.run_api()
-    assert calls == {"app": nexus.api, "host": "0.0.0.0", "port": 9123, "threads": 16}
+    assert calls == {
+        "app": nexus.api,
+        "host": "0.0.0.0",
+        "port": 9123,
+        "threads": 16,
+        "max_request_body_size": 2 * 1024 * 1024,
+    }
 
 
 def test_run_api_falls_back_to_flask_dev_server(nexus, monkeypatch, capsys):
