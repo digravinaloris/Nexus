@@ -114,6 +114,7 @@ from services.owner_notify import (
 )
 from services.pagination import PaginatedEmbedView
 from services.role_menus import RoleMenuSelect, RoleMenuView
+from services.role_permissions import can_manage_role
 from services.server_backups import create_server_backup, restore_server_backup
 from services.setup_wizard import SetupWizardView
 from services.template_ops import _apply_template_base_config, _build_template_snapshot
@@ -853,8 +854,11 @@ async def mutelist(interaction: discord.Interaction):
 @app_commands.default_permissions(manage_roles=True)
 async def roleadd(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
     if not await check_access(interaction, "roleadd", "manage_roles"): return
-    if role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't give this role, it's too high.", color=0xff0000)
+    if not can_manage_role(interaction.user, role, interaction.guild.me):
+        embed = discord.Embed(
+            description="❌ You or I can't manage this role because of its hierarchy or permissions.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
     if role in member.roles:
@@ -874,8 +878,11 @@ async def roleadd(interaction: discord.Interaction, member: discord.Member, role
 @app_commands.default_permissions(manage_roles=True)
 async def roleremove(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
     if not await check_access(interaction, "roleremove", "manage_roles"): return
-    if role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't remove this role, it's too high.", color=0xff0000)
+    if not can_manage_role(interaction.user, role, interaction.guild.me, allow_privileged=True):
+        embed = discord.Embed(
+            description="❌ You or I can't manage this role because of its hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
     if role not in member.roles:
@@ -3377,8 +3384,11 @@ async def reactionrole(interaction: discord.Interaction, title: str, channel: di
         if not role:
             await interaction.followup.send(f"❌ Role `{role_name}` not found.", ephemeral=True)
             return
-        if role >= interaction.guild.me.top_role:
-            await interaction.followup.send(f"❌ Role `{role_name}` is too high for me to manage.", ephemeral=True)
+        if not can_manage_role(interaction.user, role, interaction.guild.me):
+            await interaction.followup.send(
+                f"❌ Role `{role_name}` is above your authority, has privileged permissions, or is too high for me to manage.",
+                ephemeral=True,
+            )
             return
         parsed.append((emoji_str, role))
 
@@ -3395,7 +3405,7 @@ async def reactionrole(interaction: discord.Interaction, title: str, channel: di
         for emoji_str, role in parsed:
             try:
                 await msg.add_reaction(emoji_str)
-                save_reaction_role(interaction.guild_id, msg.id, channel.id, emoji_str, role.id)
+                save_reaction_role(interaction.guild_id, msg.id, channel.id, emoji_str, role.id, interaction.user.id)
             except discord.HTTPException:
                 await interaction.followup.send(f"⚠️ Couldn't add reaction for `{emoji_str}` — make sure it's a valid emoji.", ephemeral=True)
         await interaction.followup.send(f"✅ Reaction role message created in {channel.mention}!", ephemeral=True)
@@ -4484,8 +4494,26 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
     guild = bot.get_guild(payload.guild_id)
     if not guild:
         return
-    role = guild.get_role(int(doc["role_id"]))
-    if role and role < guild.me.top_role:
+    try:
+        role_id = int(doc.get("role_id"))
+        creator_id = doc.get("creator_id")
+        if not isinstance(creator_id, str) or not creator_id.isdecimal():
+            return
+    except (TypeError, ValueError):
+        return
+    role = guild.get_role(role_id)
+    if role is None:
+        return
+    creator = guild.get_member(int(creator_id))
+    if creator is None:
+        try:
+            creator = await guild.fetch_member(int(creator_id))
+        except discord.HTTPException:
+            return
+    creator_permissions = creator.guild_permissions
+    if not (creator_permissions.administrator or creator_permissions.manage_roles):
+        return
+    if can_manage_role(creator, role, guild.me):
         try:
             await payload.member.add_roles(role, reason="Reaction role")
         except Exception as e:
