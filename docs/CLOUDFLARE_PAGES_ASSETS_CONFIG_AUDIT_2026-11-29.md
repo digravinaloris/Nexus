@@ -81,3 +81,8 @@ The first narrowly scoped static asset is now implemented without changing owner
 - Application tests, staged Flask smoke tests, Worker route-contract tests, and the real WSGI smoke script cover the stylesheet MIME type, cache policy, security headers, and read-only methods.
 
 This is an asset-delivery improvement for the existing Flask host and the isolated Cloudflare WSGI spike. It does not create a Pages project, change DNS or hosting, configure Cloudflare resources, or deploy the application. The full dynamic frontend remains Flask/Jinja-owned.
+
+
+### Worker asset delivery clarification
+
+The Cloudflare WSGI path serves `/static/nexus.css` through the explicit `ASSETS.fetch()` hook, not from the Python bundle filesystem. The staging script therefore copies the reviewed stylesheet into both `src/static/` (for the staged CPython smoke test) and `public/static/` (for Wrangler's Worker-first asset binding). The Worker hook maps only `/favicon.ico` and `/static/nexus.css` to fixed asset keys; it does not expose a path-based or catch-all asset proxy. The real WSGI smoke test verifies the CSS response and immutable cache headers through this binding.
