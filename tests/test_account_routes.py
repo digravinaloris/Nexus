@@ -471,3 +471,13 @@ def test_google_login_callback_rejects_state_from_another_browser_session(monkey
     )
     assert response.status_code == 403
     assert service.completed is None
+
+
+
+def test_account_settings_has_mobile_safe_layout_and_accessible_controls():
+    page = ( __import__("pathlib").Path(__file__).resolve().parents[1] / "templates" / "account.html").read_text(encoding="utf-8")
+    assert '.account-page { width:min(760px,calc(100% - 32px))' in page
+    assert '.account-card button { min-height:48px' in page
+    assert '@media(max-width:480px)' in page
+    assert '.account-card form button { width:100%; }' in page
+    assert 'outline-offset:3px;' in page
