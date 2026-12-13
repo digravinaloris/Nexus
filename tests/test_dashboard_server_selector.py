@@ -22,7 +22,7 @@ def test_server_selector_search_is_client_side_and_accessible():
 
 
 def test_server_selector_has_responsive_grid_and_no_gradients():
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".server-picker-grid" in layout
     assert "@media (max-width: 640px)" in layout
     assert "grid-template-columns: minmax(0, 1fr)" in layout
