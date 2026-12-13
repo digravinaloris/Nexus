@@ -35,3 +35,80 @@ def test_fallback_bot_exposes_only_the_essential_moderation_commands():
     }
     assert bot.intents.members
     assert bot.intents.message_content
+
+
+class FakeRole:
+    def __init__(self, position, *, managed=False, default=False):
+        self.position = position
+        self.managed = managed
+        self._default = default
+
+    def __ge__(self, other):
+        return self.position >= other.position
+
+    def is_default(self):
+        return self._default
+
+
+class FakeMember:
+    def __init__(self, member_id, position):
+        self.id = member_id
+        self.top_role = FakeRole(position)
+
+
+class FakeGuild:
+    def __init__(self, owner_id, bot_position):
+        self.owner_id = owner_id
+        self.me = FakeMember(999, bot_position)
+
+
+def test_fallback_role_changes_respect_invoker_and_target_hierarchy():
+    from fallback.main import _can_manage_role
+
+    moderator = FakeMember(1, 10)
+    lower_member = FakeMember(2, 5)
+    higher_member = FakeMember(3, 12)
+    guild = FakeGuild(owner_id=99, bot_position=20)
+
+    assert _can_manage_role(moderator, guild, lower_member, FakeRole(4))
+    assert _can_manage_role(moderator, guild, moderator, FakeRole(4))
+    assert not _can_manage_role(moderator, guild, lower_member, FakeRole(10))
+    assert not _can_manage_role(moderator, guild, lower_member, FakeRole(12))
+    assert not _can_manage_role(moderator, guild, higher_member, FakeRole(4))
+    assert not _can_manage_role(moderator, guild, lower_member, FakeRole(4, managed=True))
+    assert not _can_manage_role(moderator, guild, lower_member, FakeRole(4, default=True))
+
+
+def test_fallback_guild_owner_can_manage_roles_below_bot_top():
+    from fallback.main import _can_manage_role
+
+    owner = FakeMember(99, 2)
+    member = FakeMember(3, 15)
+    guild = FakeGuild(owner_id=99, bot_position=20)
+    assert _can_manage_role(owner, guild, member, FakeRole(18))
+    assert not _can_manage_role(owner, guild, member, FakeRole(20))
+
+
+def test_fallback_kick_and_ban_respect_invoker_and_bot_hierarchy():
+    from fallback.main import _can_moderate_member
+
+    moderator = FakeMember(1, 10)
+    lower_member = FakeMember(2, 5)
+    equal_member = FakeMember(3, 10)
+    higher_member = FakeMember(4, 12)
+    guild = FakeGuild(owner_id=99, bot_position=20)
+
+    assert _can_moderate_member(moderator, guild, lower_member)
+    assert not _can_moderate_member(moderator, guild, equal_member)
+    assert not _can_moderate_member(moderator, guild, higher_member)
+    assert not _can_moderate_member(moderator, guild, FakeMember(99, 1))
+    guild.me.top_role = FakeRole(5)
+    assert not _can_moderate_member(moderator, guild, lower_member)
+
+
+def test_fallback_moderation_commands_use_shared_hierarchy_checks():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
+    assert "if not _can_manage_role(ctx.author, ctx.guild, member, role):" in source
+    assert "if not _can_moderate_member(ctx.author, ctx.guild, member):" in source
