@@ -315,5 +315,5 @@ def test_application_decisions_require_staff_permissions_and_role_hierarchy():
     assert any(
         isinstance(node, ast.Compare)
         and any(isinstance(part, ast.Attribute) and part.attr == "guild_id" for part in [node.left, *node.comparators])
-        for node in ast.walk(next(node for node in view.body if isinstance(node, ast.FunctionDef) and node.name == "_resolve_application"))
+        for node in ast.walk(next(node for node in view.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "_resolve_application"))
     ), "application decisions must be bound to their original guild"
