@@ -157,6 +157,18 @@ def test_send_welcome_posts_text_and_banner_in_one_message(avatar_download):
     assert [u.id for u in mentions.users] == [7]  # seul le nouveau membre peut être notifié
 
 
+def test_send_welcome_can_send_text_without_downloading_banner(monkeypatch):
+    def unexpected_download(*args, **kwargs):
+        raise AssertionError("avatar must not be downloaded when the banner is disabled")
+
+    monkeypatch.setattr(welcome.requests, "get", unexpected_download)
+    channel = FakeChannel()
+    asyncio.run(welcome.send_welcome(FakeMember(), channel, include_banner=False))
+    assert len(channel.calls) == 1
+    assert channel.calls[0]["content"] == "<@7> Welcome to Test Guild!"
+    assert "file" not in channel.calls[0]
+
+
 def test_custom_template_is_used(avatar_download):
     channel = FakeChannel()
     asyncio.run(welcome.send_welcome(FakeMember(), channel, "Bienvenue {username} sur {server} !"))
@@ -242,8 +254,8 @@ def test_on_member_join_posts_the_welcome_when_enabled(env, monkeypatch):
     from config_store import update_config
     posted = []
 
-    async def fake_send_welcome(member, channel, template=None):
-        posted.append((member, channel, template))
+    async def fake_send_welcome(member, channel, template=None, *, include_banner=True):
+        posted.append((member, channel, template, include_banner))
 
     async def no_log(guild, embed):
         pass
@@ -268,9 +280,9 @@ def test_on_member_join_posts_the_welcome_when_enabled(env, monkeypatch):
         await asyncio.sleep(0.05)  # laisse tourner la tâche créée par asyncio.create_task
 
     asyncio.run(run())
-    assert posted == [(member, channel, "Yo {user}")]
-    # désactivée -> rien n'est posté
+    assert posted == [(member, channel, "Yo {user}", True)]
+    # Désactiver la bannière conserve le message texte et évite le téléchargement de l'avatar.
     posted.clear()
     update_config(111, "welcome_banner_enabled", False)
     asyncio.run(run())
-    assert posted == []
+    assert posted == [(member, channel, "Yo {user}", False)]

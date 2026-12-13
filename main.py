@@ -4368,12 +4368,16 @@ async def on_member_join(member):
             if role:
                 await member.add_roles(role)
 
-    # Message de bienvenue (texte configurable) + bannière avec la seule photo de profil.
-    if (cfg.get("welcome_banner_enabled") and cfg.get("welcome_channel_id")
-            and member.guild.id not in bot.locked_guilds):
+    # Le message texte dépend du salon; le toggle ne contrôle que la bannière avatar.
+    if cfg.get("welcome_channel_id") and member.guild.id not in bot.locked_guilds:
         welcome_channel = member.guild.get_channel(int(cfg["welcome_channel_id"]))
         if welcome_channel:
-            asyncio.create_task(send_welcome(member, welcome_channel, cfg.get("welcome_message")))
+            asyncio.create_task(send_welcome(
+                member,
+                welcome_channel,
+                cfg.get("welcome_message"),
+                include_banner=bool(cfg.get("welcome_banner_enabled")),
+            ))
 
     embed = discord.Embed(title="✅ Member Joined", color=0x00cc00)
     embed.add_field(name="User", value=f"**{member}**", inline=True)
