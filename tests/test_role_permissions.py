@@ -106,6 +106,26 @@ def test_non_admin_cannot_manage_equal_or_higher_ranked_other_members():
     assert not can_manage_role(actor, FakeRole(5), bot_member, target_member=higher_rank)
 
 
-def test_role_command_source_passes_target_member_to_hierarchy_guard():
+def test_role_commands_pass_target_member_to_hierarchy_guard():
     source = (ROOT / "main.py").read_text(encoding="utf-8")
-    assert "can_manage_role(interaction.user, role, interaction.guild.me, target_member=member)" in source
+    module = ast.parse(source)
+    for name in ("roleadd", "roleremove"):
+        function = next(
+            node for node in ast.walk(module)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == name
+        )
+        calls = [
+            node for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "can_manage_role"
+        ]
+        assert calls, f"{name} must call can_manage_role"
+        assert any(
+            keyword.arg == "target_member"
+            and isinstance(keyword.value, ast.Name)
+            and keyword.value.id == "member"
+            for call in calls
+            for keyword in call.keywords
+        ), f"{name} must pass the target member to can_manage_role"
