@@ -139,6 +139,9 @@ from stores.config_store import (
     add_command_role,
     get_config,
     get_global_lock,
+    get_locked_guild_ids,
+    add_locked_guild_id,
+    remove_locked_guild_id,
     remove_command_role,
     set_command_template,
     set_global_lock,
@@ -439,6 +442,11 @@ async def setup_hook():
 @bot.event
 async def on_ready():
     init_mongo()
+    try:
+        bot.locked_guilds.update(get_locked_guild_ids())
+    except Exception:
+        # Preserve any in-memory lock and fail closed for this process.
+        print("[SECURITY] Could not restore persisted guild locks; retaining in-memory locks", flush=True)
     global _cached_global_commands
     try:
         # On garde une copie des commandes déclarées (via les décorateurs)
@@ -2847,12 +2855,24 @@ bot.tree.add_command(feature_group)
 @has_owner()
 async def botlock(interaction: discord.Interaction):
     bot.locked_guilds.add(interaction.guild_id)
-    embed = discord.Embed(description="🔒 Bot locked on this server. Only the server owner can use commands until `/botunlock`.", color=0xff0000)
+    try:
+        add_locked_guild_id(interaction.guild_id)
+        description = "🔒 Bot locked on this server. The lock will survive restarts; only the server owner can use commands until `/botunlock`."
+    except Exception:
+        print("[SECURITY] Failed to persist a manual guild lock", flush=True)
+        description = "🔒 Bot locked for this session, but persistence failed. Keep the bot online and retry after checking database connectivity."
+    embed = discord.Embed(description=description, color=0xff0000)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="botunlock", description="Unlock the bot on this server (server owner only)")
 @has_owner()
 async def botunlock(interaction: discord.Interaction):
+    try:
+        remove_locked_guild_id(interaction.guild_id)
+    except Exception:
+        print("[SECURITY] Failed to remove a persisted guild lock", flush=True)
+        await interaction.response.send_message("❌ The stored lock could not be cleared. The server remains locked; check database connectivity and retry.", ephemeral=True)
+        return
     bot.locked_guilds.discard(interaction.guild_id)
     embed = discord.Embed(description="🔓 Bot unlocked on this server.", color=0x00cc00)
     await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -3973,6 +3993,10 @@ async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
             print(f"[ANTINUKE] Failed to strip roles: {e}", flush=True)
 
     bot.locked_guilds.add(guild.id)
+    try:
+        add_locked_guild_id(guild.id)
+    except Exception:
+        print("[SECURITY] Anti-nuke lock persistence failed", flush=True)
     record_audit(
         guild.id, actor.id, str(actor), "Anti-nuke triggered",
         f"{len(timestamps)} destructive actions in {ANTINUKE_WINDOW_SECONDS}s — "
@@ -4280,6 +4304,10 @@ async def on_member_join(member):
     # Anti-raid : seuils configurables par serveur (/config automod raidcount/raidwindow).
     if check_raid(member.guild.id, cfg) and member.guild.id not in bot.locked_guilds:
         bot.locked_guilds.add(member.guild.id)
+        try:
+            add_locked_guild_id(member.guild.id)
+        except Exception:
+            print("[SECURITY] Anti-raid lock persistence failed", flush=True)
         alert = discord.Embed(
             title="🚨 Raid Detected",
             description=(
