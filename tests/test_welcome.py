@@ -175,6 +175,19 @@ def test_custom_template_is_used(avatar_download):
     assert channel.calls[0]["content"] == "Bienvenue Bob sur Test Guild !"
 
 
+def test_banner_failure_log_does_not_expose_exception_details(monkeypatch, capsys):
+    def boom(*args, **kwargs):
+        raise RuntimeError("https://cdn.example/avatar.png?signature=secret-value")
+
+    monkeypatch.setattr(welcome.requests, "get", boom)
+    channel = FakeChannel()
+    asyncio.run(welcome.send_welcome(FakeMember(), channel))
+    output = capsys.readouterr().out
+    assert "welcome_banner_failed" in output
+    assert "RuntimeError" in output
+    assert "signature=secret-value" not in output
+
+
 def test_text_is_still_sent_when_the_banner_fails(monkeypatch, capsys):
     def boom(*a, **kw):
         raise RuntimeError("avatar download failed")
