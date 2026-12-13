@@ -3584,7 +3584,7 @@ class TicketCloseView(discord.ui.View):
                     error=type(upload_error).__name__,
                 )
             archive_note = (
-                f"\\nNexus Utils archive ID: {utils_transcript_id}"
+                f"\nNexus Utils archive ID: {utils_transcript_id}"
                 if utils_transcript_id else ""
             )
             logs_channel = discord.utils.get(interaction.guild.text_channels, name=cfg.get("logs_channel", "logs"))
