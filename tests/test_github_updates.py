@@ -414,3 +414,8 @@ def test_updates_status_fetches_channel_when_not_cached(monkeypatch):
 
     assert "GitHub announcements: <#2>" in interaction.response.message
     assert "v2.0.0" in interaction.response.message
+
+def test_resend_is_a_top_level_slash_command():
+    command = github_updates.GitHubUpdates.resend_latest
+    assert command.name == "resend"
+    assert command.parent is None

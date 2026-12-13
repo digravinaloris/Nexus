@@ -318,14 +318,14 @@ class GitHubUpdates(commands.Cog):
         }
         await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
 
-    @updates.command(name="resend", description="Force-resend the latest GitHub release announcement")
+    @app_commands.command(name="resend", description="Force-resend the latest GitHub release announcement")
     async def resend_latest(self, interaction: discord.Interaction, confirm: bool = False):
         if not await self.owner_and_home_server(interaction):
             return
         if not confirm:
             await interaction.response.send_message(
                 "⚠️ This will post the latest release again, even if it was already announced. "
-                "Run /updates resend with confirm: True to continue.",
+                "Run /resend with confirm: True to continue.",
                 ephemeral=True,
             )
             return
