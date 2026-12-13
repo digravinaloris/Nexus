@@ -1368,6 +1368,34 @@ def test_api_grant_verified_applies_verification_through_service(monkeypatch):
     assert calls == [(guild, "456")]
 
 
+def test_api_grant_verified_refuses_to_grant_roles_during_raid_lock(monkeypatch):
+    import web.in_process_bot_service as service_module
+    import verification
+
+    class Guild:
+        id = 123
+
+    class ReadyBot:
+        locked_guilds = {123}
+
+        def is_ready(self):
+            return True
+
+        def get_guild(self, guild_id):
+            return Guild() if guild_id == 123 else None
+
+    def unexpected_grant(*args, **kwargs):
+        raise AssertionError("verification roles must not be granted during a raid lock")
+
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(verification, "grant_verified", unexpected_grant)
+    result = InProcessBotService().api_grant_verified("123", "456")
+    assert result == (
+        False,
+        "Verification is temporarily paused while this server is protected against a raid.",
+    )
+
+
 def test_api_grant_verified_fails_closed_when_runtime_or_guild_is_missing(monkeypatch):
     service = InProcessBotService()
     monkeypatch.setattr(core, "bot", None)
