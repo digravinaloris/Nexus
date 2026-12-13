@@ -128,7 +128,7 @@
   button.ghost, a.ghost.btn { background: transparent; border: 1px solid var(--line); color: var(--text); }
   button.ghost:hover, a.ghost.btn:hover { border-color: var(--raspberry); }
   button.warn { background: var(--amber); }
-  button.stop { background: var(--surface-3); color: var(--raspberry); border: 1px solid color-mix(in srgb, var(--raspberry) 400%, transparent); }
+  button.stop { background: var(--surface-3); color: var(--raspberry); border: 1px solid color-mix(in srgb, var(--raspberry) 40%, transparent); }
 
   .back { color: var(--muted); font-size: 13px; display: inline-block; margin-bottom: 18px; transition: color .15s; }
   .back:hover { color: var(--text); }
