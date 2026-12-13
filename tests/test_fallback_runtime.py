@@ -175,3 +175,16 @@ def test_fallback_join_handler_uses_safe_autorole_gate():
 
     source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
     assert "if _is_safe_autorole(role, member.guild.me):" in source
+
+def test_fallback_automod_exempt_moderators_are_not_added_to_spam_history():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
+    handler = source.split("    @bot.event\n    async def on_message(message):", 1)[1].split(
+        "    @bot.command(name=\"addrole\")", 1
+    )[0]
+    exemption = handler.index("if message.author.guild_permissions.manage_messages:")
+    history = handler.index("recent_messages.setdefault(key, deque())")
+    assert exemption < history
+    assert "await bot.process_commands(message)\n            return" in handler[:history]
+
