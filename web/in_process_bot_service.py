@@ -113,6 +113,13 @@ class InProcessBotService(BotService):
                 or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", replacement_refresh_token) is None
             ):
                 return None
+            # Discord may rotate/invalidate the previous refresh token as soon as
+            # this exchange succeeds. Persist the replacement before the separate
+            # profile request, which can fail transiently without invalidating it.
+            if not store.rotate_discord_refresh_token(
+                discord_user_id, previous_refresh_token, replacement_refresh_token
+            ):
+                return None
             identity_response = requests_module.get(
                 "https://discord.com/api/users/@me",
                 headers={"Authorization": f"Bearer {access_token}"},
@@ -123,10 +130,9 @@ class InProcessBotService(BotService):
                 return None
             user_data = identity_response.json()
             if not isinstance(user_data, dict) or str(user_data.get("id", "")) != str(discord_user_id):
-                return None
-            if not store.rotate_discord_refresh_token(
-                discord_user_id, previous_refresh_token, replacement_refresh_token
-            ):
+                # The refreshed credential did not resolve to the linked Discord
+                # identity. Remove the mapping rather than keep a mismatched link.
+                store.unlink_google_account_by_discord_user_id(discord_user_id)
                 return None
             return {
                 "access_token": access_token,

@@ -78,7 +78,7 @@ def test_google_login_refreshes_and_rotates_discord_token_before_returning_sessi
     assert calls["get"][1]["allow_redirects"] is False
 
 
-def test_google_login_rejects_a_discord_identity_mismatch_without_rotating(monkeypatch):
+def test_google_login_rejects_a_discord_identity_mismatch_and_unlinks(monkeypatch):
     service, store, _ = make_service(
         monkeypatch,
         identity_response=FakeResponse(200, {
@@ -89,7 +89,24 @@ def test_google_login_rejects_a_discord_identity_mismatch_without_rotating(monke
     assert service.account_refresh_discord_credentials(
         DISCORD_ID, "discord-client", "discord-secret"
     ) is None
-    assert store.rotated is None
+    assert store.rotated == (
+        DISCORD_ID, "old-refresh-token", "rotated-refresh-token"
+    )
+    assert store.unlinked == DISCORD_ID
+
+
+def test_transient_discord_profile_failure_keeps_rotated_refresh_token(monkeypatch):
+    service, store, _ = make_service(
+        monkeypatch,
+        identity_response=FakeResponse(503, {"message": "temporarily unavailable"}),
+    )
+    assert service.account_refresh_discord_credentials(
+        DISCORD_ID, "discord-client", "discord-secret"
+    ) is None
+    assert store.rotated == (
+        DISCORD_ID, "old-refresh-token", "rotated-refresh-token"
+    )
+    assert store.unlinked is None
 
 
 def test_invalid_discord_refresh_grant_removes_unusable_google_link(monkeypatch):
