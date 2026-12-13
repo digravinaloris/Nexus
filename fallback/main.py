@@ -20,6 +20,18 @@ INVITE_RE = re.compile(r"(?:discord\.gg/|discord(?:app)?\.com/invite/)", re.IGNO
 SPAM_LIMIT = 6
 SPAM_WINDOW = 8
 
+
+def _is_repeated_message(history, content, now):
+    """Track normalized content and flag only repeated messages in the window."""
+    normalized = " ".join(content.casefold().split())
+    while history and now - history[0][0] > SPAM_WINDOW:
+        history.popleft()
+    if not normalized:
+        return False
+    previous_matches = sum(1 for _, previous in history if previous == normalized)
+    history.append((now, normalized))
+    return previous_matches + 1 >= SPAM_LIMIT
+
 ERROR_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nexus — Service unavailable</title>
@@ -181,14 +193,11 @@ def create_bot():
         recent_messages.move_to_end(key)
         while len(recent_messages) > max_tracked_users:
             recent_messages.popitem(last=False)
-        while history and now - history[0] > SPAM_WINDOW:
-            history.popleft()
-        history.append(now)
         reason = None
         if INVITE_RE.search(content):
             reason = "Discord invite links are disabled by basic AutoMod."
-        elif len(history) >= SPAM_LIMIT:
-            reason = "Message spam detected by basic AutoMod."
+        elif _is_repeated_message(history, content, now):
+            reason = "Repeated-message spam detected by basic AutoMod."
             history.clear()
         if reason:
             try:

@@ -194,3 +194,45 @@ def test_fallback_automod_exempt_moderators_are_not_added_to_spam_history():
     assert exemption < history
     assert "await bot.process_commands(message)\n            return" in handler[:history]
 
+
+
+def test_fallback_automod_allows_fast_distinct_messages():
+    from collections import deque
+    from fallback.main import _is_repeated_message
+
+    history = deque()
+    for index in range(12):
+        assert not _is_repeated_message(history, f"message {index}", index * 0.25)
+    assert len(history) == 12
+
+
+def test_fallback_automod_detects_six_repeated_messages_within_window():
+    from collections import deque
+    from fallback.main import _is_repeated_message
+
+    history = deque()
+    for index in range(5):
+        assert not _is_repeated_message(history, "same message", index)
+    assert _is_repeated_message(history, "same message", 5)
+
+
+def test_fallback_automod_normalizes_case_and_whitespace():
+    from collections import deque
+    from fallback.main import _is_repeated_message
+
+    history = deque()
+    variants = ["Hello   world", "hello world", " HELLO WORLD ", "Hello world", "hello   WORLD"]
+    for index, content in enumerate(variants):
+        assert not _is_repeated_message(history, content, index)
+    assert _is_repeated_message(history, "hello world", 5)
+
+
+def test_fallback_automod_expires_old_repetitions():
+    from collections import deque
+    from fallback.main import _is_repeated_message
+
+    history = deque()
+    for index in range(5):
+        assert not _is_repeated_message(history, "same", index)
+    assert not _is_repeated_message(history, "same", 20)
+    assert len(history) == 1
