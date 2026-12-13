@@ -147,3 +147,37 @@ def test_readiness_does_not_log_database_exception_details(caplog):
     assert response.status_code == 503
     assert "Nexus Utils readiness check failed" in caplog.text
     assert "sensitive database connection detail" not in caplog.text
+
+
+def test_readiness_fails_when_api_key_is_missing_or_invalid():
+    collection = MemoryCollection()
+    for key in ("", "short", "x" * 513, "space " + "x" * 40):
+        response = _client(collection, NEXUS_UTILS_API_KEY=key).get("/readyz")
+        assert response.status_code == 503
+        assert response.get_json()["status"] == "not_ready"
+
+
+def test_transcript_storage_failure_does_not_log_exception_details(caplog):
+    class BrokenCollection:
+        def insert_one(self, document):
+            raise RuntimeError("sensitive MongoDB URI and credentials")
+
+    response = _client(BrokenCollection()).post(
+        "/api/v1/transcripts", json=_payload(), headers=_headers()
+    )
+    assert response.status_code == 503
+    assert "Nexus Utils transcript persistence failed" in caplog.text
+    assert "sensitive MongoDB URI and credentials" not in caplog.text
+
+
+def test_transcript_retrieval_failure_does_not_log_exception_details(caplog):
+    class BrokenCollection:
+        def find_one(self, query, projection=None):
+            raise RuntimeError("sensitive MongoDB URI and credentials")
+
+    response = _client(BrokenCollection()).get(
+        "/api/v1/transcripts/" + "A" * 32, headers=_headers()
+    )
+    assert response.status_code == 503
+    assert "Nexus Utils transcript retrieval failed" in caplog.text
+    assert "sensitive MongoDB URI and credentials" not in caplog.text
