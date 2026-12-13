@@ -133,3 +133,17 @@ def test_readiness_reports_database_ping_failure():
     response = _client(MongoLikeCollection()).get("/readyz")
     assert response.status_code == 503
     assert response.get_json()["status"] == "not_ready"
+
+
+def test_readiness_does_not_log_database_exception_details(caplog):
+    class BrokenDatabase:
+        def command(self, name):
+            raise RuntimeError("sensitive database connection detail")
+
+    class MongoLikeCollection(MemoryCollection):
+        database = BrokenDatabase()
+
+    response = _client(MongoLikeCollection()).get("/readyz")
+    assert response.status_code == 503
+    assert "Nexus Utils readiness check failed" in caplog.text
+    assert "sensitive database connection detail" not in caplog.text
