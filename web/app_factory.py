@@ -45,6 +45,7 @@ def create_web_app(
     app = Flask(
         "",
         template_folder=template_folder or str(root_dir / "templates"),
+        static_folder=None,
     )
     app.config.update(
         SECRET_KEY=runtime_env.get("FLASK_SECRET_KEY"),
@@ -63,6 +64,7 @@ def create_web_app(
         TURNSTILE_SECRET_KEY=runtime_env.get("TURNSTILE_SECRET_KEY", "").strip(),
         GITHUB_RELEASE_WEBHOOK_SECRET=runtime_env.get("GITHUB_RELEASE_WEBHOOK_SECRET", "").strip(),
         PUBLIC_BASE_URL=public_base_url.rstrip("/"),
+        STATIC_ASSET_VERSION="20261213-1",
     )
     if config:
         app.config.update(config)
@@ -161,6 +163,12 @@ def create_web_app(
             "Content-Security-Policy",
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
+        if request.endpoint == "static_nexus_css":
+            asset_version = app.config.get("STATIC_ASSET_VERSION")
+            if asset_version and request.args.get("v") == asset_version:
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "public, max-age=3600"
         if (
             request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
