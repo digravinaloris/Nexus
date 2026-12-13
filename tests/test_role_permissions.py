@@ -89,3 +89,19 @@ def test_reaction_role_grants_revalidate_the_stored_creator():
     assert 'doc.get("creator_id")' in body
     assert "guild.fetch_member" in body
     assert "can_manage_role(creator, role, guild.me)" in body
+
+
+def test_non_admin_cannot_manage_equal_or_higher_ranked_other_members():
+    actor = FakeMember(1, 10)
+    bot_member = FakeMember(999, 20)
+    same_rank = FakeMember(2, 10)
+    higher_rank = FakeMember(3, 12)
+
+    assert can_manage_role(actor, FakeRole(5), bot_member, target_member=actor)
+    assert not can_manage_role(actor, FakeRole(5), bot_member, target_member=same_rank)
+    assert not can_manage_role(actor, FakeRole(5), bot_member, target_member=higher_rank)
+
+
+def test_role_command_source_passes_target_member_to_hierarchy_guard():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    assert "can_manage_role(interaction.user, role, interaction.guild.me, target_member=member)" in source
