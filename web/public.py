@@ -21,7 +21,7 @@ def home():
 
 @routes.route('/favicon.ico')
 def favicon():
-    return send_from_directory(ROOT_DIR, "Nexus.png", mimetype="image/png")
+    return send_from_directory(ROOT_DIR, "Nexus.png", mimetype="image/png", max_age=86400)
 
 
 def _killswitch_token_doc(token):
