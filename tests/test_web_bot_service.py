@@ -1619,7 +1619,10 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
     assert service.api_handle_github_release("delivery-1", release) == "sent"
     assert service.api_handle_github_release("delivery-1", release) == "duplicate"
     assert calls == ["v2.1.0"]
-    assert deliveries == [{"_id": "delivery-1", "status": "sent"}]
+    assert len(deliveries) == 1
+    assert deliveries[0]["_id"] == "delivery-1"
+    assert deliveries[0]["status"] == "sent"
+    assert deliveries[0]["claimed_at"].tzinfo is not None
 
 
 def test_api_handle_github_release_reports_runtime_and_handler_failures(monkeypatch):
