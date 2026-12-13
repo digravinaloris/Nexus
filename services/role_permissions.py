@@ -51,3 +51,28 @@ def can_manage_role(actor, role, bot_member, *, allow_privileged=False, target_m
         return False
 
     return True
+
+
+SELF_SERVICE_BLOCKED_ROLE_PERMISSIONS = (
+    "administrator", "manage_guild", "manage_roles", "manage_channels",
+    "manage_webhooks", "manage_messages", "manage_threads", "manage_nicknames",
+    "manage_emojis_and_stickers", "manage_events", "ban_members", "kick_members",
+    "moderate_members", "mention_everyone",
+)
+
+
+def is_safe_self_service_role(role, bot_member):
+    """Allow only ordinary, unmanaged roles below the bot for public self-service menus."""
+    if role is None or bot_member is None or getattr(role, "managed", False):
+        return False
+    is_default = getattr(role, "is_default", None)
+    if callable(is_default) and is_default():
+        return False
+    bot_top_role = getattr(bot_member, "top_role", None)
+    if bot_top_role is None or role >= bot_top_role:
+        return False
+    permissions = getattr(role, "permissions", None)
+    return not any(
+        getattr(permissions, permission, False)
+        for permission in SELF_SERVICE_BLOCKED_ROLE_PERMISSIONS
+    )
