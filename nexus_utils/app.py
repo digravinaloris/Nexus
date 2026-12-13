@@ -23,6 +23,15 @@ _TRANSCRIPT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
 _DISCORD_ID_RE = re.compile(r"^[0-9]{1,25}$")
 
 
+def _valid_api_key(value) -> bool:
+    return (
+        isinstance(value, str)
+        and 32 <= len(value) <= 512
+        and value.isascii()
+        and all(33 <= ord(char) <= 126 for char in value)
+    )
+
+
 def create_app(*, config=None, collection=None) -> Flask:
     """Create the standalone service app.
 
@@ -55,7 +64,7 @@ def create_app(*, config=None, collection=None) -> Flask:
     @app.get("/readyz")
     def readiness():
         """Report whether transcript persistence can currently serve requests."""
-        if transcripts is None:
+        if transcripts is None or not _valid_api_key(app.config.get("NEXUS_UTILS_API_KEY")):
             return jsonify({"service": "nexus-utils", "status": "not_ready"}), 503
         database = getattr(transcripts, "database", None)
         if database is not None:
@@ -69,7 +78,7 @@ def create_app(*, config=None, collection=None) -> Flask:
     def authorized():
         configured_key = app.config.get("NEXUS_UTILS_API_KEY")
         supplied = request.headers.get("Authorization", "")
-        if not isinstance(configured_key, str) or len(configured_key) < 32:
+        if not _valid_api_key(configured_key):
             return False
         expected = f"Bearer {configured_key}"
         return hmac.compare_digest(supplied, expected)
@@ -123,7 +132,7 @@ def create_app(*, config=None, collection=None) -> Flask:
         try:
             transcripts.insert_one(document)
         except Exception:
-            app.logger.exception("Nexus Utils transcript persistence failed")
+            app.logger.warning("Nexus Utils transcript persistence failed")
             return jsonify({"error": "transcript storage failed"}), 503
         return jsonify({
             "transcript_id": transcript_id,
@@ -145,7 +154,7 @@ def create_app(*, config=None, collection=None) -> Flask:
                  "created_at": True},
             )
         except Exception:
-            app.logger.exception("Nexus Utils transcript retrieval failed")
+            app.logger.warning("Nexus Utils transcript retrieval failed")
             return jsonify({"error": "transcript storage failed"}), 503
         if document is None:
             return jsonify({"error": "transcript not found"}), 404
