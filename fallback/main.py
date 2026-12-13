@@ -58,6 +58,39 @@ def create_web_app():
     return app
 
 
+def _can_manage_role(actor, guild, member, role):
+    """Apply both the invoker's and bot's hierarchy before role mutations."""
+    owner_id = getattr(guild, "owner_id", None)
+    is_owner = actor.id == owner_id
+    bot_member = getattr(guild, "me", None)
+    if bot_member is None or getattr(role, "managed", False):
+        return False
+    is_default = getattr(role, "is_default", None)
+    if callable(is_default) and is_default():
+        return False
+    if role >= bot_member.top_role:
+        return False
+    if not is_owner and role >= actor.top_role:
+        return False
+    if member.id == owner_id:
+        return False
+    if not is_owner and member.id != actor.id and member.top_role >= actor.top_role:
+        return False
+    return True
+
+
+def _can_moderate_member(actor, guild, member):
+    """Prevent bot-mediated moderation of owners or higher/equal-ranked members."""
+    if member.id == getattr(guild, "owner_id", None):
+        return False
+    bot_member = getattr(guild, "me", None)
+    if bot_member is None or member.top_role >= bot_member.top_role:
+        return False
+    if actor.id != getattr(guild, "owner_id", None) and member.top_role >= actor.top_role:
+        return False
+    return True
+
+
 def create_bot():
     intents = discord.Intents.default()
     intents.guilds = True
@@ -135,8 +168,8 @@ def create_bot():
     @commands.guild_only()
     @commands.has_permissions(manage_roles=True)
     async def add_role(ctx, member: discord.Member, *, role: discord.Role):
-        if role >= ctx.guild.me.top_role:
-            await ctx.reply("I cannot assign a role at or above my highest role.", mention_author=False)
+        if not _can_manage_role(ctx.author, ctx.guild, member, role):
+            await ctx.reply("You or I cannot manage that role or member because of role hierarchy.", mention_author=False)
             return
         await member.add_roles(role, reason=f"Requested by {ctx.author}")
         await ctx.reply(f"Added **{role.name}** to **{member}**.", mention_author=False)
@@ -145,8 +178,8 @@ def create_bot():
     @commands.guild_only()
     @commands.has_permissions(manage_roles=True)
     async def remove_role(ctx, member: discord.Member, *, role: discord.Role):
-        if role >= ctx.guild.me.top_role:
-            await ctx.reply("I cannot remove a role at or above my highest role.", mention_author=False)
+        if not _can_manage_role(ctx.author, ctx.guild, member, role):
+            await ctx.reply("You or I cannot manage that role or member because of role hierarchy.", mention_author=False)
             return
         await member.remove_roles(role, reason=f"Requested by {ctx.author}")
         await ctx.reply(f"Removed **{role.name}** from **{member}**.", mention_author=False)
@@ -155,6 +188,9 @@ def create_bot():
     @commands.guild_only()
     @commands.has_permissions(kick_members=True)
     async def kick_member(ctx, member: discord.Member, *, reason="No reason provided"):
+        if not _can_moderate_member(ctx.author, ctx.guild, member):
+            await ctx.reply("You or I cannot kick a member at or above the applicable role hierarchy.", mention_author=False)
+            return
         await member.kick(reason=f"{ctx.author}: {reason[:400]}")
         await ctx.reply(f"Kicked **{member}**.", mention_author=False)
 
@@ -162,6 +198,9 @@ def create_bot():
     @commands.guild_only()
     @commands.has_permissions(ban_members=True)
     async def ban_member(ctx, member: discord.Member, *, reason="No reason provided"):
+        if not _can_moderate_member(ctx.author, ctx.guild, member):
+            await ctx.reply("You or I cannot ban a member at or above the applicable role hierarchy.", mention_author=False)
+            return
         await member.ban(reason=f"{ctx.author}: {reason[:400]}", delete_message_seconds=0)
         await ctx.reply(f"Banned **{member}**.", mention_author=False)
 
