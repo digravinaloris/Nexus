@@ -19,7 +19,7 @@ from web.csrf import register_csrf
 
 def create_web_app(
     *,
-    config: Optional[Mapping[str, object]] = None,
+       config: Optional[Mapping[str, object]] = None,
     environ: Optional[Mapping[str, str]] = None,
     template_folder: Optional[str] = None,
     bot_service=None,
@@ -161,7 +161,11 @@ def create_web_app(
             "Content-Security-Policy",
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
-        if (
+        if request.path == "/favicon.ico":
+            # The logo is a public, stable image; keep it cacheable without
+            # applying any cache policy to authenticated or tokenized pages.
+            response.headers["Cache-Control"] = "public, max-age=86400"
+        elif (
             request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
             or request.path.startswith(("/dashboard/", "/appeal/", "/verify/", "/admin/kill-switch/"))
