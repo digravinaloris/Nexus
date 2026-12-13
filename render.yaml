@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: nexus-utils
+    runtime: python
+    plan: free
+    buildCommand: pip install -r nexus_utils/requirements.txt
+    startCommand: waitress-serve --listen=0.0.0.0:$PORT --threads=4 --connection-limit=32 --channel-timeout=10 nexus_utils.wsgi:app
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: NEXUS_UTILS_API_KEY
+        generateValue: true
+      - key: NEXUS_UTILS_MONGODB_URI
+        sync: false
+      - key: NEXUS_UTILS_DB_NAME
+        value: nexus_utils
