@@ -1355,6 +1355,12 @@ def test_api_guild_id_candidates_fails_closed_when_unavailable(monkeypatch):
     assert InProcessBotService().api_guild_id_candidates() == []
 
 def test_set_guild_locked_updates_runtime_state(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    # This test isolates runtime behavior; persistence has dedicated tests below.
+    monkeypatch.setattr(service_module, "add_locked_guild_id", lambda _guild_id: None)
+    monkeypatch.setattr(service_module, "remove_locked_guild_id", lambda _guild_id: None)
+
     class LockingBot(FakeBot):
         def __init__(self, ready=True):
             super().__init__(ready=ready)
