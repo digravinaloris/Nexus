@@ -5,6 +5,7 @@ Configure it with environment variables; see fallback/README.md.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import time
@@ -19,6 +20,7 @@ from waitress import serve
 INVITE_RE = re.compile(r"(?:discord\.gg/|discord(?:app)?\.com/invite/)", re.IGNORECASE)
 SPAM_LIMIT = 6
 SPAM_WINDOW = 8
+MAX_TRACKED_MESSAGES_PER_USER = 100
 
 
 def _is_repeated_message(history, content, now):
@@ -28,8 +30,12 @@ def _is_repeated_message(history, content, now):
         history.popleft()
     if not normalized:
         return False
-    previous_matches = sum(1 for _, previous in history if previous == normalized)
-    history.append((now, normalized))
+    # Keep a bounded digest instead of attacker-controlled message text.
+    fingerprint = hashlib.sha256(normalized.encode("utf-8")).digest()
+    previous_matches = sum(1 for _, previous in history if previous == fingerprint)
+    history.append((now, fingerprint))
+    while len(history) > MAX_TRACKED_MESSAGES_PER_USER:
+        history.popleft()
     return previous_matches + 1 >= SPAM_LIMIT
 
 ERROR_PAGE = """<!doctype html>

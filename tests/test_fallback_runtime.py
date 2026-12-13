@@ -236,3 +236,13 @@ def test_fallback_automod_expires_old_repetitions():
         assert not _is_repeated_message(history, "same", index)
     assert not _is_repeated_message(history, "same", 20)
     assert len(history) == 1
+
+def test_fallback_automod_caps_per_user_history_and_stores_fixed_size_fingerprints():
+    from collections import deque
+    from fallback.main import MAX_TRACKED_MESSAGES_PER_USER, _is_repeated_message
+
+    history = deque()
+    for index in range(MAX_TRACKED_MESSAGES_PER_USER + 250):
+        assert not _is_repeated_message(history, f"unique message {index}", index / 100)
+    assert len(history) == MAX_TRACKED_MESSAGES_PER_USER
+    assert all(isinstance(fingerprint, bytes) and len(fingerprint) == 32 for _, fingerprint in history)
