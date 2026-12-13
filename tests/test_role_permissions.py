@@ -285,3 +285,35 @@ def test_nickname_commands_enforce_invoker_and_bot_hierarchy():
             for call in calls
             for keyword in call.keywords
         ), f"{name} must protect the guild owner"
+
+
+def test_application_decisions_require_staff_permissions_and_role_hierarchy():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    view = next(
+        node for node in ast.walk(module)
+        if isinstance(node, ast.ClassDef) and node.name == "ApplicationDecisionView"
+    )
+    methods = {
+        node.name: node
+        for node in view.body
+        if isinstance(node, ast.AsyncFunctionDef)
+    }
+    for name in ("accept", "refuse"):
+        assert any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "_is_application_moderator"
+            for node in ast.walk(methods[name])
+        ), f"{name} must require application moderator permissions"
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "can_manage_role"
+        for node in ast.walk(methods["accept"])
+    ), "accept must validate the moderator, applicant and bot role hierarchy"
+    assert any(
+        isinstance(node, ast.Compare)
+        and any(isinstance(part, ast.Attribute) and part.attr == "guild_id" for part in [node.left, *node.comparators])
+        for node in ast.walk(next(node for node in view.body if isinstance(node, ast.FunctionDef) and node.name == "_resolve_application"))
+    ), "application decisions must be bound to their original guild"

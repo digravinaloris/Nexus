@@ -3996,56 +3996,101 @@ class ApplicationDecisionView(discord.ui.View):
         self.guild_id = guild_id
         self.role_id = role_id
 
+    async def _resolve_application(self, interaction):
+        if interaction.guild_id != self.guild_id:
+            await interaction.response.send_message(
+                "❌ This application belongs to another server.", ephemeral=True
+            )
+            return None, None
+        guild = interaction.client.get_guild(self.guild_id)
+        if guild is None:
+            await interaction.response.send_message("❌ Guild not found.", ephemeral=True)
+            return None, None
+        member = guild.get_member(self.applicant_id)
+        if member is None:
+            try:
+                member = await guild.fetch_member(self.applicant_id)
+            except discord.HTTPException:
+                member = None
+        role = guild.get_role(self.role_id)
+        if member is None or role is None:
+            await interaction.response.send_message(
+                "❌ Applicant or requested role no longer exists.", ephemeral=True
+            )
+            return None, None
+        return member, role
+
+    def _is_application_moderator(self, interaction):
+        permissions = interaction.user.guild_permissions
+        return bool(permissions.administrator or permissions.manage_roles)
+
     @discord.ui.button(label="✅ Accept", style=discord.ButtonStyle.green, custom_id="apply_accept")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
-        guild = interaction.client.get_guild(self.guild_id)
-        if not guild:
-            await interaction.response.send_message("❌ Guild not found.", ephemeral=True)
+        if not self._is_application_moderator(interaction):
+            await interaction.response.send_message(
+                "❌ You need Manage Roles to review applications.", ephemeral=True
+            )
             return
-        member = guild.get_member(self.applicant_id)
-        role = guild.get_role(self.role_id)
-        if member and role:
-            try:
-                await member.add_roles(role, reason="Application accepted")
-                try:
-                    dm_embed = discord.Embed(
-                        title="✅ Application Accepted!",
-                        description=f"Your application for **{role.name}** on **{guild.name}** has been **accepted**. The role has been given to you!",
-                        color=0x00cc00,
-                    )
-                    await member.send(embed=dm_embed)
-                except Exception:
-                    pass
-                await interaction.response.send_message(f"✅ Accepted — {role.name} given to {member}.", ephemeral=True)
-            except Exception as e:
-                await interaction.response.send_message(f"❌ Error: {e}", ephemeral=True)
-        else:
-            await interaction.response.send_message("❌ Member or role not found.", ephemeral=True)
+        member, role = await self._resolve_application(interaction)
+        if member is None or role is None:
+            return
+        if not can_manage_role(
+            interaction.user,
+            role,
+            interaction.guild.me,
+            target_member=member,
+        ):
+            await interaction.response.send_message(
+                "❌ You or I can't grant this role because of role hierarchy or permissions.",
+                ephemeral=True,
+            )
+            return
+        try:
+            await member.add_roles(role, reason="Application accepted")
+        except discord.HTTPException:
+            await interaction.response.send_message(
+                "❌ Discord refused the role assignment.", ephemeral=True
+            )
+            return
+        try:
+            dm_embed = discord.Embed(
+                title="✅ Application Accepted!",
+                description=f"Your application for **{role.name}** on **{interaction.guild.name}** has been **accepted**. The role has been given to you!",
+                color=0x00cc00,
+            )
+            await member.send(embed=dm_embed)
+        except discord.HTTPException:
+            pass
+        await interaction.response.send_message(
+            f"✅ Accepted — {role.name} given to {member}.", ephemeral=True
+        )
         for child in self.children:
             child.disabled = True
         await interaction.message.edit(view=self)
 
     @discord.ui.button(label="❌ Refuse", style=discord.ButtonStyle.red, custom_id="apply_refuse")
     async def refuse(self, interaction: discord.Interaction, button: discord.ui.Button):
-        guild = interaction.client.get_guild(self.guild_id)
-        if guild:
-            member = guild.get_member(self.applicant_id)
-            role = guild.get_role(self.role_id)
-            if member:
-                try:
-                    dm_embed = discord.Embed(
-                        title="❌ Application Refused",
-                        description=f"Your application for **{role.name if role else 'the role'}** on **{guild.name}** has been **refused**.",
-                        color=0xff0000,
-                    )
-                    await member.send(embed=dm_embed)
-                except Exception:
-                    pass
+        if not self._is_application_moderator(interaction):
+            await interaction.response.send_message(
+                "❌ You need Manage Roles to review applications.", ephemeral=True
+            )
+            return
+        member, role = await self._resolve_application(interaction)
+        if member is None or role is None:
+            return
+        try:
+            dm_embed = discord.Embed(
+                title="❌ Application Refused",
+                description=f"Your application for **{role.name}** on **{interaction.guild.name}** has been **refused**.",
+                color=0xff0000,
+            )
+            await member.send(embed=dm_embed)
+        except discord.HTTPException:
+            pass
         await interaction.response.send_message("❌ Application refused.", ephemeral=True)
         for child in self.children:
             child.disabled = True
         await interaction.message.edit(view=self)
-
 
 @bot.tree.command(name="apply", description="Apply for a role")
 @app_commands.describe(role="The role you want to apply for")
