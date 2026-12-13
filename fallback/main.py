@@ -96,7 +96,8 @@ def _can_moderate_member(actor, guild, member):
 _AUTOROLE_BLOCKED_PERMISSIONS = (
     "administrator", "manage_guild", "manage_roles", "manage_channels",
     "manage_webhooks", "manage_messages", "manage_threads", "manage_nicknames",
-    "manage_emojis_and_stickers", "manage_events", "ban_members", "kick_members",
+    "manage_emojis_and_stickers", "manage_events", "view_audit_log",
+    "manage_guild_expressions", "manage_soundboard", "ban_members", "kick_members",
     "moderate_members", "mention_everyone",
 )
 
