@@ -12,6 +12,13 @@ on:
       - "cloudflare-spike/**"
       - ".github/workflows/cloudflare-spike.yml"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   local-worker:
     runs-on: ubuntu-latest
