@@ -38,10 +38,11 @@ def test_fallback_bot_exposes_only_the_essential_moderation_commands():
 
 
 class FakeRole:
-    def __init__(self, position, *, managed=False, default=False):
+    def __init__(self, position, *, managed=False, default=False, permissions=None):
         self.position = position
         self.managed = managed
         self._default = default
+        self.permissions = permissions or type("Permissions", (), {})()
 
     def __ge__(self, other):
         return self.position >= other.position
@@ -151,3 +152,23 @@ def test_fallback_health_server_uses_bounded_waitress(monkeypatch):
     assert captured["connection_limit"] == 32
     assert captured["channel_timeout"] == 10
     assert captured["cleanup_interval"] == 10
+
+
+def test_fallback_autorole_rejects_privileged_managed_default_and_high_roles():
+    from fallback.main import _is_safe_autorole
+
+    bot = FakeMember(999, 20)
+    assert _is_safe_autorole(FakeRole(4), bot)
+    assert not _is_safe_autorole(FakeRole(4, permissions=type("Permissions", (), {"administrator": True})()), bot)
+    assert not _is_safe_autorole(FakeRole(4, permissions=type("Permissions", (), {"manage_roles": True})()), bot)
+    assert not _is_safe_autorole(FakeRole(4, managed=True), bot)
+    assert not _is_safe_autorole(FakeRole(4, default=True), bot)
+    assert not _is_safe_autorole(FakeRole(20), bot)
+    assert not _is_safe_autorole(FakeRole(4), None)
+
+
+def test_fallback_join_handler_uses_safe_autorole_gate():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "fallback" / "main.py").read_text(encoding="utf-8")
+    assert "if _is_safe_autorole(role, member.guild.me):" in source
