@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace
 
-from services.role_permissions import can_manage_role
+from services.role_permissions import can_manage_role, can_moderate_member
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,3 +165,64 @@ def test_administrator_cannot_manage_roles_on_guild_owner():
         bot_member,
         target_member=owner,
     )
+
+
+def test_moderation_rejects_targets_at_or_above_non_admin_invoker():
+    actor = FakeMember(10)
+    actor.id = 1
+    bot_member = FakeMember(20)
+    bot_member.id = 999
+    lower = FakeMember(5)
+    lower.id = 2
+    equal = FakeMember(10)
+    equal.id = 3
+    higher = FakeMember(12)
+    higher.id = 4
+
+    assert can_moderate_member(actor, lower, bot_member, guild_owner_id=99)
+    assert not can_moderate_member(actor, equal, bot_member, guild_owner_id=99)
+    assert not can_moderate_member(actor, higher, bot_member, guild_owner_id=99)
+
+
+def test_moderation_administrator_and_guild_owner_bypass_invoker_rank_only():
+    admin = FakeMember(2, administrator=True)
+    admin.id = 1
+    owner = FakeMember(2)
+    owner.id = 99
+    higher_target = FakeMember(15)
+    higher_target.id = 3
+    bot_member = FakeMember(20)
+    bot_member.id = 999
+
+    assert can_moderate_member(admin, higher_target, bot_member, guild_owner_id=99)
+    assert can_moderate_member(owner, higher_target, bot_member, guild_owner_id=99)
+
+
+def test_moderation_never_targets_guild_owner_or_bypasses_bot_hierarchy():
+    actor = FakeMember(10, administrator=True)
+    actor.id = 1
+    guild_owner = FakeMember(1)
+    guild_owner.id = 99
+    bot_member = FakeMember(20)
+    bot_member.id = 999
+    too_high = FakeMember(20)
+    too_high.id = 2
+
+    assert not can_moderate_member(actor, guild_owner, bot_member, guild_owner_id=99)
+    assert not can_moderate_member(actor, too_high, bot_member, guild_owner_id=99)
+
+
+def test_ban_and_kick_commands_use_shared_moderation_hierarchy_guard():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    for name in ("ban", "kick"):
+        function = next(
+            node for node in ast.walk(module)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == name
+        )
+        assert any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "can_moderate_member"
+            for node in ast.walk(function)
+        ), f"{name} must check both invoker and bot hierarchy"

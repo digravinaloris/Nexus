@@ -114,7 +114,7 @@ from services.owner_notify import (
 )
 from services.pagination import PaginatedEmbedView
 from services.role_menus import RoleMenuSelect, RoleMenuView
-from services.role_permissions import can_manage_role
+from services.role_permissions import can_manage_role, can_moderate_member
 from services.server_backups import create_server_backup, restore_server_backup
 from services.setup_wizard import SetupWizardView
 from services.template_ops import _apply_template_base_config, _build_template_snapshot
@@ -578,8 +578,16 @@ async def dashboard(interaction: discord.Interaction):
 @app_commands.default_permissions(ban_members=True)
 async def ban(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
     if not await check_access(interaction, "ban", "ban_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't ban this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't ban this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
 
@@ -614,8 +622,16 @@ async def ban(interaction: discord.Interaction, member: discord.Member, reason: 
 @app_commands.default_permissions(kick_members=True)
 async def kick(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
     if not await check_access(interaction, "kick", "kick_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't kick this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't kick this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
 

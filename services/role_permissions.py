@@ -76,3 +76,32 @@ def is_safe_self_service_role(role, bot_member):
         getattr(permissions, permission, False)
         for permission in SELF_SERVICE_BLOCKED_ROLE_PERMISSIONS
     )
+
+
+def can_moderate_member(actor, target_member, bot_member, *, guild_owner_id=None):
+    """Check invoker, target and bot hierarchy before a kick or ban."""
+    if actor is None or target_member is None or bot_member is None:
+        return False
+
+    # The guild owner is never a valid moderation target.
+    if guild_owner_id is not None and target_member.id == guild_owner_id:
+        return False
+
+    bot_top_role = getattr(bot_member, "top_role", None)
+    target_top_role = getattr(target_member, "top_role", None)
+    actor_top_role = getattr(actor, "top_role", None)
+    if bot_top_role is None or target_top_role is None:
+        return False
+    if target_top_role >= bot_top_role:
+        return False
+
+    # The guild owner and Administrators may act across member hierarchy,
+    # but neither may bypass the bot's own hierarchy or target the owner.
+    actor_permissions = getattr(actor, "guild_permissions", None)
+    is_administrator = bool(getattr(actor_permissions, "administrator", False))
+    is_guild_owner = guild_owner_id is not None and actor.id == guild_owner_id
+    if not (is_administrator or is_guild_owner):
+        if actor_top_role is None or target_top_role >= actor_top_role:
+            return False
+
+    return True
