@@ -41,6 +41,20 @@ The 10-minute GitHub release poll remains enabled as a fallback. Webhook deliver
 - If `/updates status` reports that the configured channel is missing or inaccessible, restore the channel or configure a replacement with `/updates channel #channel` before retrying. Make sure Nexus has View Channel and Send Messages permissions.
 
 
+## 6. Recover a stuck webhook claim safely
+
+Nexus records a GitHub delivery as `processing` before sending to Discord. A process crash can leave that claim behind. Nexus deliberately does **not** expire or steal claims automatically: the original process could still be sending, and reclaiming it based only on age could publish the same release twice.
+
+Only use this manual recovery when a delivery remains stuck:
+
+1. Stop **all** Nexus bot/web processes that can handle the webhook. Do not recover while any old instance may still be running.
+2. In the configured Discord channel, search the recent message history for the release tag. If the announcement exists, do not delete the claim; it may represent a successful Discord send whose final database update failed.
+3. If no announcement exists and all handlers are confirmed stopped, inspect the MongoDB collection `github_webhook_deliveries` for the exact GitHub delivery ID. Confirm its status is `processing`.
+4. Delete only that exact record, guarded by both `_id` and `status: "processing"`. Do not clear the collection or delete records marked `sent`.
+5. Restart Nexus, then use GitHub's **Redeliver** action for that exact delivery. Confirm the announcement appears once.
+
+If you cannot establish whether Discord already received the message, do not clear the claim. Investigate logs and channel history first; duplicate prevention takes priority over an automatic retry.
+
 Useful links:
 - [GitHub webhook delivery documentation](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks)
 - [Nexus release webhook implementation](https://github.com/digravinaloris/Nexus/blob/main/web/github_webhook.py)
