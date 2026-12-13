@@ -48,6 +48,8 @@ def create_web_app(
     )
     app.config.update(
         SECRET_KEY=runtime_env.get("FLASK_SECRET_KEY"),
+        # Bound request parsing before form/JSON handlers allocate attacker-controlled bodies.
+        MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         SESSION_COOKIE_NAME="__Host-nexus_session",
         SESSION_COOKIE_DOMAIN=None,
         SESSION_COOKIE_PATH="/",
