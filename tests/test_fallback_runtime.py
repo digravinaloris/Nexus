@@ -1,6 +1,7 @@
 """Contract tests for the standalone emergency fallback runtime."""
 
 from pathlib import Path
+import re
 
 from fallback.main import create_bot, create_web_app
 
@@ -8,7 +9,7 @@ from fallback.main import create_bot, create_web_app
 def test_fallback_runtime_has_a_minimal_standalone_dependency_set():
     requirements = (Path(__file__).resolve().parents[1] / "fallback" / "requirements.txt").read_text(encoding="utf-8")
     dependencies = {
-        line.strip().split("=", 1)[0].lower()
+        re.split(r"[<>=!~]", line.strip(), maxsplit=1)[0].lower()
         for line in requirements.splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     }
