@@ -50,6 +50,7 @@ def test_upload_uses_bearer_auth_and_never_follows_redirects(monkeypatch):
         "http://utils.example",
         "https://user:pass@utils.example",
         "https://utils.example:444",
+        "https://utils.example:not-a-port",
         "https://utils.example/path?token=secret",
     ],
 )
