@@ -164,6 +164,9 @@ def create_bot():
     async def on_message(message):
         if message.author.bot or message.guild is None:
             return
+        if message.author.guild_permissions.manage_messages:
+            await bot.process_commands(message)
+            return
         content = message.content or ""
         now = time.monotonic()
         key = (message.guild.id, message.author.id)
@@ -174,9 +177,6 @@ def create_bot():
         while history and now - history[0] > SPAM_WINDOW:
             history.popleft()
         history.append(now)
-        if message.author.guild_permissions.manage_messages:
-            await bot.process_commands(message)
-            return
         reason = None
         if INVITE_RE.search(content):
             reason = "Discord invite links are disabled by basic AutoMod."
