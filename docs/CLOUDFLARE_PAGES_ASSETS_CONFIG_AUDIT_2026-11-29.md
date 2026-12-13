@@ -91,3 +91,8 @@ The Cloudflare WSGI path serves `/static/nexus.css` through the explicit `ASSETS
 ### Follow-up correction — 2026-12-13
 
 A stylesheet audit found four `color-mix()` percentages accidentally written with an extra pair of zeroes (for example `3500%` instead of `35%`). These values are outside the valid percentage range and caused the corresponding declarations to be discarded by browsers. The affected focus, toggle, stop-button, and danger-panel colors now use valid percentages. The immutable asset version is bumped to `20261213-2` so browsers and the Worker asset layer cannot retain the previous CSS indefinitely. A regression test prevents those malformed percentages from returning.
+
+
+### CSS range audit follow-up — 2026-12-13
+
+A second pass found one additional invalid `color-mix()` value (`400%`) in the stop-button border. It is now corrected to `40%`. The regression test now parses every `color-mix()` percentage and enforces the valid 0–100 range. The immutable asset version is bumped to `20261213-3` to invalidate both prior CSS variants.
