@@ -1,6 +1,7 @@
 """Stage the reviewed Flask import closure and runtime assets for Worker tests.
 
 This script deliberately copies an allowlist instead of the repository root.
+Static files are copied to the staged Flask tree and Wrangler public assets.
 It does not change the active Worker entrypoint or deploy anything.
 """
 from __future__ import annotations
@@ -53,7 +54,7 @@ PACKAGE_DIRECTORIES = (
 
 
 def stage_flask_source(repository_root: Path, worker_source: Path) -> tuple[Path, ...]:
-    """Copy the explicit Flask source/assets allowlist into Worker src/."""
+    """Copy allowlisted source/assets into Worker src/ and public/ static assets."""
     repository_root = Path(repository_root).resolve()
     worker_source = Path(worker_source).resolve()
     worker_source.mkdir(parents=True, exist_ok=True)
