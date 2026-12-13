@@ -114,8 +114,24 @@ def main():
     )
 
 
+    status, headers, body = call("/static/nexus.css?v=20261213-1")
+    require(
+        status == 200
+        and headers.get("Content-Type", "").startswith("text/css")
+        and b":root" in body
+        and headers.get("Cache-Control") == "public, max-age=31536000, immutable",
+        "Real Nexus Flask Worker did not serve its versioned stylesheet with immutable caching",
+    )
+    require(
+        headers.get("X-Content-Type-Options") == "nosniff"
+        and headers.get("X-Frame-Options") == "DENY"
+        and headers.get("Referrer-Policy") == "strict-origin-when-cross-origin",
+        f"Worker stylesheet response is missing security headers: {dict(headers)}",
+    )
+
+
     # Public read-only routes must not accidentally expose write methods.
-    for public_path in ("/", "/status", "/favicon.ico"):
+    for public_path in ("/", "/status", "/favicon.ico", "/static/nexus.css"):
         method_status, _, _ = call(public_path, method="POST")
         require(
             method_status == 405,
