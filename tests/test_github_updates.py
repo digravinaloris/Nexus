@@ -410,7 +410,7 @@ def test_updates_status_fetches_channel_when_not_cached(monkeypatch):
     interaction = FakeInteraction()
     cog = github_updates.GitHubUpdates(FakeBot())
 
-    asyncio.run(cog.status(interaction))
+    asyncio.run(cog.status.callback(cog, interaction))
 
     assert "GitHub announcements: <#2>" in interaction.response.message
     assert "v2.0.0" in interaction.response.message
