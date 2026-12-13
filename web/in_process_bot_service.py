@@ -828,7 +828,7 @@ class InProcessBotService(BotService):
         guild = bot.get_guild(int(guild_id))
         if guild is None:
             return False, "Guild not found"
-        if guild.id in getattr(bot, "locked_guilds", set()):
+        if int(guild_id) in getattr(bot, "locked_guilds", set()):
             return False, "Verification is temporarily paused while this server is protected against a raid."
         from security.verification import grant_verified
         return run_coroutine(grant_verified(guild, user_id))
