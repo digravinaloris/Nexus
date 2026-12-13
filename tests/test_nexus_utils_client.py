@@ -85,6 +85,8 @@ def test_rejects_invalid_transcript_payload_before_network_call(monkeypatch):
     )
     with pytest.raises(client.NexusUtilsError):
         client.upload_ticket_transcript_to_utils(**_payload(guild_id="not-an-id"))
+    with pytest.raises(client.NexusUtilsError):
+        client.upload_ticket_transcript_to_utils(**_payload(html="<!DOCTYPE html>" + chr(0xD800)))
 
 
 def test_rejects_redirect_response(monkeypatch):
