@@ -256,8 +256,18 @@ class TestParseBoundedNumber:
     def test_int_clamped_low(self):
         assert parse_bounded_number("-3", int, 1, 10) == 1
 
-    def test_int_truncates_decimal(self):
-        assert parse_bounded_number("5.9", int, 1, 10) == 5
+    def test_int_rejects_fractional_decimal(self):
+        import pytest
+        with pytest.raises(ValueError):
+            parse_bounded_number("5.9", int, 1, 10)
+
+    def test_int_rejects_fractional_french_decimal(self):
+        import pytest
+        with pytest.raises(ValueError):
+            parse_bounded_number("5,9", int, 1, 10)
+
+    def test_int_accepts_integral_decimal_notation(self):
+        assert parse_bounded_number("5,0", int, 1, 10) == 5
 
     def test_float_with_french_comma(self):
         assert parse_bounded_number("0,5", float, 0.1, 1.0) == 0.5

@@ -178,6 +178,8 @@ def parse_bounded_number(raw, kind, lo, hi):
         raise ValueError("not a number")
     if not math.isfinite(number):
         raise ValueError("not finite")
+    if kind is int and not number.is_integer():
+        raise ValueError("not an integer")
     value = int(number) if kind is int else number
     return max(lo, min(value, hi))
 
