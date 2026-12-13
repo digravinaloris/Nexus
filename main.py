@@ -4226,6 +4226,57 @@ async def on_member_join(member):
     except discord.HTTPException:
         pass  # probablement pas la permission Manage Server
 
+    # Détecte les pseudos coordonnés et évalue le raid avant toute attribution de rôle
+    # ou action de bienvenue. Le membre qui franchit le seuil ne reçoit donc aucun
+    # rôle automatique/quarantaine et ne déclenche pas de message de bienvenue.
+    raid_pattern_detected = False
+    if cfg.get("raid_pattern_alert_enabled"):
+        raid_pattern_detected = record_join_name_and_check_pattern(member.guild.id, member.name)
+        if raid_pattern_detected:
+            pattern_alert = discord.Embed(
+                title="⚠️ Suspicious Join Pattern",
+                description=f"Recent joins share a suspicious username pattern (possible coordinated raid). Latest: **{member}**.",
+                color=0xff6600,
+            )
+            await _send_log_embed(member.guild, pattern_alert)
+
+    account_age_days = max(
+        0,
+        (datetime.datetime.now(datetime.timezone.utc) - member.created_at).days,
+    )
+    raid_assessment = record_join_and_assess_raid(
+        guild_id=member.guild.id,
+        member_id=member.id,
+        account_age_days=account_age_days,
+        inviter_id=inviter_id,
+        username_pattern_detected=raid_pattern_detected,
+        cfg=cfg,
+    )
+    if raid_assessment and member.guild.id not in bot.locked_guilds:
+        bot.locked_guilds.add(member.guild.id)
+        signals = ", ".join(raid_assessment["signals"]) or "join-rate threshold"
+        alert = discord.Embed(
+            title="🚨 Raid Detected",
+            description=(
+                f"**{raid_assessment['join_count']}** unique members joined "
+                f"**{member.guild.name}** within **{raid_assessment['window_seconds']:g}s**.\n"
+                f"Risk: **{raid_assessment['risk_level'].upper()}** · Signals: `{signals}`.\n"
+                f"New accounts: **{raid_assessment['young_account_count']}** "
+                f"({raid_assessment['young_account_ratio']:.0%}) · "
+                f"Shared inviter: **{raid_assessment['shared_inviter_count']}** "
+                f"({raid_assessment['shared_inviter_ratio']:.0%}).\n\n"
+                "The server has been **automatically locked** — most commands now require Administrator until it's unlocked.\n\n"
+                f"Use `/botunlock` (server owner only) to unlock once it's safe."
+            ),
+            color=0xff0000,
+        )
+        await _send_log_embed(member.guild, alert)
+        try:
+            owner = member.guild.owner or await member.guild.fetch_owner()
+            await owner.send(embed=alert)
+        except Exception:
+            print("Anti-raid owner notification delivery failed", flush=True)
+
     # Quarantine : compte jugé suspect (trop récent) -> rôle de confinement +
     # file d'attente de review, au lieu de l'autorole/vérification normale.
     quarantined = False
@@ -4275,22 +4326,12 @@ async def on_member_join(member):
                 await member.add_roles(role)
 
     # Message de bienvenue (texte configurable) + bannière avec la seule photo de profil.
-    if cfg.get("welcome_banner_enabled") and cfg.get("welcome_channel_id"):
+    if (cfg.get("welcome_banner_enabled") and cfg.get("welcome_channel_id")
+            and member.guild.id not in bot.locked_guilds):
         welcome_channel = member.guild.get_channel(int(cfg["welcome_channel_id"]))
         if welcome_channel:
             asyncio.create_task(send_welcome(member, welcome_channel, cfg.get("welcome_message")))
 
-    # Détecte les pseudos coordonnés avant de calculer le niveau de risque.
-    raid_pattern_detected = False
-    if cfg.get("raid_pattern_alert_enabled"):
-        raid_pattern_detected = record_join_name_and_check_pattern(member.guild.id, member.name)
-        if raid_pattern_detected:
-            pattern_alert = discord.Embed(
-                title="⚠️ Suspicious Join Pattern",
-                description=f"Recent joins share a suspicious username pattern (possible coordinated raid). Latest: **{member}**.",
-                color=0xff6600,
-            )
-            await _send_log_embed(member.guild, pattern_alert)
     embed = discord.Embed(title="✅ Member Joined", color=0x00cc00)
     embed.add_field(name="User", value=f"**{member}**", inline=True)
     if inviter_id:
@@ -4298,43 +4339,6 @@ async def on_member_join(member):
     embed.set_thumbnail(url=member.display_avatar.url)
     await _send_log_embed(member.guild, embed)
 
-    # Analyse le burst avec plusieurs signaux, sans compter deux fois un même membre.
-    account_age_days = max(
-        0,
-        (datetime.datetime.now(datetime.timezone.utc) - member.created_at).days,
-    )
-    raid_assessment = record_join_and_assess_raid(
-        guild_id=member.guild.id,
-        member_id=member.id,
-        account_age_days=account_age_days,
-        inviter_id=inviter_id,
-        username_pattern_detected=raid_pattern_detected,
-        cfg=cfg,
-    )
-    if raid_assessment and member.guild.id not in bot.locked_guilds:
-        bot.locked_guilds.add(member.guild.id)
-        signals = ", ".join(raid_assessment["signals"]) or "join-rate threshold"
-        alert = discord.Embed(
-            title="🚨 Raid Detected",
-            description=(
-                f"**{raid_assessment['join_count']}** unique members joined "
-                f"**{member.guild.name}** within **{raid_assessment['window_seconds']:g}s**.\n"
-                f"Risk: **{raid_assessment['risk_level'].upper()}** · Signals: `{signals}`.\n"
-                f"New accounts: **{raid_assessment['young_account_count']}** "
-                f"({raid_assessment['young_account_ratio']:.0%}) · "
-                f"Shared inviter: **{raid_assessment['shared_inviter_count']}** "
-                f"({raid_assessment['shared_inviter_ratio']:.0%}).\n\n"
-                "The server has been **automatically locked** — most commands now require Administrator until it's unlocked.\n\n"
-                f"Use `/botunlock` (server owner only) to unlock once it's safe."
-            ),
-            color=0xff0000,
-        )
-        await _send_log_embed(member.guild, alert)
-        try:
-            owner = member.guild.owner or await member.guild.fetch_owner()
-            await owner.send(embed=alert)
-        except Exception:
-            print("Anti-raid owner notification delivery failed", flush=True)
 
 @bot.event
 async def on_member_remove(member):
