@@ -59,8 +59,11 @@ def create_web_app():
     return app
 
 
-def _can_manage_role(actor, guild, member, role):
-    """Apply both the invoker's and bot's hierarchy before role mutations."""
+_ROLE_CHANGE_BLOCKED_PERMISSIONS = _AUTOROLE_BLOCKED_PERMISSIONS
+
+
+def _can_manage_role(actor, guild, member, role, *, allow_privileged=False):
+    """Apply invoker/bot hierarchy and restrict privileged role grants."""
     owner_id = getattr(guild, "owner_id", None)
     is_owner = actor.id == owner_id
     bot_member = getattr(guild, "me", None)
@@ -77,6 +80,10 @@ def _can_manage_role(actor, guild, member, role):
         return False
     if not is_owner and member.id != actor.id and member.top_role >= actor.top_role:
         return False
+    if not is_owner and not allow_privileged:
+        permissions = getattr(role, "permissions", None)
+        if any(getattr(permissions, permission, False) for permission in _ROLE_CHANGE_BLOCKED_PERMISSIONS):
+            return False
     return True
 
 
@@ -197,7 +204,7 @@ def create_bot():
     @commands.has_permissions(manage_roles=True)
     async def add_role(ctx, member: discord.Member, *, role: discord.Role):
         if not _can_manage_role(ctx.author, ctx.guild, member, role):
-            await ctx.reply("You or I cannot manage that role or member because of role hierarchy.", mention_author=False)
+            await ctx.reply("You or I cannot manage that role or member because of its permissions or hierarchy.", mention_author=False)
             return
         await member.add_roles(role, reason=f"Requested by {ctx.author}")
         await ctx.reply(f"Added **{role.name}** to **{member}**.", mention_author=False)
@@ -206,8 +213,8 @@ def create_bot():
     @commands.guild_only()
     @commands.has_permissions(manage_roles=True)
     async def remove_role(ctx, member: discord.Member, *, role: discord.Role):
-        if not _can_manage_role(ctx.author, ctx.guild, member, role):
-            await ctx.reply("You or I cannot manage that role or member because of role hierarchy.", mention_author=False)
+        if not _can_manage_role(ctx.author, ctx.guild, member, role, allow_privileged=True):
+            await ctx.reply("You or I cannot manage that role or member because of its permissions or hierarchy.", mention_author=False)
             return
         await member.remove_roles(role, reason=f"Requested by {ctx.author}")
         await ctx.reply(f"Removed **{role.name}** from **{member}**.", mention_author=False)

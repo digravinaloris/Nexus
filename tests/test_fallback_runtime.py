@@ -79,6 +79,12 @@ def test_fallback_role_changes_respect_invoker_and_target_hierarchy():
     assert not _can_manage_role(moderator, guild, lower_member, FakeRole(4, managed=True))
     assert not _can_manage_role(moderator, guild, lower_member, FakeRole(4, default=True))
 
+    dangerous = FakeRole(4, permissions=type("Permissions", (), {"administrator": True})())
+    manage_roles = FakeRole(4, permissions=type("Permissions", (), {"manage_roles": True})())
+    assert not _can_manage_role(moderator, guild, lower_member, dangerous)
+    assert not _can_manage_role(moderator, guild, lower_member, manage_roles)
+    assert _can_manage_role(moderator, guild, lower_member, dangerous, allow_privileged=True)
+
 
 def test_fallback_guild_owner_can_manage_roles_below_bot_top():
     from fallback.main import _can_manage_role
