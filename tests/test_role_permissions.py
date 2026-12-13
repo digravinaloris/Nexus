@@ -248,3 +248,18 @@ def test_moderation_commands_use_shared_invoker_target_and_bot_hierarchy_guard()
             for call in calls
             for keyword in call.keywords
         ), f"{name} must protect the guild owner"
+
+
+def test_unwarn_command_uses_moderation_hierarchy_guard():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    function = next(
+        node for node in ast.walk(module)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "unwarn"
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "can_moderate_member"
+        for node in ast.walk(function)
+    ), "unwarn must check the invoker and target hierarchy"

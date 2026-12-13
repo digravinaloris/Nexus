@@ -809,6 +809,18 @@ async def warn(interaction: discord.Interaction, member: discord.Member, reason:
 @app_commands.default_permissions(manage_messages=True)
 async def unwarn(interaction: discord.Interaction, member: discord.Member):
     if not await check_access(interaction, "unwarn", "manage_messages"): return
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't modify warnings for this member because of their role hierarchy.",
+            color=0xff0000,
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        return
     await interaction.response.defer()
     count = get_warns(interaction.guild_id, member.id)
     if count == 0:
