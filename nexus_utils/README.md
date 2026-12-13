@@ -10,7 +10,9 @@ Configure these environment variables:
 - `NEXUS_UTILS_MONGODB_URI`: MongoDB connection URI for the Utils database.
 - `NEXUS_UTILS_DB_NAME`: optional database name (defaults to `nexus_utils`).
 
-Expose the WSGI application as `nexus_utils.wsgi:app` using a production WSGI server. The service provides `GET /` and `GET /healthz` liveness endpoints, plus `GET /readyz` to verify transcript storage availability. Use `/healthz` for process liveness and `/readyz` for deployment readiness. Transcript endpoints are authenticated:
+The repository-level `render.yaml` contains an optional free Render web-service blueprint for this standalone app. It has automatic deploys disabled, uses a bounded Waitress server, and checks `/healthz`. To provision it, connect the repository to Render and review/apply the blueprint yourself. Supply the MongoDB URI when prompted. Copy the generated `NEXUS_UTILS_API_KEY` into the Nexus bot service as `NEXUS_UTILS_API_KEY`; set `NEXUS_UTILS_URL` there to the Utils service HTTPS origin.
+
+Expose the WSGI application as `nexus_utils.wsgi:app` using a production WSGI server. The service provides `GET /` and `GET /healthz` liveness endpoints, plus `GET /readyz` to verify transcript storage availability. Use `/healthz` for process liveness and `/readyz` for deployment readiness. Readiness requires both reachable transcript storage and a valid API key. Transcript endpoints are authenticated:
 
 - `POST /api/v1/transcripts` stores a transcript and returns an opaque `transcript_id`.
 - `GET /api/v1/transcripts/<transcript_id>` retrieves the stored transcript.
