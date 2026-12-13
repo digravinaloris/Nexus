@@ -216,10 +216,33 @@ class InProcessBotService(BotService):
         deliveries = db["github_webhook_deliveries"]
         # Claim the delivery before sending. A read-then-send-then-insert sequence
         # lets concurrent GitHub retries both pass the read and post duplicates.
+        claimed_at = datetime.datetime.now(datetime.timezone.utc)
         try:
-            deliveries.insert_one({"_id": delivery_id, "status": "processing"})
+            deliveries.insert_one({
+                "_id": delivery_id,
+                "status": "processing",
+                "claimed_at": claimed_at,
+            })
         except DuplicateKeyError:
-            return "duplicate"
+            try:
+                existing = deliveries.find_one({"_id": delivery_id})
+                if not isinstance(existing, dict):
+                    return "delivery_failed"
+                if existing.get("status") != "processing":
+                    return "duplicate"
+                stale_before = claimed_at - datetime.timedelta(minutes=5)
+                reclaimed = deliveries.update_one(
+                    {
+                        "_id": delivery_id,
+                        "status": "processing",
+                        "claimed_at": {"$lt": stale_before},
+                    },
+                    {"$set": {"claimed_at": claimed_at}},
+                )
+                if getattr(reclaimed, "modified_count", 0) != 1:
+                    return "delivery_failed"
+            except Exception:
+                return "delivery_failed"
         except Exception:
             return "delivery_failed"
 
