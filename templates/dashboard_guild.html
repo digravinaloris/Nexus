@@ -13,7 +13,7 @@
     .guild-overview .guild-stat{min-width:0;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--panel)}
     .guild-overview .guild-stat strong{display:block;font-size:clamp(20px,3vw,27px);line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums}
     .guild-overview .guild-stat span{display:block;margin-top:5px;color:var(--muted);font-size:12px}
-    @media(max-width:640px){.guild-overview .guild-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.guild-overview .guild-stat{padding:12px 9px}.guild-overview .guild-stat span{font-size:11px}}
+    @media(max-width:640px){.guild-overview .guild-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.guild-overview .guild-stat{padding:12px 9px}.guild-overview .guild-stat span{font-size:11px}.guild-overview .guild-quick-links .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}.guild-overview .cmd-check{min-height:44px;padding:8px 10px}.guild-overview .cmd-toggle-row button{min-height:44px}.guild-overview .open-ticket-row{gap:10px;flex-wrap:wrap}.guild-overview .open-ticket-row a{min-height:44px;display:inline-flex;align-items:center}.guild-overview .chip .x{min-width:44px;min-height:44px}}
     @media(max-width:380px){.guild-overview .guild-stat-grid{grid-template-columns:1fr}}
   </style>
   <header class="guild-hero">
@@ -106,25 +106,49 @@
     // et récupère la liste de qui d'autre est dessus. Polling simple plutôt que
     // websocket -- le service Render tourne avec un seul worker, un dict en
     // mémoire suffit, pas besoin d'une dépendance type flask-socketio.
-    function pollPresence() {
-      fetch("{{ url_for('dash_presence_ping', guild_id=guild.id) }}", { method: "POST", headers: { "X-CSRF-Token": "{{ csrf_token }}" } });
-      fetch("{{ url_for('dash_presence_who', guild_id=guild.id) }}")
-        .then(r => r.json())
-        .then(data => {
-          var widget = document.getElementById('presence-widget');
-          var names = document.getElementById('presence-names');
-          var others = data.viewers.filter(function(n) { return n !== "{{ user.global_name or user.username }}"; });
-          if (others.length > 0) {
-            names.textContent = others.join(', ') + '{{ " also viewing" if lang()=="en" else " regarde aussi" }}';
-            widget.style.display = 'inline-flex';
-          } else {
-            widget.style.display = 'none';
-          }
-        })
-        .catch(function() {});
+    let presenceTimer = null;
+    let presenceBusy = false;
+    async function pollPresence() {
+      if (document.hidden || presenceBusy) return;
+      presenceBusy = true;
+      try {
+        await fetch("{{ url_for('dash_presence_ping', guild_id=guild.id) }}", {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: { 'X-CSRF-Token': "{{ csrf_token }}" }
+        });
+        const response = await fetch("{{ url_for('dash_presence_who', guild_id=guild.id) }}", {
+          credentials: 'same-origin', cache: 'no-store'
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!Array.isArray(data.viewers)) return;
+        const widget = document.getElementById('presence-widget');
+        const names = document.getElementById('presence-names');
+        if (!widget || !names) return;
+        const others = data.viewers.filter(function(n) { return n !== {{ (user.global_name or user.username)|tojson }}; });
+        if (others.length > 0) {
+          names.textContent = others.join(', ') + '{{ " also viewing" if lang()=="en" else " regarde aussi" }}';
+          widget.style.display = 'inline-flex';
+        } else {
+          widget.style.display = 'none';
+        }
+      } catch (error) {
+        // Presence is best-effort and must not interrupt dashboard controls.
+      } finally {
+        presenceBusy = false;
+        if (!document.hidden) presenceTimer = window.setTimeout(pollPresence, 10000);
+      }
     }
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden) {
+        window.clearTimeout(presenceTimer);
+        presenceTimer = null;
+      } else {
+        window.clearTimeout(presenceTimer);
+        pollPresence();
+      }
+    });
     pollPresence();
-    setInterval(pollPresence, 10000);
   </script>
 
   <form data-nexus-async method="POST" action="{{ url_for('dash_automod', guild_id=guild.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
