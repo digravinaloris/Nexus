@@ -149,3 +149,19 @@ def test_reaction_role_creation_does_not_reference_undefined_target_member():
         not any(keyword.arg == "target_member" for keyword in call.keywords)
         for call in calls
     ), "reactionrole creation has no target member; validate the creator only"
+
+
+def test_administrator_cannot_manage_roles_on_guild_owner():
+    actor = FakeMember(10, administrator=True)
+    actor.id = 1
+    owner = FakeMember(30)
+    owner.id = 99
+    owner.guild = SimpleNamespace(owner_id=99)
+    bot_member = FakeMember(40)
+
+    assert not can_manage_role(
+        actor,
+        FakeRole(5),
+        bot_member,
+        target_member=owner,
+    )
