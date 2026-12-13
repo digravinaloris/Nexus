@@ -129,3 +129,23 @@ def test_role_commands_pass_target_member_to_hierarchy_guard():
             for call in calls
             for keyword in call.keywords
         ), f"{name} must pass the target member to can_manage_role"
+
+
+def test_reaction_role_creation_does_not_reference_undefined_target_member():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    function = next(
+        node for node in ast.walk(module)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "reactionrole"
+    )
+    calls = [
+        node for node in ast.walk(function)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "can_manage_role"
+    ]
+    assert calls, "reactionrole must validate creator and bot role hierarchy"
+    assert all(
+        not any(keyword.arg == "target_member" for keyword in call.keywords)
+        for call in calls
+    ), "reactionrole creation has no target member; validate the creator only"
