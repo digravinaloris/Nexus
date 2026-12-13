@@ -24,7 +24,7 @@ def test_import_preserves_post_csrf_and_role_mapping_names():
 
 
 def test_marketplace_uses_responsive_existing_theme_tokens():
-    css = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "nexus.css").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".template-marketplace-grid" in css
     assert ".template-role-row" in css
     assert "@media(max-width:560px)" in css
