@@ -47,6 +47,7 @@ GOLDEN_ENDPOINTS = [
     ('dash_template_marketplace', '/dashboard/<guild_id>/templates', ('GET',)),
     ('dash_toggle_lock', '/dashboard/<guild_id>/lock', ('POST',)),
     ('favicon', '/favicon.ico', ('GET',)),
+    ('static_nexus_css', '/static/nexus.css', ('GET',)),
     ('github_release_webhook', '/webhooks/github/releases', ('POST',)),
     ('home', '/', ('GET',)),
     ('killswitch_confirm_page', '/admin/kill-switch/<token>', ('GET',)),
@@ -94,6 +95,20 @@ def test_favicon_is_served_from_repo_root(env):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     assert len(resp.data) == os.path.getsize(os.path.join(root, "Nexus.png"))
     resp.close()
+
+
+def test_shared_stylesheet_uses_versioned_public_cache_only(env):
+    version = env.nexus.api.config["STATIC_ASSET_VERSION"]
+    response = env.client.get(f"/static/nexus.css?v={version}")
+    assert response.status_code == 200
+    assert response.mimetype == "text/css"
+    assert response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    assert b":root" in response.data
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+    unversioned = env.client.get("/static/nexus.css")
+    assert unversioned.status_code == 200
+    assert unversioned.headers["Cache-Control"] == "public, max-age=3600"
 
 
 # ------------------------------------------------------------------ status
