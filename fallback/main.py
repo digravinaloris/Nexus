@@ -14,6 +14,7 @@ from threading import Thread
 import discord
 from discord.ext import commands
 from flask import Flask, jsonify, render_template_string
+from waitress import serve
 
 INVITE_RE = re.compile(r"(?:discord\.gg/|discord(?:app)?\.com/invite/)", re.IGNORECASE)
 SPAM_LIMIT = 6
@@ -234,7 +235,18 @@ def main():
         raise RuntimeError("DISCORD_TOKEN is required")
     app = create_web_app()
     port = int(os.getenv("PORT", "10000"))
-    Thread(target=lambda: app.run(host="0.0.0.0", port=port, use_reloader=False), daemon=True).start()
+    Thread(
+        target=lambda: serve(
+            app,
+            host="0.0.0.0",
+            port=port,
+            threads=4,
+            connection_limit=32,
+            channel_timeout=10,
+            cleanup_interval=10,
+        ),
+        daemon=True,
+    ).start()
     create_bot().run(token)
 
 
