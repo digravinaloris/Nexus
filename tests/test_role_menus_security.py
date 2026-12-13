@@ -22,8 +22,9 @@ class FakeGuild:
 
 
 class FakeMember:
-    def __init__(self, guild):
+    def __init__(self, guild, administrator=False):
         self.guild = guild
+        self.guild_permissions = SimpleNamespace(administrator=administrator)
         self.added = []
         self.removed = []
 
@@ -42,19 +43,20 @@ class FakeResponse:
         self.messages.append((message, ephemeral))
 
 
-def make_interaction(guild):
+def make_interaction(guild, locked_guilds=None, administrator=False):
     return SimpleNamespace(
         guild=guild,
         message=SimpleNamespace(id=500),
-        user=FakeMember(guild),
+        user=FakeMember(guild, administrator=administrator),
+        client=SimpleNamespace(locked_guilds=set(locked_guilds or [])),
         response=FakeResponse(),
     )
 
 
-def run_callback(monkeypatch, menu, values, guild=None):
+def run_callback(monkeypatch, menu, values, guild=None, locked_guilds=None, administrator=False):
     guild = guild or FakeGuild(100, [FakeRole(10), FakeRole(20)])
     monkeypatch.setattr(role_menus, "get_role_menu", lambda _message_id: menu)
-    interaction = make_interaction(guild)
+    interaction = make_interaction(guild, locked_guilds=locked_guilds, administrator=administrator)
     asyncio.run(role_menus.RoleMenuSelect.callback(
         SimpleNamespace(values=values), interaction
     ))
@@ -129,3 +131,28 @@ def test_role_menu_rejects_corrupt_stored_items(monkeypatch):
     assert interaction.user.added == []
     assert interaction.user.removed == []
     assert interaction.response.messages[0][1] is True
+
+
+
+def test_role_menu_blocks_member_role_changes_during_raid_lock(monkeypatch):
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 10}]},
+        ["10"],
+        locked_guilds={100},
+    )
+    assert interaction.user.added == []
+    assert interaction.user.removed == []
+    assert "raid" in interaction.response.messages[0][0].lower()
+
+
+def test_role_menu_allows_administrators_during_raid_lock(monkeypatch):
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 10}]},
+        ["10"],
+        locked_guilds={100},
+        administrator=True,
+    )
+    assert [role.id for role in interaction.user.added] == [10]
+    assert interaction.response.messages == [("✅ Your roles have been updated.", True)]
