@@ -886,7 +886,13 @@ async def roleadd(interaction: discord.Interaction, member: discord.Member, role
 @app_commands.default_permissions(manage_roles=True)
 async def roleremove(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
     if not await check_access(interaction, "roleremove", "manage_roles"): return
-    if not can_manage_role(interaction.user, role, interaction.guild.me, allow_privileged=True):
+    if not can_manage_role(
+        interaction.user,
+        role,
+        interaction.guild.me,
+        allow_privileged=True,
+        target_member=member,
+    ):
         embed = discord.Embed(
             description="❌ You or I can't manage this role because of its hierarchy.",
             color=0xff0000,
