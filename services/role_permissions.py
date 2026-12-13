@@ -24,6 +24,13 @@ def can_manage_role(actor, role, bot_member, *, allow_privileged=False, target_m
     if bot_top_role is None or role >= bot_top_role:
         return False
 
+    # Never allow role changes on the guild owner, including by administrators.
+    if target_member is not None:
+        target_guild = getattr(target_member, "guild", None)
+        target_owner_id = getattr(target_guild, "owner_id", None)
+        if target_owner_id is not None and target_member.id == target_owner_id:
+            return False
+
     actor_permissions = getattr(actor, "guild_permissions", None)
     if getattr(actor_permissions, "administrator", False):
         return True
@@ -33,10 +40,6 @@ def can_manage_role(actor, role, bot_member, *, allow_privileged=False, target_m
         return False
 
     if target_member is not None:
-        target_guild = getattr(target_member, "guild", None)
-        target_owner_id = getattr(target_guild, "owner_id", None)
-        if target_owner_id is not None and target_member.id == target_owner_id:
-            return False
         if target_member.id != actor.id and target_member.top_role >= actor_top_role:
             return False
 
