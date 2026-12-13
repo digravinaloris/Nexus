@@ -2,6 +2,7 @@
 import discord
 
 from stores.role_menu_store import get_role_menu
+from services.role_permissions import is_safe_self_service_role
 
 
 _INVALID_MENU = "This role menu is invalid or no longer available."
@@ -97,7 +98,13 @@ class RoleMenuSelect(discord.ui.Select):
             return
 
         roles = {role_id: guild.get_role(role_id) for role_id in configured_ids}
-        to_add = [roles[role_id] for role_id in selected_ids if roles.get(role_id) is not None]
+        if any(roles[role_id] is None for role_id in selected_ids) or any(
+            not is_safe_self_service_role(roles[role_id], guild.me)
+            for role_id in selected_ids
+        ):
+            await interaction.response.send_message(_INVALID_SELECTION, ephemeral=True)
+            return
+        to_add = [roles[role_id] for role_id in selected_ids]
         to_remove = [
             roles[role_id]
             for role_id in configured_ids - selected_ids
