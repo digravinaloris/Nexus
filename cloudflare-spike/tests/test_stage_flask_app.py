@@ -45,6 +45,7 @@ class StageFlaskSourceTests(unittest.TestCase):
             self.assertTrue((worker / "templates" / "index.html").is_file())
             self.assertTrue((worker / "locales" / "fr_fr.yml").is_file())
             self.assertTrue((worker / "static" / "nexus.css").is_file())
+            self.assertTrue((worker.parent / "public" / "static" / "nexus.css").is_file())
             self.assertTrue((worker / "Nexus.png").is_file())
             self.assertFalse((worker / "main.py").exists())
             self.assertFalse((worker / "web" / "in_process_bot_service.py").exists())
