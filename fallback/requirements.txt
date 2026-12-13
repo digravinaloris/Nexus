@@ -1,0 +1,3 @@
+discord.py
+Flask>=3.0,<4.0
+waitress>=3.0,<4.0
