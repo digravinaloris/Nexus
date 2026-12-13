@@ -18,7 +18,11 @@ class StageFlaskSourceTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("# staged fixture\n", encoding="utf-8")
         for directory in ASSET_DIRECTORIES:
-            path = root / directory / ("fr_fr.yml" if directory == "locales" else "index.html")
+            filename = {
+                "locales": "fr_fr.yml",
+                "static": "nexus.css",
+            }.get(directory, "index.html")
+            path = root / directory / filename
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture: true\n", encoding="utf-8")
         for name in ASSET_FILES:
@@ -40,6 +44,7 @@ class StageFlaskSourceTests(unittest.TestCase):
             self.assertTrue((worker / "web" / "app_factory.py").is_file())
             self.assertTrue((worker / "templates" / "index.html").is_file())
             self.assertTrue((worker / "locales" / "fr_fr.yml").is_file())
+            self.assertTrue((worker / "static" / "nexus.css").is_file())
             self.assertTrue((worker / "Nexus.png").is_file())
             self.assertFalse((worker / "main.py").exists())
             self.assertFalse((worker / "web" / "in_process_bot_service.py").exists())
