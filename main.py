@@ -3992,11 +3992,8 @@ async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
         except discord.HTTPException as e:
             print(f"[ANTINUKE] Failed to strip roles: {e}", flush=True)
 
+    # Automatic anti-nuke locks are session-scoped; only owner-initiated locks persist.
     bot.locked_guilds.add(guild.id)
-    try:
-        add_locked_guild_id(guild.id)
-    except Exception:
-        print("[SECURITY] Anti-nuke lock persistence failed", flush=True)
     record_audit(
         guild.id, actor.id, str(actor), "Anti-nuke triggered",
         f"{len(timestamps)} destructive actions in {ANTINUKE_WINDOW_SECONDS}s — "
@@ -4303,11 +4300,8 @@ async def on_member_join(member):
 
     # Anti-raid : seuils configurables par serveur (/config automod raidcount/raidwindow).
     if check_raid(member.guild.id, cfg) and member.guild.id not in bot.locked_guilds:
+        # Automatic raid locks are session-scoped to avoid attacker-triggered durable lockouts.
         bot.locked_guilds.add(member.guild.id)
-        try:
-            add_locked_guild_id(member.guild.id)
-        except Exception:
-            print("[SECURITY] Anti-raid lock persistence failed", flush=True)
         alert = discord.Embed(
             title="🚨 Raid Detected",
             description=(
