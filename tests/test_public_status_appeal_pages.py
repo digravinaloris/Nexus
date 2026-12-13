@@ -32,7 +32,7 @@ def test_public_appeal_result_pages_keep_existing_context():
 
 
 def test_public_pages_use_shared_responsive_styles():
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".public-status-page" in layout
     assert ".public-appeal-form" in layout
     assert "@media (max-width: 520px)" in layout

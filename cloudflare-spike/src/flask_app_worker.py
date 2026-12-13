@@ -288,15 +288,23 @@ class _LazyFlaskWSGI:
             ),
         )
         @app.before_request
-        def serve_favicon_from_worker_assets():
-            if request.path != "/favicon.ico":
+        def serve_public_assets_from_worker_binding():
+            asset_paths = {
+                "/favicon.ico": ("Nexus.png", "image/png"),
+                "/static/nexus.css": ("static/nexus.css", "text/css"),
+            }
+            asset = asset_paths.get(request.path)
+            if asset is None:
                 return None
+            asset_path, fallback_content_type = asset
             assets = _worker_env().ASSETS
             asset_response = run_sync(
-                assets.fetch("https://assets.local/Nexus.png")
+                assets.fetch(f"https://assets.local/{asset_path}")
             )
             body = run_sync(asset_response.bytes())
-            content_type = asset_response.headers.get("Content-Type", "image/png")
+            content_type = asset_response.headers.get(
+                "Content-Type", fallback_content_type
+            )
             return Response(
                 body,
                 status=asset_response.status,
