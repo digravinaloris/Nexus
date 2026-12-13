@@ -1,0 +1,91 @@
+"""Regression tests for moderator role hierarchy checks."""
+
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+
+from services.role_permissions import can_manage_role
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakeRole:
+    def __init__(self, position, **permissions):
+        self.position = position
+        self.permissions = SimpleNamespace(**permissions)
+        self.managed = False
+
+    def __ge__(self, other):
+        return self.position >= other.position
+
+    def is_default(self):
+        return False
+
+
+class FakeMember:
+    def __init__(self, top_position, *, administrator=False, manage_roles=True):
+        self.top_role = FakeRole(top_position)
+        self.guild_permissions = SimpleNamespace(
+            administrator=administrator,
+            manage_roles=manage_roles,
+        )
+
+
+def test_non_admin_can_only_manage_lower_non_privileged_roles():
+    actor = FakeMember(10)
+    bot_member = FakeMember(20)
+    assert can_manage_role(actor, FakeRole(5), bot_member)
+    assert not can_manage_role(actor, FakeRole(10), bot_member)
+    assert not can_manage_role(actor, FakeRole(12), bot_member)
+    assert not can_manage_role(actor, FakeRole(5, administrator=True), bot_member)
+    assert not can_manage_role(actor, FakeRole(5, manage_guild=True), bot_member)
+
+
+def test_administrator_can_manage_privileged_roles_below_bot_top_role():
+    actor = FakeMember(2, administrator=True)
+    bot_member = FakeMember(20)
+    assert can_manage_role(actor, FakeRole(15, administrator=True), bot_member)
+    assert not can_manage_role(actor, FakeRole(20), bot_member)
+
+
+def test_role_removal_can_target_privileged_role_below_invoker():
+    actor = FakeMember(10)
+    bot_member = FakeMember(20)
+    role = FakeRole(5, administrator=True)
+    assert not can_manage_role(actor, role, bot_member)
+    assert can_manage_role(actor, role, bot_member, allow_privileged=True)
+
+
+def test_role_commands_and_reaction_role_creation_use_hierarchy_guard():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    names = {"roleadd", "roleremove", "reactionrole"}
+    functions = {
+        node.name: node
+        for node in ast.walk(module)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name in names
+    }
+    assert names.issubset(functions)
+    for name in names:
+        calls = [
+            node for node in ast.walk(functions[name])
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "can_manage_role"
+        ]
+        assert calls, f"{name} must validate the invoker and bot role hierarchy"
+
+
+def test_reaction_role_grants_revalidate_the_stored_creator():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    handler = next(
+        node for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "on_raw_reaction_add"
+    )
+    body = ast.get_source_segment(source, handler) or ""
+    assert 'doc.get("creator_id")' in body
+    assert "guild.fetch_member" in body
+    assert "can_manage_role(creator, role, guild.me)" in body
