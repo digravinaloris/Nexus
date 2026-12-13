@@ -31,3 +31,23 @@ def test_web_app_rejects_request_bodies_over_the_configured_limit():
     )
 
     assert response.status_code == 413
+
+
+def test_waitress_enforces_the_same_request_body_limit(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from nexus_runtime.web_server import run_web_server
+
+    captured = {}
+
+    def fake_serve(app, **kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setitem(sys.modules, "waitress", SimpleNamespace(serve=fake_serve))
+
+    run_web_server(object(), environ={"PORT": "8080"})
+
+    assert captured["max_request_body_size"] == 2 * 1024 * 1024
+    assert captured["host"] == "0.0.0.0"
+    assert captured["port"] == 8080
