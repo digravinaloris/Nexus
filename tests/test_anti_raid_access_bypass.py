@@ -64,5 +64,5 @@ def test_web_turnstile_grant_refuses_roles_during_raid_lock():
         and node.name == "api_grant_verified"
     )
     body = _guard_source(source, method)
-    assert 'guild.id in getattr(bot, "locked_guilds", set())' in body
+    assert 'int(guild_id) in getattr(bot, "locked_guilds", set())' in body
     assert "Verification is temporarily paused" in body
