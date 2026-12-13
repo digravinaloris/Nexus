@@ -556,3 +556,40 @@
     body.nexus-navigating::before { animation: none; width: 100%; opacity: .7; }
     button.is-loading::after { animation-duration: 1.8s; }
   }
+
+
+/* Consolidated mobile navigation, public forms, marketplace and theme polish. */
+.dashboard-sidebar { overscroll-behavior: contain; }
+.dashboard-nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 11px; border-radius: 9px; color: var(--muted); font-size: 13px; transition: background .15s, color .15s; }
+.sidebar-toggle { display: none; flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px; padding: 0; align-items: center; justify-content: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); border-radius: 9px; }
+@media (max-width: 760px) {
+  button, .btn, .dashboard-nav-link { min-height: 44px; }
+  .dashboard-main .lang-switch button, .dashboard-main .logout { min-height: 44px; }
+  .dashboard-main .sidebar-toggle { width: 44px; height: 44px; }
+}
+select:focus, input:focus, textarea:focus { outline: none; border-color: var(--raspberry); box-shadow: 0 0 0 3px color-mix(in srgb, var(--raspberry) 12%, transparent); }
+button.stop { background: var(--surface-3); color: var(--raspberry); border: 1px solid color-mix(in srgb, var(--raspberry) 40%, transparent); }
+.public-appeal-form label { display: block; margin-bottom: 8px; color: var(--text); font-size: 12px; line-height: 1.5; }
+.public-appeal-form textarea { display: block; width: 100%; min-height: 160px; box-sizing: border-box; resize: vertical; }
+.public-appeal-form textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--raspberry) 70%, transparent); outline-offset: 2px; }
+.public-appeal-form button { width: 100%; min-height: 48px; margin-top: 12px; }
+.public-verify-widget { display: flex; width: 100%; min-width: 0; justify-content: center; margin: 24px 0 18px; min-height: 65px; }
+.public-verify-widget .cf-turnstile { max-width: 100%; }
+.public-verify-form button { width: 100%; min-height: 48px; justify-content: center; }
+@media (max-width: 520px) {
+  .public-verify-widget { justify-content: flex-start; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; }
+}
+.template-role-target select{width:100%;min-height:44px;margin:0}
+.template-import-link{min-height:44px;justify-content:center}
+.template-marketplace-toolbar input{min-height:44px}
+.template-code-panel form{min-width:0}
+.template-code-panel input,.template-code-panel button{min-height:44px;box-sizing:border-box}
+.template-import-actions>*{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+@media(max-width:560px){
+  .template-code-panel{align-items:stretch;flex-direction:column}
+  .template-code-panel form{width:100%;flex-direction:column;align-items:stretch}
+  .template-code-panel input,.template-code-panel button{width:100%}
+  .template-role-row{grid-template-columns:1fr;gap:8px}
+  .template-role-arrow{display:none}
+  .template-import-actions,.template-import-actions>*{width:100%}
+}
