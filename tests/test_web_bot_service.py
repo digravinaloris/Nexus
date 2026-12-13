@@ -1566,14 +1566,26 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
     import asyncio
     import web.in_process_bot_service as service_module
 
+    from pymongo.errors import DuplicateKeyError
+
     deliveries = []
 
     class DeliveryCollection:
-        def find_one(self, query):
-            return next((item for item in deliveries if item["_id"] == query["_id"]), None)
-
         def insert_one(self, document):
-            deliveries.append(document)
+            if any(item["_id"] == document["_id"] for item in deliveries):
+                raise DuplicateKeyError("duplicate delivery")
+            deliveries.append(dict(document))
+
+        def delete_one(self, query):
+            deliveries[:] = [
+                item for item in deliveries
+                if not (item["_id"] == query["_id"] and item["status"] == query["status"])
+            ]
+
+        def update_one(self, query, update):
+            for item in deliveries:
+                if item["_id"] == query["_id"] and item["status"] == query["status"]:
+                    item.update(update["$set"])
 
     class FakeDB:
         def __getitem__(self, name):
@@ -1604,7 +1616,7 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
     assert service.api_handle_github_release("delivery-1", release) == "sent"
     assert service.api_handle_github_release("delivery-1", release) == "duplicate"
     assert calls == ["v2.1.0"]
-    assert deliveries == [{"_id": "delivery-1"}]
+    assert deliveries == [{"_id": "delivery-1", "status": "sent"}]
 
 
 def test_api_handle_github_release_reports_runtime_and_handler_failures(monkeypatch):
@@ -1625,7 +1637,15 @@ def test_api_handle_github_release_reports_runtime_and_handler_failures(monkeypa
     class EmptyDB:
         def __getitem__(self, name):
             assert name == "github_webhook_deliveries"
-            return type("EmptyCollection", (), {"find_one": lambda self, query: None})()
+            return type(
+                "EmptyCollection",
+                (),
+                {
+                    "insert_one": lambda self, document: None,
+                    "delete_one": lambda self, query: None,
+                    "update_one": lambda self, query, update: None,
+                },
+            )()
 
     monkeypatch.setattr(core, "db", EmptyDB())
     monkeypatch.setattr(core, "bot", ReadyBot())
