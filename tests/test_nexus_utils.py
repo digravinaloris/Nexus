@@ -95,6 +95,7 @@ def test_transcript_payload_is_validated():
         _payload(ticket_name=" " * 101),
         _payload(html="<html>not a complete document</html>"),
         _payload(html="<!DOCTYPE html>" + "x" * 1_000_000),
+        _payload(html="<!DOCTYPE html>" + chr(0xD800)),
     ]
     for payload in invalid_payloads:
         response = client.post("/api/v1/transcripts", json=payload, headers=_headers())
