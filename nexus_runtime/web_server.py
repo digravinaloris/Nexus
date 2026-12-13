@@ -11,7 +11,13 @@ def run_web_server(app, environ=None):
         # The Flask development server is not intended for production.
         from waitress import serve
 
-        serve(app, host="0.0.0.0", port=port, threads=16)
+        serve(
+            app,
+            host="0.0.0.0",
+            port=port,
+            threads=16,
+            max_request_body_size=2 * 1024 * 1024,
+        )
     except Exception as error:  # Waitress missing or incompatible at startup.
         print(
             f"[WEB] waitress indisponible ({error!r}), "
