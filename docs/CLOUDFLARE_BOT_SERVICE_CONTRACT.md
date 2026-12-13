@@ -1,6 +1,6 @@
 # Cloudflare web-to-bot service contract
 
-Status: architecture contract for the full-site Cloudflare migration. The isolated Flask/Python Worker, D1 and Web Crypto primitives have now been validated in CI; the production session store and signed network endpoint are not implemented or enabled.
+Status: architecture contract for the full-site Cloudflare migration. The isolated Flask/Python Worker, D1 session spike and Web Crypto primitives have been validated in CI. The signed BotService network dispatch is implemented in the persistent Flask service and Worker client, but remains disabled by default. The D1 session implementation is still a spike and is not yet a provisioned, production session store. This repository state is not a production migration or cutover.
 
 ## Architecture boundary
 
@@ -22,6 +22,17 @@ Nexus Bot Service (persistent host; Discord Gateway + bot event loop)
 ```
 
 The Worker must not import `discord.py`, `main`, `core`, `bridge`, or any module that opens a MongoDB client. The bot service must not trust a request merely because it came from Cloudflare.
+
+## Implementation status (2026-12-13)
+
+The status below distinguishes implemented code and CI proofs from operational readiness:
+
+- **Signed BotService transport:** implemented across the persistent Flask service and the Cloudflare Worker client. The internal dispatch route validates the versioned HMAC request, timestamp, body/path binding and nonce; nonce consumption is backed by the bot host's MongoDB store. The endpoint remains opt-in and disabled unless its explicit environment configuration is supplied.
+- **Worker operation surface:** the Worker client and server-side allowlist contain a bounded set of read operations and narrowly scoped DTOs. This is not full dashboard or mobile API parity; unsupported operations must continue to fail closed.
+- **D1 sessions:** the repository contains an encrypted D1 session-interface spike and CI coverage for persistence, expiry, rotation, revocation and failure handling. The disposable CI/local D1 binding is not evidence of a provisioned Cloudflare D1 database, production migrations, live concurrency behavior or operational backups.
+- **Production web sessions:** production-grade Cloudflare session storage has not been provisioned or enabled. Do not treat the spike as the production session backend.
+- **Operational validation still required:** provision a non-production D1 database; apply and verify migrations in the deployed Workers runtime; test concurrent OAuth/session operations against that binding; validate the signed Worker-to-BotService contract against a reachable non-production bot host; and complete route/response parity and OAuth provider smoke tests.
+- **Cutover status:** no Cloudflare resources, production secrets, DNS, OAuth redirect URIs, hosting settings or production traffic have been changed by these code/CI proofs. Keep the existing Flask + bot host authoritative until the gates above are completed and a separate cutover is explicitly approved.
 
 ## Verified implementation progress (2026-11-27)
 
