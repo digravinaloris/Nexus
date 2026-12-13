@@ -4333,8 +4333,8 @@ async def on_member_join(member):
         try:
             owner = member.guild.owner or await member.guild.fetch_owner()
             await owner.send(embed=alert)
-        except Exception as e:
-            print(f"Anti-raid owner DM failed: {e}", flush=True)
+        except Exception:
+            print("Anti-raid owner notification delivery failed", flush=True)
 
 @bot.event
 async def on_member_remove(member):
