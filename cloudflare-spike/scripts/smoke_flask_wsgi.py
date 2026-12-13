@@ -114,7 +114,7 @@ def main():
     )
 
 
-    status, headers, body = call("/static/nexus.css?v=20261213-1")
+    status, headers, body = call("/static/nexus.css?v=20261213-2")
     require(
         status == 200
         and headers.get("Content-Type", "").startswith("text/css")
