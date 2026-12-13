@@ -4,12 +4,53 @@ import discord
 from stores.role_menu_store import get_role_menu
 
 
+_INVALID_MENU = "This role menu is invalid or no longer available."
+_INVALID_SELECTION = "Your selection contains an invalid role. No roles were changed."
+_UPDATE_FAILED = "Couldn't update your roles. Check the server's role permissions and hierarchy."
+
+
+def _role_ids_from_menu(menu):
+    """Return configured positive role IDs, or None for malformed stored data."""
+    if not isinstance(menu, dict):
+        return None
+    items = menu.get("items")
+    if not isinstance(items, list) or not items or len(items) > 25:
+        return None
+
+    role_ids = set()
+    for item in items:
+        if not isinstance(item, dict):
+            return None
+        raw_id = item.get("role_id")
+        if isinstance(raw_id, bool):
+            return None
+        try:
+            role_id = int(raw_id)
+        except (TypeError, ValueError):
+            return None
+        if role_id <= 0:
+            return None
+        role_ids.add(role_id)
+    return role_ids or None
+
+
+def _selected_role_ids(values):
+    if not isinstance(values, (list, tuple)) or len(values) > 25:
+        return None
+    selected = set()
+    for value in values:
+        if not isinstance(value, str) or not value.isdecimal():
+            return None
+        role_id = int(value)
+        if role_id <= 0:
+            return None
+        selected.add(role_id)
+    return selected
+
+
 class RoleMenuSelect(discord.ui.Select):
-    """Menu déroulant persistant : les options réellement affichées sont
-    déjà figées dans le message Discord une fois posté, donc un placeholder
-    suffit ici pour l'enregistrement persistant au démarrage — la vraie
-    liste de rôles est relue depuis Mongo (par message_id) à chaque clic,
-    ce qui marche même après un redémarrage du bot."""
+    """Persistent menu whose allowed roles are loaded from its stored message."""
+
     def __init__(self, options=None):
         super().__init__(
             placeholder="Select your roles...",
@@ -20,23 +61,58 @@ class RoleMenuSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        menu = get_role_menu(interaction.message.id)
-        if not menu:
-            await interaction.response.send_message("This role menu is no longer configured.", ephemeral=True)
+        guild = interaction.guild
+        if guild is None or interaction.message is None:
+            await interaction.response.send_message(_INVALID_MENU, ephemeral=True)
             return
-        all_ids = {item["role_id"] for item in menu["items"]}
-        selected_ids = {int(v) for v in self.values}
+
+        locked_guilds = getattr(interaction.client, "locked_guilds", set())
+        permissions = getattr(interaction.user, "guild_permissions", None)
+        if guild.id in locked_guilds and not getattr(permissions, "administrator", False):
+            await interaction.response.send_message(
+                "🔒 Role changes are temporarily paused while this server is protected against a raid.",
+                ephemeral=True,
+            )
+            return
+
+        menu = get_role_menu(interaction.message.id)
+        if not isinstance(menu, dict) or menu.get("guild_id") != str(guild.id):
+            await interaction.response.send_message(_INVALID_MENU, ephemeral=True)
+            return
+
+        configured_ids = _role_ids_from_menu(menu)
+        selected_ids = _selected_role_ids(self.values)
+        if (
+            configured_ids is None
+            or selected_ids is None
+            or guild.id in configured_ids
+            or not selected_ids.issubset(configured_ids)
+        ):
+            await interaction.response.send_message(_INVALID_SELECTION, ephemeral=True)
+            return
+
         member = interaction.user
-        to_add = [interaction.guild.get_role(rid) for rid in selected_ids if interaction.guild.get_role(rid)]
-        to_remove = [interaction.guild.get_role(rid) for rid in (all_ids - selected_ids) if interaction.guild.get_role(rid)]
+        if getattr(member, "guild", guild) is None or member.guild.id != guild.id:
+            await interaction.response.send_message(_INVALID_MENU, ephemeral=True)
+            return
+
+        roles = {role_id: guild.get_role(role_id) for role_id in configured_ids}
+        to_add = [roles[role_id] for role_id in selected_ids if roles.get(role_id) is not None]
+        to_remove = [
+            roles[role_id]
+            for role_id in configured_ids - selected_ids
+            if roles.get(role_id) is not None
+        ]
+
         try:
             if to_add:
                 await member.add_roles(*to_add, reason="Role menu")
             if to_remove:
                 await member.remove_roles(*to_remove, reason="Role menu")
-        except discord.HTTPException as e:
-            await interaction.response.send_message(f"Couldn't update your roles: {e}", ephemeral=True)
+        except discord.HTTPException:
+            await interaction.response.send_message(_UPDATE_FAILED, ephemeral=True)
             return
+
         await interaction.response.send_message("✅ Your roles have been updated.", ephemeral=True)
 
 
@@ -44,4 +120,3 @@ class RoleMenuView(discord.ui.View):
     def __init__(self, options=None):
         super().__init__(timeout=None)
         self.add_item(RoleMenuSelect(options))
-
