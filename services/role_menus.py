@@ -67,7 +67,7 @@ class RoleMenuSelect(discord.ui.Select):
             return
 
         menu = get_role_menu(interaction.message.id)
-        if not menu or menu.get("guild_id") != str(guild.id):
+        if not isinstance(menu, dict) or menu.get("guild_id") != str(guild.id):
             await interaction.response.send_message(_INVALID_MENU, ephemeral=True)
             return
 
