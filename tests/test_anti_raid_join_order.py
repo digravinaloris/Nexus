@@ -33,6 +33,7 @@ def test_raid_lock_precedes_quarantine_roles_autoroles_and_welcome():
         return min(matches)
 
     assessment_line = call_line("record_join_and_assess_raid")
+    username_pattern_line = call_line("record_join_name_and_check_pattern")
     lock_line = method_line("add")
     role_line = method_line("add_roles")
     welcome_line = call_line("send_welcome")
@@ -41,6 +42,7 @@ def test_raid_lock_precedes_quarantine_roles_autoroles_and_welcome():
     # Preserve the existing account-age kick, then assess and lock before
     # any quarantine/autorole assignment or welcome side effect.
     assert kick_line < assessment_line
+    assert username_pattern_line < assessment_line
     assert assessment_line < lock_line < role_line
     assert assessment_line < welcome_line
 
