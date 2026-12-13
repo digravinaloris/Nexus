@@ -62,7 +62,7 @@ def create_app(*, config=None, collection=None) -> Flask:
             try:
                 database.command("ping")
             except Exception:
-                app.logger.warning("Nexus Utils readiness check failed", exc_info=True)
+                app.logger.warning("Nexus Utils readiness check failed")
                 return jsonify({"service": "nexus-utils", "status": "not_ready"}), 503
         return jsonify({"service": "nexus-utils", "status": "ready"}), 200
 
