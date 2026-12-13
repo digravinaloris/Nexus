@@ -430,7 +430,7 @@ def test_appeal_get_public_snapshot_handles_missing_and_processed(env, monkeypat
     assert "Appeal denied" in response.get_data(as_text=True)
 
 
-def test_appeal_get_public_snapshot_failure_is_generic_503(env, monkeypatch):
+def test_appeal_get_public_snapshot_failure_is_generic_503(env, monkeypatch, caplog):
     from types import SimpleNamespace
 
     def unavailable(_token):
@@ -442,6 +442,36 @@ def test_appeal_get_public_snapshot_failure_is_generic_503(env, monkeypatch):
     response = env.client.get("/appeal/unavailable")
     assert response.status_code == 503
     assert "internal transport details" not in response.get_data(as_text=True)
+    assert "internal transport details" not in caplog.text
+    assert "Public appeal form snapshot unavailable" in caplog.text
+
+
+def test_appeal_submit_failure_logs_no_transport_details(env, monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    service = SimpleNamespace(
+        api_get_appeal=lambda _token: {
+            "status": "pending",
+            "guild_id": str(GUILD),
+            "case_id": 12,
+            "ban_reason": "test",
+        },
+        guild_name=lambda _guild_id: "Test Guild",
+        public_submit_ban_appeal=lambda *_args: True,
+        api_post_appeal_for_review=lambda *_args: (_ for _ in ()).throw(
+            RuntimeError("private transport response must not be logged")
+        ),
+    )
+    monkeypatch.setattr("web.public.get_bot_service", lambda: service)
+
+    response = env.client.post(
+        "/appeal/private-token",
+        data={"appeal_text": "Please review this case."},
+    )
+
+    assert response.status_code == 200
+    assert "private transport response" not in caplog.text
+    assert "Appeal review delivery failed" in caplog.text
 
 
 def test_appeal_submit_validates_saves_and_posts_for_review(env):
