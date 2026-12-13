@@ -19,7 +19,7 @@ from stores.template_store import get_public_template_by_code, list_public_templ
 from stores.killswitch_store import get_killswitch_token, increment_killswitch_attempts, mark_killswitch_token_used
 from security.verification import get_valid_challenge, mark_used, record_failed_attempt
 from security.turnstile import MAX_ATTEMPTS
-from stores.config_store import add_command_role, get_config, get_global_lock, remove_command_role, set_global_lock, update_config, update_config_fields
+from stores.config_store import add_command_role, add_locked_guild_id, get_config, get_global_lock, remove_command_role, remove_locked_guild_id, set_global_lock, update_config, update_config_fields
 from stores.faq_store import add_faq_entry, get_faq, remove_faq_entry, set_faq_enabled
 from audit_services.audit import get_audit_log, record_audit
 from audit_services.export import _get_audit_records
@@ -289,10 +289,21 @@ class InProcessBotService(BotService):
         locked_guilds = getattr(bot, "locked_guilds", None)
         if locked_guilds is None:
             return False
-        if locked:
-            locked_guilds.add(int(guild_id))
-        else:
-            locked_guilds.discard(int(guild_id))
+        try:
+            normalized_guild_id = int(guild_id)
+            if normalized_guild_id <= 0:
+                return False
+            if locked:
+                # Apply the runtime guard immediately; a storage failure must not
+                # silently undo a dashboard lock for the current process.
+                locked_guilds.add(normalized_guild_id)
+                add_locked_guild_id(normalized_guild_id)
+            else:
+                # Do not release the runtime guard unless durable state is cleared.
+                remove_locked_guild_id(normalized_guild_id)
+                locked_guilds.discard(normalized_guild_id)
+        except Exception:
+            return False
         return True
 
     def api_config_snapshot(self, guild_id: str) -> Dict[str, object]:
