@@ -228,19 +228,11 @@ class InProcessBotService(BotService):
                 existing = deliveries.find_one({"_id": delivery_id})
                 if not isinstance(existing, dict):
                     return "delivery_failed"
-                if existing.get("status") != "processing":
-                    return "duplicate"
-                stale_before = claimed_at - datetime.timedelta(minutes=5)
-                reclaimed = deliveries.update_one(
-                    {
-                        "_id": delivery_id,
-                        "status": "processing",
-                        "claimed_at": {"$lt": stale_before},
-                    },
-                    {"$set": {"claimed_at": claimed_at}},
-                )
-                if getattr(reclaimed, "modified_count", 0) != 1:
+                if existing.get("status") == "processing":
+                    # Never steal an in-flight claim based only on its age: a slow
+                    # Discord/API operation could still complete and emit a duplicate.
                     return "delivery_failed"
+                return "duplicate"
             except Exception:
                 return "delivery_failed"
         except Exception:
