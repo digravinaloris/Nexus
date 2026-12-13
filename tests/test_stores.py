@@ -431,10 +431,11 @@ def test_sticky_store_lifecycle(mongo_db):
 def test_reaction_role_store_lifecycle(mongo_db):
     from stores import reaction_roles_store
 
-    reaction_roles_store.save_reaction_role(1, 200, 300, "⭐", 400)
+    reaction_roles_store.save_reaction_role(1, 200, 300, "⭐", 400, 500)
     mapping = reaction_roles_store.get_reaction_role(1, 200, "⭐")
     assert mapping["channel_id"] == "300"
     assert mapping["role_id"] == "400"
+    assert mapping["creator_id"] == "500"
     assert reaction_roles_store.get_reaction_role(2, 200, "⭐") is None
 
     reaction_roles_store.delete_reaction_roles(1, 200)
