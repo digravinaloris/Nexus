@@ -59,7 +59,13 @@ def create_web_app():
     return app
 
 
-_ROLE_CHANGE_BLOCKED_PERMISSIONS = _AUTOROLE_BLOCKED_PERMISSIONS
+_ROLE_CHANGE_BLOCKED_PERMISSIONS = (
+    "administrator", "manage_guild", "manage_roles", "manage_channels",
+    "manage_webhooks", "manage_messages", "manage_threads", "manage_nicknames",
+    "manage_emojis_and_stickers", "manage_events", "view_audit_log",
+    "manage_guild_expressions", "manage_soundboard", "ban_members", "kick_members",
+    "moderate_members", "mention_everyone",
+)
 
 
 def _can_manage_role(actor, guild, member, role, *, allow_privileged=False):
@@ -100,13 +106,7 @@ def _can_moderate_member(actor, guild, member):
 
 
 
-_AUTOROLE_BLOCKED_PERMISSIONS = (
-    "administrator", "manage_guild", "manage_roles", "manage_channels",
-    "manage_webhooks", "manage_messages", "manage_threads", "manage_nicknames",
-    "manage_emojis_and_stickers", "manage_events", "view_audit_log",
-    "manage_guild_expressions", "manage_soundboard", "ban_members", "kick_members",
-    "moderate_members", "mention_everyone",
-)
+_AUTOROLE_BLOCKED_PERMISSIONS = _ROLE_CHANGE_BLOCKED_PERMISSIONS
 
 
 def _is_safe_autorole(role, bot_member):
