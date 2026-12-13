@@ -16,6 +16,15 @@ _TRANSCRIPT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
 _MAX_TRANSCRIPT_BYTES = 1_000_000
 
 
+def _valid_html_document(value):
+    if not isinstance(value, str) or not value.lstrip().lower().startswith("<!doctype html>"):
+        return False
+    try:
+        return len(value.encode("utf-8")) <= _MAX_TRANSCRIPT_BYTES
+    except UnicodeEncodeError:
+        return False
+
+
 class NexusUtilsError(RuntimeError):
     """Nexus Utils is unavailable or rejected a transcript upload."""
 
@@ -65,9 +74,7 @@ def upload_ticket_transcript_to_utils(*, guild_id, channel_id, ticket_name, html
         or not isinstance(ticket_name, str)
         or not ticket_name.strip()
         or len(ticket_name) > 100
-        or not isinstance(html, str)
-        or not html.lstrip().lower().startswith("<!doctype html>")
-        or len(html.encode("utf-8")) > _MAX_TRANSCRIPT_BYTES
+        or not _valid_html_document(html)
     ):
         raise NexusUtilsError("Invalid ticket transcript payload")
 
