@@ -100,6 +100,19 @@ class InProcessBotService(BotService):
             access_token = token_data.get("access_token") if isinstance(token_data, dict) else None
             expires_in = token_data.get("expires_in") if isinstance(token_data, dict) else None
             replacement_refresh_token = token_data.get("refresh_token") if isinstance(token_data, dict) else None
+            # A successful exchange can rotate the refresh token even if another
+            # response field is malformed. Validate and persist the replacement
+            # independently before validating the short-lived access-token fields.
+            if (
+                not isinstance(replacement_refresh_token, str)
+                or not 1 <= len(replacement_refresh_token) <= 4096
+                or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", replacement_refresh_token) is None
+            ):
+                return None
+            if not store.rotate_discord_refresh_token(
+                discord_user_id, previous_refresh_token, replacement_refresh_token
+            ):
+                return None
             if (
                 not isinstance(access_token, str)
                 or len(access_token) > 4096
@@ -108,16 +121,6 @@ class InProcessBotService(BotService):
                 or not isinstance(expires_in, (int, float))
                 or not math.isfinite(expires_in)
                 or not 0 < expires_in <= 86400
-                or not isinstance(replacement_refresh_token, str)
-                or not 1 <= len(replacement_refresh_token) <= 4096
-                or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", replacement_refresh_token) is None
-            ):
-                return None
-            # Discord may rotate/invalidate the previous refresh token as soon as
-            # this exchange succeeds. Persist the replacement before the separate
-            # profile request, which can fail transiently without invalidating it.
-            if not store.rotate_discord_refresh_token(
-                discord_user_id, previous_refresh_token, replacement_refresh_token
             ):
                 return None
             identity_response = requests_module.get(

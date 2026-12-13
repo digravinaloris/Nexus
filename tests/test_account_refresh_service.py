@@ -152,3 +152,21 @@ def test_account_link_store_indexes_are_initialized_once_on_first_use(monkeypatc
     assert first is second
     assert len(instances) == 1
     assert first.index_calls == 1
+
+def test_successful_exchange_persists_rotated_token_before_access_token_validation(monkeypatch):
+    service, store, calls = make_service(
+        monkeypatch,
+        token_response=FakeResponse(200, {
+            "access_token": "invalid access token",
+            "refresh_token": "rotated-refresh-token",
+            "expires_in": 3600,
+        }),
+    )
+    assert service.account_refresh_discord_credentials(
+        DISCORD_ID, "discord-client", "discord-secret"
+    ) is None
+    assert store.rotated == (
+        DISCORD_ID, "old-refresh-token", "rotated-refresh-token"
+    )
+    assert "get" not in calls
+
