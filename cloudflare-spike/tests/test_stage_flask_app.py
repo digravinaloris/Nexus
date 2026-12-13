@@ -65,6 +65,22 @@ class StageFlaskSourceTests(unittest.TestCase):
 
             self.assertFalse(stale.exists())
 
+    def test_replaces_stale_public_static_assets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "repo"
+            worker = Path(temporary) / "worker" / "src"
+            root.mkdir()
+            self.make_repository(root)
+            public_static = worker.parent / "public" / "static"
+            public_static.mkdir(parents=True)
+            stale = public_static / "stale.css"
+            stale.write_text("must not survive staging", encoding="utf-8")
+
+            stage_flask_source(root, worker)
+
+            self.assertFalse(stale.exists())
+            self.assertTrue((public_static / "nexus.css").is_file())
+
     def test_fails_closed_when_required_source_is_missing(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "repo"
