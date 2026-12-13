@@ -78,6 +78,25 @@ def test_transcript_upload_and_retrieval_round_trip():
     assert datetime.fromisoformat(body["created_at"]).tzinfo == timezone.utc
 
 
+def test_transcript_api_responses_are_never_cached():
+    collection = MemoryCollection()
+    client = _client(collection)
+    created = client.post("/api/v1/transcripts", json=_payload(), headers=_headers())
+    assert created.status_code == 201
+    assert created.headers["Cache-Control"] == "no-store"
+    assert created.headers["Pragma"] == "no-cache"
+
+    transcript_id = created.get_json()["transcript_id"]
+    fetched = client.get(f"/api/v1/transcripts/{transcript_id}", headers=_headers())
+    assert fetched.status_code == 200
+    assert fetched.headers["Cache-Control"] == "no-store"
+    assert fetched.headers["Pragma"] == "no-cache"
+
+    unauthorized = client.get(f"/api/v1/transcripts/{transcript_id}")
+    assert unauthorized.status_code == 401
+    assert unauthorized.headers["Cache-Control"] == "no-store"
+
+
 def test_transcript_retrieval_requires_authentication():
     collection = MemoryCollection()
     client = _client(collection)

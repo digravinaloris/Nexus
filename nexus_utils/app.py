@@ -65,6 +65,14 @@ def create_app(*, config=None, collection=None) -> Flask:
         transcripts = client[app.config["NEXUS_UTILS_DB_NAME"]]["ticket_transcripts"]
     app.extensions["nexus_utils_transcripts"] = transcripts
 
+    @app.after_request
+    def prevent_transcript_caching(response):
+        """Ticket transcripts contain private data and must never be cached."""
+        if request.path.startswith("/api/v1/transcripts"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.get("/")
     @app.get("/healthz")
     def health():
