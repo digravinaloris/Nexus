@@ -24,6 +24,17 @@ def favicon():
     return send_from_directory(ROOT_DIR, "Nexus.png", mimetype="image/png")
 
 
+@routes.route("/static/nexus.css")
+def static_nexus_css():
+    """Serve the shared stylesheet from the explicit, allowlisted asset path."""
+    return send_from_directory(
+        os.path.join(ROOT_DIR, "static"),
+        "nexus.css",
+        mimetype="text/css",
+        conditional=True,
+    )
+
+
 def _killswitch_token_doc(token):
     doc = get_bot_service().public_get_killswitch_token(token)
     if not doc:
