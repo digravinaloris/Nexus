@@ -340,6 +340,15 @@ def test_public_self_service_roles_reject_all_privileged_permissions():
         "kick_members",
         "moderate_members",
         "mention_everyone",
+        "view_audit_log",
+        "create_instant_invite",
+        "mute_members",
+        "deafen_members",
+        "move_members",
+        "priority_speaker",
+        "manage_guild_expressions",
+        "create_guild_expressions",
+        "create_events",
     ):
         assert not can_use_self_service_role(
             actor, FakeRole(5, **{permission: True}), bot_member
