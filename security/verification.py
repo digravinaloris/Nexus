@@ -21,6 +21,7 @@ import requests  # compatibility alias for existing verification tests/callers
 from pymongo import ReturnDocument
 
 from stores.config_store import get_config
+from services.role_permissions import is_safe_self_service_role
 from nexus_runtime.core import col
 from services.discord_logging import _send_log_embed
 from nexus_logging.jsonlog import log_json
@@ -129,12 +130,20 @@ async def grant_verified(guild, user_id):
     unverified_role = guild.get_role(int(unverified_id)) if unverified_id else None
     if verified_role is None:
         return False, "The Verified role no longer exists. Please contact a moderator."
+    bot_member = getattr(guild, "me", None)
+    if not is_safe_self_service_role(verified_role, bot_member):
+        return False, "The Verified role is no longer safe to assign. Please contact a moderator."
+    if unverified_role is not None and not is_safe_self_service_role(unverified_role, bot_member):
+        return False, "The Unverified role is no longer safe to manage. Please contact a moderator."
+    extra_role = guild.get_role(int(autorole_id)) if autorole_id else None
+    if extra_role is not None and extra_role != verified_role and not is_safe_self_service_role(extra_role, bot_member):
+        log_json("warning", "verification_autorole_unsafe_skipped", guild_id=guild.id, role_id=extra_role.id)
+        extra_role = None
     try:
         if unverified_role is not None and unverified_role in member.roles:
             await member.remove_roles(unverified_role, reason="Verified (Cloudflare Turnstile)")
         if verified_role not in member.roles:
             await member.add_roles(verified_role, reason="Verified (Cloudflare Turnstile)")
-        extra_role = guild.get_role(int(autorole_id)) if autorole_id else None
         if extra_role is not None and extra_role != verified_role and extra_role not in member.roles:
             try:
                 await member.add_roles(extra_role, reason="Extra role after verification")
