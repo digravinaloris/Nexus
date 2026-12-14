@@ -83,6 +83,22 @@ def test_refresh_rotation_is_compare_and_swap():
     assert not store.rotate_discord_refresh_token(DISCORD_ID, "refresh-one", "refresh-three")
 
 
+def test_unlink_after_failed_refresh_is_compare_and_delete():
+    store, collection = make_store()
+    store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")
+
+    assert store.rotate_discord_refresh_token(DISCORD_ID, "refresh-one", "refresh-two")
+    assert not store.unlink_google_account_if_refresh_token_matches(
+        DISCORD_ID, "refresh-one"
+    )
+    assert store.get_discord_refresh_token(DISCORD_ID) == "refresh-two"
+
+    assert store.unlink_google_account_if_refresh_token_matches(
+        DISCORD_ID, "refresh-two"
+    )
+    assert collection.find_one({"_id": DISCORD_ID}) is None
+
+
 def test_ciphertext_tampering_fails_closed():
     store, collection = make_store()
     store.link_google_account(DISCORD_ID, ISSUER, GOOGLE_SUB, "refresh-one")
