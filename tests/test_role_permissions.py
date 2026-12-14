@@ -72,11 +72,12 @@ def test_role_commands_and_reaction_role_creation_use_hierarchy_guard():
     }
     assert names.issubset(functions)
     for name in names:
+        expected_guard = "can_use_self_service_role" if name == "reactionrole" else "can_manage_role"
         calls = [
             node for node in ast.walk(functions[name])
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
-            and node.func.id == "can_manage_role"
+            and node.func.id == expected_guard
         ]
         assert calls, f"{name} must validate the invoker and bot role hierarchy"
 
@@ -91,7 +92,7 @@ def test_reaction_role_grants_revalidate_the_stored_creator():
     body = ast.get_source_segment(source, handler) or ""
     assert 'doc.get("creator_id")' in body
     assert "guild.fetch_member" in body
-    assert "can_manage_role(creator, role, guild.me)" in body
+    assert "can_use_self_service_role(creator, role, guild.me)" in body
 
 
 def test_non_admin_cannot_manage_equal_or_higher_ranked_other_members():
@@ -145,7 +146,7 @@ def test_reaction_role_creation_does_not_reference_undefined_target_member():
         node for node in ast.walk(function)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id == "can_manage_role"
+        and node.func.id == "can_use_self_service_role"
     ]
     assert calls, "reactionrole must validate creator and bot role hierarchy"
     assert all(
