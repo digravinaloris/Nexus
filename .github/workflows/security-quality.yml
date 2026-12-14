@@ -52,8 +52,28 @@ jobs:
           python-version: "3.12"
       - name: Install pip-audit
         run: python -m pip install --upgrade pip-audit
-      - name: Audit pinned and direct dependencies
-        run: pip-audit -r requirements.txt
+      - name: Audit every requirements manifest
+        shell: bash
+        run: |
+          mapfile -d '' manifests < <(find . -type f -name 'requirements*.txt' -not -path './.git/*' -print0 | sort -z)
+          if (( ${#manifests[@]} == 0 )); then
+            echo "No requirements*.txt manifests found."
+          fi
+          for index in "${!manifests[@]}"; do
+            manifest="${manifests[$index]}"
+            audit_venv="$RUNNER_TEMP/pip-audit-requirements-$index"
+            python -m venv "$audit_venv"
+            "$audit_venv/bin/python" -m pip install --disable-pip-version-check --quiet --upgrade pip pip-audit
+            "$audit_venv/bin/pip-audit" -r "$manifest"
+          done
+      - name: Audit Cloudflare spike pyproject dependencies
+        shell: bash
+        run: |
+          audit_venv="$RUNNER_TEMP/pip-audit-cloudflare"
+          python -m venv "$audit_venv"
+          "$audit_venv/bin/python" -m pip install --disable-pip-version-check --quiet --upgrade pip pip-audit
+          "$audit_venv/bin/python" -m pip install --disable-pip-version-check --quiet ./cloudflare-spike
+          "$audit_venv/bin/pip-audit"
 
   semgrep:
     name: Semgrep security scan
