@@ -1589,6 +1589,8 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
             for item in deliveries:
                 if item["_id"] == query["_id"] and item["status"] == query["status"]:
                     item.update(update["$set"])
+                    return type("UpdateResult", (), {"matched_count": 1})()
+            return type("UpdateResult", (), {"matched_count": 0})()
 
     class FakeDB:
         def __getitem__(self, name):
@@ -1623,6 +1625,53 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
     assert deliveries[0]["_id"] == "delivery-1"
     assert deliveries[0]["status"] == "sent"
     assert deliveries[0]["claimed_at"].tzinfo is not None
+
+
+def test_api_handle_github_release_reports_zero_match_when_marking_sent(monkeypatch):
+    import asyncio
+    import web.in_process_bot_service as service_module
+
+    deliveries = []
+
+    class DeliveryCollection:
+        def insert_one(self, document):
+            deliveries.append(dict(document))
+
+        def update_one(self, query, update):
+            # Simulate a claim that unexpectedly no longer matches.
+            return type("UpdateResult", (), {"matched_count": 0})()
+
+    class FakeDB:
+        def __getitem__(self, name):
+            assert name == "github_webhook_deliveries"
+            return DeliveryCollection()
+
+    calls = []
+
+    class FakeCog:
+        async def handle_webhook_release(self, release):
+            calls.append(release["tag_name"])
+            return True
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_cog(self, name):
+            assert name == "GitHubUpdates"
+            return FakeCog()
+
+    monkeypatch.setattr(core, "db", FakeDB())
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coroutine: asyncio.run(coroutine))
+
+    result = InProcessBotService().api_handle_github_release(
+        "delivery-zero-match", {"tag_name": "v2.3.0"}
+    )
+
+    assert result == "record_failed"
+    assert calls == ["v2.3.0"]
+    assert deliveries[0]["status"] == "processing"
 
 
 def test_api_handle_github_release_never_steals_processing_claim(monkeypatch):

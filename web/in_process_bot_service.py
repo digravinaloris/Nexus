@@ -259,10 +259,14 @@ class InProcessBotService(BotService):
             release_claim()
             return "ignored"
         try:
-            deliveries.update_one(
+            result = deliveries.update_one(
                 {"_id": delivery_id, "status": "processing"},
                 {"$set": {"status": "sent"}},
             )
+            if result.matched_count != 1:
+                # The Discord announcement was sent, but the durable claim did
+                # not transition. Keep the claim state fail-closed and report it.
+                return "record_failed"
         except Exception:
             # The release is already announced and the processing claim remains,
             # so retries cannot emit a duplicate Discord message.
