@@ -463,3 +463,55 @@ def test_join_unverified_assignment_revalidates_current_role_safety():
                     guarded_assignments.append(node)
                     break
     assert guarded_assignments, "join-time Unverified role assignment must be guarded by a live safety check"
+
+
+def test_quarantine_role_configuration_rejects_unsafe_roles():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    function = next(
+        node for node in ast.walk(module)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "config_quarantine"
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "is_safe_self_service_role"
+        for node in ast.walk(function)
+    ), "quarantine configuration must reject privileged or above-bot roles"
+
+
+def test_join_quarantine_role_is_revalidated_and_fails_closed():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    handler = next(
+        node for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "on_member_join"
+    )
+    parents = {
+        child: parent
+        for parent in ast.walk(handler)
+        for child in ast.iter_child_nodes(parent)
+    }
+    guarded_assignments = []
+    for node in ast.walk(handler):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr != "add_roles" or not any(
+            keyword.arg == "reason"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value == "Quarantine: new account held for review"
+            for keyword in node.keywords
+        ):
+            continue
+        current = node
+        while current in parents:
+            current = parents[current]
+            if isinstance(current, ast.If):
+                test_source = ast.get_source_segment(source, current.test) or ""
+                if "is_safe_self_service_role" in test_source:
+                    guarded_assignments.append(node)
+                    break
+    assert guarded_assignments, "quarantine role must be checked at the moment it is granted"
+    assert "quarantined = True" in (ast.get_source_segment(source, handler) or ""), (
+        "suspicious joins must not fall through to ordinary autorole if quarantine configuration is stale"
+    )
