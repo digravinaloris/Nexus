@@ -1508,6 +1508,11 @@ def test_dashboard_settings_snapshot_serializes_guild_data(monkeypatch):
         def __init__(self, role_id, name, default=False):
             super().__init__(role_id, name)
             self.default = default
+            self.position = role_id
+            self.managed = False
+
+        def __ge__(self, other):
+            return self.position >= other.position
 
         def is_default(self):
             return self.default
@@ -1565,7 +1570,12 @@ def test_dashboard_overview_snapshot_serializes_main_dashboard_data(monkeypatch)
         name = "Test server"
         owner_id = 456
         text_channels = [Channel(10, "logs")]
-        roles = [Role(1, "@everyone", default=True), Role(2, "Admins", administrator=True)]
+        roles = [
+            Role(1, "@everyone", default=True),
+            Role(2, "Admins", administrator=True),
+            Role(3, "Members"),
+        ]
+        me = SimpleNamespace(top_role=Role(99, "Nexus"))
 
         def get_channel(self, channel_id):
             return None
@@ -1589,8 +1599,16 @@ def test_dashboard_overview_snapshot_serializes_main_dashboard_data(monkeypatch)
                 "administrator": True, "manage_guild": False, "ban_members": False,
                 "kick_members": False, "manage_roles": False,
             },
+            "safe_for_autorole": False,
+        }, {
+            "id": "3", "name": "Members",
+            "permissions": {
+                "administrator": False, "manage_guild": False, "ban_members": False,
+                "kick_members": False, "manage_roles": False,
+            },
+            "safe_for_autorole": True,
         }],
-        "role_names": {"1": "@everyone", "2": "Admins"},
+        "role_names": {"1": "@everyone", "2": "Admins", "3": "Members"},
         "open_tickets": [],
     }
 
