@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace
 
-from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role
+from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role, is_safe_self_service_role
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -385,3 +385,47 @@ def test_reaction_role_add_and_remove_revalidate_safe_creator():
         assert calls, f"{name} must revalidate creator and safe role permissions"
         source_segment = ast.get_source_segment(source, handler) or ""
         assert 'doc.get("creator_id")' in source_segment
+
+
+def test_public_verification_and_autorole_paths_revalidate_role_safety():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    functions = {
+        node.name: node
+        for node in ast.walk(module)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    for name in ("config_autorole", "verification_autorole", "verification_setup"):
+        assert name in functions
+        assert any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "is_safe_self_service_role"
+            for node in ast.walk(functions[name])
+        ), f"{name} must reject unsafe configured roles"
+
+    verify_view = next(
+        node for node in ast.walk(module)
+        if isinstance(node, ast.ClassDef) and node.name == "VerificationView"
+    )
+    verify_handler = next(
+        node for node in verify_view.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "verify"
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "is_safe_self_service_role"
+        for node in ast.walk(verify_handler)
+    ), "public Verify button must revalidate configured roles"
+
+    join_handler = next(
+        node for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "on_member_join"
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "is_safe_self_service_role"
+        for node in ast.walk(join_handler)
+    ), "join-time auto-role must fail closed if its configured role becomes unsafe"
