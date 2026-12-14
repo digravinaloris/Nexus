@@ -4517,11 +4517,13 @@ async def on_member_join(member):
     if not quarantined and member.guild.id not in bot.locked_guilds:
         if verified_flow:
             role = member.guild.get_role(int(cfg["unverified_role_id"]))
-            if role:
+            if role and is_safe_self_service_role(role, member.guild.me):
                 try:
                     await member.add_roles(role, reason="Awaiting verification")
                 except discord.HTTPException as e:
                     print(f"[VERIFICATION] Failed to add Unverified role to {member.id}: {e}", flush=True)
+            elif role:
+                print("[VERIFICATION] Configured Unverified role is unsafe; skipped automatic assignment", flush=True)
         elif autorole_id:
             role = member.guild.get_role(autorole_id)
             if role and is_safe_self_service_role(role, member.guild.me):
