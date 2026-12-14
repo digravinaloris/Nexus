@@ -1717,6 +1717,55 @@ def test_api_handle_github_release_never_steals_processing_claim(monkeypatch):
     assert deliveries[0]["status"] == "processing"
 
 
+def test_api_handle_github_release_keeps_claim_after_ambiguous_handler_failure(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    deliveries = []
+
+    class DeliveryCollection:
+        def insert_one(self, document):
+            deliveries.append(dict(document))
+
+    class FakeDB:
+        def __getitem__(self, name):
+            assert name == "github_webhook_deliveries"
+            return DeliveryCollection()
+
+    class FakeCog:
+        async def handle_webhook_release(self, release):
+            # Simulate a Discord send followed by an exception while recording
+            # the announcement in the bot's own state collection.
+            raise RuntimeError("post-send persistence failed")
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_cog(self, name):
+            assert name == "GitHubUpdates"
+            return FakeCog()
+
+    monkeypatch.setattr(core, "db", FakeDB())
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(
+        service_module,
+        "run_coroutine",
+        lambda coroutine: (_ for _ in ()).throw(RuntimeError("ambiguous handler outcome")),
+    )
+
+    result = InProcessBotService().api_handle_github_release(
+        "delivery-ambiguous", {"tag_name": "v2.4.0"}
+    )
+
+    assert result == "delivery_failed"
+    assert deliveries == [{
+        "_id": "delivery-ambiguous",
+        "status": "processing",
+        "claimed_at": deliveries[0]["claimed_at"],
+    }]
+    assert deliveries[0]["claimed_at"].tzinfo is not None
+
+
 def test_api_handle_github_release_reports_runtime_and_handler_failures(monkeypatch):
     import web.in_process_bot_service as service_module
 
