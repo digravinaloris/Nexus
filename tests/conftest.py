@@ -10,6 +10,7 @@ import asyncio
 import os
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -54,6 +55,12 @@ class FakeRole:
         self.name = name
         self.mention = f"<@&{rid}>"
         self._default = default
+        self.position = rid
+        self.managed = False
+        self.permissions = SimpleNamespace()
+
+    def __ge__(self, other):
+        return self.position >= getattr(other, "position", other)
 
     def is_default(self):
         return self._default
@@ -65,7 +72,7 @@ class FakeGuild:
         self.name = name
         self.member_count = 3
         self.icon = None
-        self.me = FakeMember(1, "Nexus", top_role=5)
+        self.me = FakeMember(1, "Nexus", top_role=20)
         self.members = []
         self.text_channels = []
         self.voice_channels = []
