@@ -429,3 +429,37 @@ def test_public_verification_and_autorole_paths_revalidate_role_safety():
         and node.func.id == "is_safe_self_service_role"
         for node in ast.walk(join_handler)
     ), "join-time auto-role must fail closed if its configured role becomes unsafe"
+
+
+def test_join_unverified_assignment_revalidates_current_role_safety():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    handler = next(
+        node for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "on_member_join"
+    )
+    parents = {
+        child: parent
+        for parent in ast.walk(handler)
+        for child in ast.iter_child_nodes(parent)
+    }
+    guarded_assignments = []
+    for node in ast.walk(handler):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr != "add_roles" or not any(
+            keyword.arg == "reason"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value == "Awaiting verification"
+            for keyword in node.keywords
+        ):
+            continue
+        current = node
+        while current in parents:
+            current = parents[current]
+            if isinstance(current, ast.If):
+                test_source = ast.get_source_segment(source, current.test) or ""
+                if "is_safe_self_service_role" in test_source:
+                    guarded_assignments.append(node)
+                    break
+    assert guarded_assignments, "join-time Unverified role assignment must be guarded by a live safety check"
