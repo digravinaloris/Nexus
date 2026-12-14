@@ -177,9 +177,18 @@ class VMember:
 
 
 class VRole:
-    def __init__(self, rid):
+    def __init__(self, rid, **permissions):
         self.id = rid
+        self.position = rid
         self.mention = f"<@&{rid}>"
+        self.managed = False
+        self.permissions = types.SimpleNamespace(**permissions)
+
+    def __ge__(self, other):
+        return self.position >= other.position
+
+    def is_default(self):
+        return False
 
 
 class VGuild:
@@ -188,6 +197,7 @@ class VGuild:
         self.name = "Test Guild"
         self.verified, self.unverified = VRole(900), VRole(901)
         self.autorole = VRole(902)
+        self.me = types.SimpleNamespace(top_role=VRole(999))
         self.member = VMember(7, [self.unverified])
         self.fetchable = None
 
