@@ -443,3 +443,27 @@ def test_web_verification_uses_app_injected_turnstile_settings(vguild, monkeypat
         "secret": SECRET,
         "response": "worker-token",
     }
+
+
+def test_turnstile_grant_fails_closed_when_verified_role_becomes_privileged(vguild):
+    vguild.vguild.verified.permissions.administrator = True
+    result = asyncio.run(verification.grant_verified(vguild.vguild, 7))
+    assert result[0] is False and "no longer safe" in result[1]
+    assert vguild.vguild.member.calls == []
+
+
+def test_turnstile_grant_does_not_remove_unsafe_unverified_role(vguild):
+    vguild.vguild.unverified.permissions.manage_roles = True
+    result = asyncio.run(verification.grant_verified(vguild.vguild, 7))
+    assert result[0] is False and "Unverified role is no longer safe" in result[1]
+    assert vguild.vguild.member.calls == []
+
+
+def test_turnstile_skips_extra_role_that_becomes_privileged(vguild):
+    from config_store import update_config
+    update_config(GID, "verification_autorole_id", 902)
+    vguild.vguild.autorole.permissions.manage_guild = True
+    result = asyncio.run(verification.grant_verified(vguild.vguild, 7))
+    assert result == (True, None)
+    assert vguild.vguild.member.calls == [("remove", 901), ("add", 900)]
+    assert vguild.vguild.autorole not in vguild.vguild.member.roles
