@@ -20,6 +20,7 @@ class FakeAccountLinkStore:
         self.rotate = rotate
         self.rotated = None
         self.unlinked = None
+        self.unlinked_token = None
 
     def get_discord_refresh_token(self, discord_user_id):
         assert discord_user_id == DISCORD_ID
@@ -29,8 +30,9 @@ class FakeAccountLinkStore:
         self.rotated = (discord_user_id, previous, replacement)
         return self.rotate
 
-    def unlink_google_account_by_discord_user_id(self, discord_user_id):
+    def unlink_google_account_if_refresh_token_matches(self, discord_user_id, expected_token):
         self.unlinked = discord_user_id
+        self.unlinked_token = expected_token
         return True
 
 
@@ -118,6 +120,7 @@ def test_invalid_discord_refresh_grant_removes_unusable_google_link(monkeypatch)
         DISCORD_ID, "discord-client", "discord-secret"
     ) is None
     assert store.unlinked == DISCORD_ID
+    assert store.unlinked_token == "old-refresh-token"
 
 
 def test_concurrent_refresh_rotation_conflict_fails_closed(monkeypatch):
