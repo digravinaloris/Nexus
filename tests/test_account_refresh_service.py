@@ -95,6 +95,7 @@ def test_google_login_rejects_a_discord_identity_mismatch_and_unlinks(monkeypatc
         DISCORD_ID, "old-refresh-token", "rotated-refresh-token"
     )
     assert store.unlinked == DISCORD_ID
+    assert store.unlinked_token == "rotated-refresh-token"
 
 
 def test_transient_discord_profile_failure_keeps_rotated_refresh_token(monkeypatch):
