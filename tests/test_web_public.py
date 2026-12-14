@@ -340,7 +340,7 @@ def test_killswitch_wrong_code_counts_attempts_then_dies(env, monkeypatch):
         assert resp.status_code == 200
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 4
     assert env.owner.sent == []
-    env.client.post("/admin/kill-switch/tok", data={"code": "000000"})  # 5e essai
+    env.client.post("/admin/kill-switch/tok", data=_csrf_data(env, code="000000"))  # 5e essai
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 5
     assert len(env.owner.sent) == 1 and "Possible intrusion attempt" in env.owner.sent[0]
     assert env.client.get("/admin/kill-switch/tok").status_code == 410  # lien mort
@@ -372,7 +372,7 @@ def test_killswitch_correct_code_toggles_global_lock_once(env, monkeypatch):
     actions = [d["action"] for d in env.col.audit.find({"guild_id": "global"})]
     assert "Locked bot globally" in actions
     # Usage unique : le même lien ne sert plus
-    assert env.client.post("/admin/kill-switch/tok", data={"code": code}).status_code == 410
+    assert env.client.post("/admin/kill-switch/tok", data=_csrf_data(env, code=code)).status_code == 410
     # Un 2e lien déverrouille
     _token(env, "tok2")
     env.client.post("/admin/kill-switch/tok2", data=_csrf_data(env, code=pyotp.TOTP(secret).now()))
