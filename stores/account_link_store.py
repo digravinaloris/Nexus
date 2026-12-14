@@ -424,6 +424,24 @@ class AccountLinkStore:
         )
         return result.modified_count == 1
 
+    def unlink_google_account_if_refresh_token_matches(self, discord_user_id, expected_refresh_token):
+        """Delete a link only if its refresh credential is still the one that failed.
+
+        This compare-and-delete prevents a delayed invalid_grant response from
+        unlinking a credential another concurrent request has already rotated.
+        """
+        current = self._collection.find_one({"_id": discord_user_id})
+        if not current:
+            return False
+        envelope = current.get("discord_refresh_token")
+        if self._decrypt(discord_user_id, envelope) != expected_refresh_token:
+            return False
+        result = self._collection.delete_one({
+            "_id": discord_user_id,
+            "discord_refresh_token": envelope,
+        })
+        return result.deleted_count == 1
+
     def unlink_google_account_by_discord_user_id(self, discord_user_id):
         """Remove the complete Google link using only the authenticated Discord ID."""
         result = self._collection.delete_one({"_id": discord_user_id})
