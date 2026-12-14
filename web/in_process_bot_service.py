@@ -15,6 +15,7 @@ import time
 from nexus_runtime import core
 import discord
 from services.template_ops import _apply_template_base_config
+from services.role_permissions import is_safe_self_service_role
 from stores.template_store import get_public_template_by_code, list_public_templates
 from stores.killswitch_store import get_killswitch_token, increment_killswitch_attempts, mark_killswitch_token_used
 from security.verification import get_valid_challenge, mark_used, record_failed_attempt
@@ -245,6 +246,7 @@ class InProcessBotService(BotService):
                 name: bool(getattr(role.permissions, name, False))
                 for name in permission_names
             },
+            "safe_for_autorole": is_safe_self_service_role(role, guild.me),
         } for role in guild.roles if not role.is_default()]
         open_tickets = []
         if ticket_category_id and str(ticket_category_id).isdigit():
