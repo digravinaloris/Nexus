@@ -18,9 +18,28 @@ from pymongo import MongoClient
 
 
 MAX_TRANSCRIPT_BYTES = 1_000_000
-MAX_REQUEST_BYTES = 1_100_000
+# JSON escaping can expand a 1 MB UTF-8 HTML document to roughly 6 MB.
+MAX_REQUEST_BYTES = 6_100_000
 _TRANSCRIPT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
 _DISCORD_ID_RE = re.compile(r"^[0-9]{1,25}$")
+
+
+def _valid_html_document(value) -> bool:
+    if not isinstance(value, str) or not value.lstrip().lower().startswith("<!doctype html>"):
+        return False
+    try:
+        return len(value.encode("utf-8")) <= MAX_TRANSCRIPT_BYTES
+    except UnicodeEncodeError:
+        return False
+
+
+def _valid_api_key(value) -> bool:
+    return (
+        isinstance(value, str)
+        and 32 <= len(value) <= 512
+        and value.isascii()
+        and all(33 <= ord(char) <= 126 for char in value)
+    )
 
 
 def create_app(*, config=None, collection=None) -> Flask:
@@ -47,15 +66,37 @@ def create_app(*, config=None, collection=None) -> Flask:
         transcripts = client[app.config["NEXUS_UTILS_DB_NAME"]]["ticket_transcripts"]
     app.extensions["nexus_utils_transcripts"] = transcripts
 
+    @app.after_request
+    def prevent_transcript_caching(response):
+        """Ticket transcripts contain private data and must never be cached."""
+        if request.path.startswith("/api/v1/transcripts"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.get("/")
     @app.get("/healthz")
     def health():
         return jsonify({"service": "nexus-utils", "status": "ok"})
 
+    @app.get("/readyz")
+    def readiness():
+        """Report whether transcript persistence can currently serve requests."""
+        if transcripts is None or not _valid_api_key(app.config.get("NEXUS_UTILS_API_KEY")):
+            return jsonify({"service": "nexus-utils", "status": "not_ready"}), 503
+        database = getattr(transcripts, "database", None)
+        if database is not None:
+            try:
+                database.command("ping")
+            except Exception:
+                app.logger.warning("Nexus Utils readiness check failed")
+                return jsonify({"service": "nexus-utils", "status": "not_ready"}), 503
+        return jsonify({"service": "nexus-utils", "status": "ready"}), 200
+
     def authorized():
         configured_key = app.config.get("NEXUS_UTILS_API_KEY")
         supplied = request.headers.get("Authorization", "")
-        if not isinstance(configured_key, str) or len(configured_key) < 32:
+        if not _valid_api_key(configured_key):
             return False
         expected = f"Bearer {configured_key}"
         return hmac.compare_digest(supplied, expected)
@@ -90,9 +131,7 @@ def create_app(*, config=None, collection=None) -> Flask:
             or not isinstance(ticket_name, str)
             or not ticket_name.strip()
             or len(ticket_name) > 100
-            or not isinstance(html, str)
-            or not html.lstrip().lower().startswith("<!doctype html>")
-            or len(html.encode("utf-8")) > MAX_TRANSCRIPT_BYTES
+            or not _valid_html_document(html)
         ):
             return jsonify({"error": "invalid transcript payload"}), 400
 
@@ -109,7 +148,7 @@ def create_app(*, config=None, collection=None) -> Flask:
         try:
             transcripts.insert_one(document)
         except Exception:
-            app.logger.exception("Nexus Utils transcript persistence failed")
+            app.logger.warning("Nexus Utils transcript persistence failed")
             return jsonify({"error": "transcript storage failed"}), 503
         return jsonify({
             "transcript_id": transcript_id,
@@ -131,7 +170,7 @@ def create_app(*, config=None, collection=None) -> Flask:
                  "created_at": True},
             )
         except Exception:
-            app.logger.exception("Nexus Utils transcript retrieval failed")
+            app.logger.warning("Nexus Utils transcript retrieval failed")
             return jsonify({"error": "transcript storage failed"}), 503
         if document is None:
             return jsonify({"error": "transcript not found"}), 404
