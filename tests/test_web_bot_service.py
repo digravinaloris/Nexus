@@ -1556,6 +1556,11 @@ def test_dashboard_overview_snapshot_serializes_main_dashboard_data(monkeypatch)
                 kick_members=False, manage_roles=False,
             )
             self.default = default
+            self.position = role_id
+            self.managed = False
+
+        def __ge__(self, other):
+            return self.position >= other.position
 
         def is_default(self):
             return self.default
