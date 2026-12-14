@@ -78,6 +78,22 @@ def is_safe_self_service_role(role, bot_member):
     )
 
 
+
+def can_use_self_service_role(actor, role, bot_member):
+    """Require a currently authorized creator and a strictly safe public role."""
+    if actor is None or role is None or bot_member is None:
+        return False
+    permissions = getattr(actor, "guild_permissions", None)
+    if not (
+        getattr(permissions, "administrator", False)
+        or getattr(permissions, "manage_roles", False)
+    ):
+        return False
+    return (
+        is_safe_self_service_role(role, bot_member)
+        and can_manage_role(actor, role, bot_member)
+    )
+
 def can_moderate_member(actor, target_member, bot_member, *, guild_owner_id=None):
     """Check invoker, target and bot hierarchy before a kick or ban."""
     if actor is None or target_member is None or bot_member is None:
