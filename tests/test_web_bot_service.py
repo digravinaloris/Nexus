@@ -1718,9 +1718,11 @@ def test_api_handle_github_release_never_steals_processing_claim(monkeypatch):
 
 
 def test_api_handle_github_release_keeps_claim_after_ambiguous_handler_failure(monkeypatch):
+    import asyncio
     import web.in_process_bot_service as service_module
 
     deliveries = []
+    sends = []
 
     class DeliveryCollection:
         def insert_one(self, document):
@@ -1733,8 +1735,8 @@ def test_api_handle_github_release_keeps_claim_after_ambiguous_handler_failure(m
 
     class FakeCog:
         async def handle_webhook_release(self, release):
-            # Simulate a Discord send followed by an exception while recording
-            # the announcement in the bot's own state collection.
+            sends.append(release["tag_name"])
+            # Simulate the message being sent before a later state write fails.
             raise RuntimeError("post-send persistence failed")
 
     class ReadyBot:
@@ -1747,24 +1749,18 @@ def test_api_handle_github_release_keeps_claim_after_ambiguous_handler_failure(m
 
     monkeypatch.setattr(core, "db", FakeDB())
     monkeypatch.setattr(core, "bot", ReadyBot())
-    monkeypatch.setattr(
-        service_module,
-        "run_coroutine",
-        lambda coroutine: (_ for _ in ()).throw(RuntimeError("ambiguous handler outcome")),
-    )
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coroutine: asyncio.run(coroutine))
 
     result = InProcessBotService().api_handle_github_release(
         "delivery-ambiguous", {"tag_name": "v2.4.0"}
     )
 
     assert result == "delivery_failed"
-    assert deliveries == [{
-        "_id": "delivery-ambiguous",
-        "status": "processing",
-        "claimed_at": deliveries[0]["claimed_at"],
-    }]
+    assert sends == ["v2.4.0"]
+    assert len(deliveries) == 1
+    assert deliveries[0]["_id"] == "delivery-ambiguous"
+    assert deliveries[0]["status"] == "processing"
     assert deliveries[0]["claimed_at"].tzinfo is not None
-
 
 def test_api_handle_github_release_reports_runtime_and_handler_failures(monkeypatch):
     import web.in_process_bot_service as service_module
