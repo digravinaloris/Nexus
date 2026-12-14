@@ -114,7 +114,7 @@ from services.owner_notify import (
 )
 from services.pagination import PaginatedEmbedView
 from services.role_menus import RoleMenuSelect, RoleMenuView
-from services.role_permissions import can_manage_role, can_moderate_member
+from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role
 from services.server_backups import create_server_backup, restore_server_backup
 from services.setup_wizard import SetupWizardView
 from services.template_ops import _apply_template_base_config, _build_template_snapshot
@@ -3491,9 +3491,9 @@ async def reactionrole(interaction: discord.Interaction, title: str, channel: di
         if not role:
             await interaction.followup.send(f"❌ Role `{role_name}` not found.", ephemeral=True)
             return
-        if not can_manage_role(interaction.user, role, interaction.guild.me):
+        if not can_use_self_service_role(interaction.user, role, interaction.guild.me):
             await interaction.followup.send(
-                f"❌ Role `{role_name}` is above your authority, has privileged permissions, or is too high for me to manage.",
+                f"❌ Role `{role_name}` is not safe for public self-service or is outside your authority.",
                 ephemeral=True,
             )
             return
@@ -4666,14 +4666,11 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
             creator = await guild.fetch_member(int(creator_id))
         except discord.HTTPException:
             return
-    creator_permissions = creator.guild_permissions
-    if not (creator_permissions.administrator or creator_permissions.manage_roles):
-        return
-    if can_manage_role(creator, role, guild.me):
+    if can_use_self_service_role(creator, role, guild.me):
         try:
             await payload.member.add_roles(role, reason="Reaction role")
-        except Exception as e:
-            print(f"Reaction role add error: {e}", flush=True)
+        except discord.HTTPException:
+            print("Reaction role add failed", flush=True)
 
 
 @bot.event
@@ -4690,12 +4687,28 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
     member = guild.get_member(payload.user_id)
     if not member or member.bot:
         return
-    role = guild.get_role(int(doc["role_id"]))
-    if role and role < guild.me.top_role:
+    try:
+        role_id = int(doc.get("role_id"))
+        creator_id = doc.get("creator_id")
+        if not isinstance(creator_id, str) or not creator_id.isdecimal():
+            return
+    except (TypeError, ValueError):
+        return
+    role = guild.get_role(role_id)
+    if role is None:
+        return
+    creator = guild.get_member(int(creator_id))
+    if creator is None:
         try:
-            await member.remove_roles(role, reason="Reaction role removed")
-        except Exception as e:
-            print(f"Reaction role remove error: {e}", flush=True)
+            creator = await guild.fetch_member(int(creator_id))
+        except discord.HTTPException:
+            return
+    if not can_use_self_service_role(creator, role, guild.me):
+        return
+    try:
+        await member.remove_roles(role, reason="Reaction role removed")
+    except discord.HTTPException:
+        print("Reaction role removal failed", flush=True)
 
 
 # ============================================================
