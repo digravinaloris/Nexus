@@ -2046,6 +2046,12 @@ async def config_trapchannel(interaction: discord.Interaction, channel: discord.
 )
 @has_admin()
 async def config_quarantine(interaction: discord.Interaction, role: discord.Role, channel: discord.TextChannel, suspiciondays: int = 7, holdminutes: int = 30):
+    if not is_safe_self_service_role(role, interaction.guild.me):
+        await interaction.response.send_message(
+            "❌ Choose an ordinary quarantine role below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "quarantine_role_id", role.id)
     update_config(interaction.guild_id, "quarantine_channel_id", channel.id)
     update_config(interaction.guild_id, "quarantine_suspicion_days", suspiciondays)
@@ -4487,22 +4493,39 @@ async def on_member_join(member):
         account_age_days = (datetime.datetime.now(datetime.timezone.utc) - member.created_at).days
         quarantine_role_id = cfg.get("quarantine_role_id")
         quarantine_channel_id = cfg.get("quarantine_channel_id")
-        if account_age_days < suspicion_days and quarantine_role_id and quarantine_channel_id:
-            role = member.guild.get_role(int(quarantine_role_id))
-            channel = member.guild.get_channel(int(quarantine_channel_id))
-            if role and channel:
-                quarantined = True
+        if account_age_days < suspicion_days:
+            # Even stale or deleted quarantine configuration must not fall through
+            # to the ordinary autorole/verification grants for a suspicious join.
+            quarantined = True
+            role = member.guild.get_role(int(quarantine_role_id)) if quarantine_role_id else None
+            channel = member.guild.get_channel(int(quarantine_channel_id)) if quarantine_channel_id else None
+            role_assigned = False
+            if role and channel and is_safe_self_service_role(role, member.guild.me):
                 try:
                     await member.add_roles(role, reason="Quarantine: new account held for review")
+                    role_assigned = True
                 except discord.HTTPException as e:
                     log_json("error", "quarantine_role_add_failed", user_id=member.id, guild_id=member.guild.id, error=str(e))
-                create_quarantine_entry(
-                    member.guild.id, member.id, account_age_days,
-                    datetime.datetime.now(datetime.timezone.utc),
+            else:
+                log_json(
+                    "warning",
+                    "quarantine_role_unsafe_or_missing",
+                    user_id=member.id,
+                    guild_id=member.guild.id,
+                    role_id=getattr(role, "id", None),
+                    channel_id=getattr(channel, "id", None),
                 )
+            create_quarantine_entry(
+                member.guild.id, member.id, account_age_days,
+                datetime.datetime.now(datetime.timezone.utc),
+            )
+            if channel:
                 review_embed = discord.Embed(
                     title="🔎 New Account Held for Review",
-                    description=f"**{member}** (<@{member.id}>) joined with an account only **{account_age_days} day(s)** old.",
+                    description=(
+                        f"**{member}** (<@{member.id}>) joined with an account only **{account_age_days} day(s)** old."
+                        + ("" if role_assigned else "\n⚠️ Quarantine role was not assigned; check its configuration and permissions.")
+                    ),
                     color=0xffaa00,
                 )
                 review_embed.add_field(name="Hold duration", value=f"{cfg.get('quarantine_hold_minutes', 30)} min before a reminder ping", inline=False)
