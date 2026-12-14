@@ -54,10 +54,16 @@ def can_manage_role(actor, role, bot_member, *, allow_privileged=False, target_m
 
 
 SELF_SERVICE_BLOCKED_ROLE_PERMISSIONS = (
-    "administrator", "manage_guild", "manage_roles", "manage_channels",
-    "manage_webhooks", "manage_messages", "manage_threads", "manage_nicknames",
-    "manage_emojis_and_stickers", "manage_events", "ban_members", "kick_members",
-    "moderate_members", "mention_everyone",
+    # Server administration and moderation.
+    "administrator", "manage_guild", "view_audit_log", "manage_roles",
+    "manage_channels", "manage_webhooks", "manage_messages", "manage_threads",
+    "manage_nicknames", "ban_members", "kick_members", "moderate_members",
+    "mention_everyone", "create_instant_invite",
+    # Voice moderation and elevated voice privileges.
+    "mute_members", "deafen_members", "move_members", "priority_speaker",
+    # Server-wide events, expressions and other administrative surfaces.
+    "manage_emojis_and_stickers", "manage_guild_expressions",
+    "create_guild_expressions", "manage_events", "create_events",
 )
 
 
