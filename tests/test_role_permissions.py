@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace
 
-from services.role_permissions import can_manage_role, can_moderate_member
+from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +18,9 @@ class FakeRole:
 
     def __ge__(self, other):
         return self.position >= other.position
+
+    def __lt__(self, other):
+        return self.position < other.position
 
     def is_default(self):
         return False
@@ -317,3 +320,58 @@ def test_application_decisions_require_staff_permissions_and_role_hierarchy():
         and any(isinstance(part, ast.Attribute) and part.attr == "guild_id" for part in [node.left, *node.comparators])
         for node in ast.walk(next(node for node in view.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "_resolve_application"))
     ), "application decisions must be bound to their original guild"
+
+
+def test_public_self_service_roles_reject_all_privileged_permissions():
+    actor = FakeMember(10)
+    bot_member = FakeMember(20)
+    assert can_use_self_service_role(actor, FakeRole(5), bot_member)
+    for permission in (
+        "administrator",
+        "manage_guild",
+        "manage_roles",
+        "manage_channels",
+        "manage_webhooks",
+        "manage_messages",
+        "manage_threads",
+        "manage_nicknames",
+        "ban_members",
+        "kick_members",
+        "moderate_members",
+        "mention_everyone",
+    ):
+        assert not can_use_self_service_role(
+            actor, FakeRole(5, **{permission: True}), bot_member
+        ), f"public self-service must reject {permission}"
+
+
+def test_public_self_service_role_requires_creator_permission_and_hierarchy():
+    bot_member = FakeMember(20)
+    no_permission = FakeMember(10, manage_roles=False)
+    admin = FakeMember(10, administrator=True, manage_roles=False)
+    too_high = FakeMember(4)
+    assert not can_use_self_service_role(no_permission, FakeRole(5), bot_member)
+    assert not can_use_self_service_role(too_high, FakeRole(5), bot_member)
+    assert can_use_self_service_role(admin, FakeRole(5), bot_member)
+
+
+def test_reaction_role_add_and_remove_revalidate_safe_creator():
+    source = (ROOT / "main.py").read_text(encoding="utf-8")
+    module = ast.parse(source)
+    handlers = {
+        node.name: node
+        for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name in {"on_raw_reaction_add", "on_raw_reaction_remove"}
+    }
+    assert set(handlers) == {"on_raw_reaction_add", "on_raw_reaction_remove"}
+    for name, handler in handlers.items():
+        calls = [
+            node for node in ast.walk(handler)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "can_use_self_service_role"
+        ]
+        assert calls, f"{name} must revalidate creator and safe role permissions"
+        source_segment = ast.get_source_segment(source, handler) or ""
+        assert 'doc.get("creator_id")' in source_segment
