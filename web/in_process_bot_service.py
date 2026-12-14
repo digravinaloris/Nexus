@@ -253,7 +253,9 @@ class InProcessBotService(BotService):
         try:
             sent = run_coroutine(cog.handle_webhook_release(release))
         except Exception:
-            release_claim()
+            # The handler may have sent the Discord message before a later
+            # persistence/API operation failed. The outcome is ambiguous, so
+            # retain the processing claim rather than risk a duplicate post.
             return "delivery_failed"
         if not sent:
             release_claim()
