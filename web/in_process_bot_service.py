@@ -137,7 +137,9 @@ class InProcessBotService(BotService):
             if not isinstance(user_data, dict) or str(user_data.get("id", "")) != str(discord_user_id):
                 # The refreshed credential did not resolve to the linked Discord
                 # identity. Remove the mapping rather than keep a mismatched link.
-                store.unlink_google_account_by_discord_user_id(discord_user_id)
+                store.unlink_google_account_if_refresh_token_matches(
+                    discord_user_id, replacement_refresh_token
+                )
                 return None
             return {
                 "access_token": access_token,
