@@ -92,7 +92,9 @@ class InProcessBotService(BotService):
                         and isinstance(error_payload, dict)
                         and error_payload.get("error") == "invalid_grant"
                     ):
-                        store.unlink_google_account_by_discord_user_id(discord_user_id)
+                        store.unlink_google_account_if_refresh_token_matches(
+                            discord_user_id, previous_refresh_token
+                        )
                 except Exception:
                     pass
                 return None
