@@ -114,7 +114,7 @@ from services.owner_notify import (
 )
 from services.pagination import PaginatedEmbedView
 from services.role_menus import RoleMenuSelect, RoleMenuView
-from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role
+from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role, is_safe_self_service_role
 from services.server_backups import create_server_backup, restore_server_backup
 from services.setup_wizard import SetupWizardView
 from services.template_ops import _apply_template_base_config, _build_template_snapshot
@@ -1481,6 +1481,12 @@ async def config_logs(interaction: discord.Interaction, channel: discord.TextCha
 @app_commands.describe(role="Role given to new members; leave empty to disable")
 @has_admin()
 async def config_autorole(interaction: discord.Interaction, role: discord.Role = None):
+    if role is not None and not is_safe_self_service_role(role, interaction.guild.me):
+        await interaction.response.send_message(
+            "❌ Choose an ordinary role below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "autorole", role.id if role else None)
     description = f"New members will get {role.mention}" if role else "Auto-role disabled."
     embed = discord.Embed(title="✅ Auto-Role Updated", description=description, color=0x00cc00)
@@ -1921,6 +1927,15 @@ async def verification_setup(interaction: discord.Interaction, verified_role: di
         verified_role = discord.utils.get(guild.roles, name="Verified") or await guild.create_role(name="Verified", reason="Nexus verification setup")
     if unverified_role is None:
         unverified_role = discord.utils.get(guild.roles, name="Unverified") or await guild.create_role(name="Unverified", reason="Nexus verification setup")
+    if not all(
+        is_safe_self_service_role(role, guild.me)
+        for role in (verified_role, unverified_role)
+    ):
+        await interaction.response.send_message(
+            "❌ Verification roles must be ordinary roles below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "verified_role_id", verified_role.id)
     update_config(interaction.guild_id, "unverified_role_id", unverified_role.id)
     await interaction.response.send_message(
@@ -1936,6 +1951,12 @@ async def verification_setup(interaction: discord.Interaction, verified_role: di
 @app_commands.describe(role="Extra role to give after successful verification; leave empty to disable")
 @has_admin()
 async def verification_autorole(interaction: discord.Interaction, role: discord.Role = None):
+    if role is not None and not is_safe_self_service_role(role, interaction.guild.me):
+        await interaction.response.send_message(
+            "❌ Choose an ordinary role below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "verification_autorole_id", role.id if role else None)
     state = f"will be granted after verification: {role.mention}" if role else "disabled"
     await interaction.response.send_message(f"✅ Verification auto-role {state}.", ephemeral=True)
@@ -3919,7 +3940,19 @@ class VerificationView(discord.ui.View):
         # Anti-spam : déjà vérifié -> réponse immédiate, aucun appel à l'API Discord.
         # Protège à la fois contre le spam-click d'un même membre et le risque de
         # rate-limit si plusieurs clics arrivent d'un coup sur un bouton partagé.
-        if verified_role and verified_role in interaction.user.roles:
+        if verified_role is None or not is_safe_self_service_role(verified_role, interaction.guild.me):
+            await interaction.response.send_message(
+                "❌ Verification is temporarily unavailable because the configured Verified role is missing or unsafe. Ask an administrator to reconfigure it.",
+                ephemeral=True,
+            )
+            return
+        if unverified_role is not None and not is_safe_self_service_role(unverified_role, interaction.guild.me):
+            await interaction.response.send_message(
+                "❌ Verification is temporarily unavailable because the configured Unverified role is unsafe. Ask an administrator to reconfigure it.",
+                ephemeral=True,
+            )
+            return
+        if verified_role in interaction.user.roles:
             await interaction.response.send_message("✅ You're already verified.", ephemeral=True)
             return
         # Turnstile doit rester configuré : jamais de fallback silencieux vers un clic simple.
@@ -4491,8 +4524,12 @@ async def on_member_join(member):
                     print(f"[VERIFICATION] Failed to add Unverified role to {member.id}: {e}", flush=True)
         elif autorole_id:
             role = member.guild.get_role(autorole_id)
-            if role:
-                await member.add_roles(role)
+            if role and is_safe_self_service_role(
+                member.guild.owner or member.guild.me, role, member.guild.me
+            ):
+                await member.add_roles(role, reason="Configured safe auto-role")
+            elif role:
+                print("[AUTOROLE] Configured role is missing required safety checks; skipped", flush=True)
 
     # Le message texte dépend du salon; le toggle ne contrôle que la bannière avatar.
     if cfg.get("welcome_channel_id") and member.guild.id not in bot.locked_guilds:
