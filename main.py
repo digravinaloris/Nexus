@@ -4524,9 +4524,7 @@ async def on_member_join(member):
                     print(f"[VERIFICATION] Failed to add Unverified role to {member.id}: {e}", flush=True)
         elif autorole_id:
             role = member.guild.get_role(autorole_id)
-            if role and is_safe_self_service_role(
-                member.guild.owner or member.guild.me, role, member.guild.me
-            ):
+            if role and is_safe_self_service_role(role, member.guild.me):
                 await member.add_roles(role, reason="Configured safe auto-role")
             elif role:
                 print("[AUTOROLE] Configured role is missing required safety checks; skipped", flush=True)
