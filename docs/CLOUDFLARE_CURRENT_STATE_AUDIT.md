@@ -140,3 +140,7 @@ The immediate release blockers remain unchanged:
 4. Production route, template, static-asset and operational parity is not proven.
 
 No Cloudflare deployment, production secrets, DNS, OAuth redirect changes or traffic cutover were performed.
+
+## Route-inventory refresh (2026-12-16)
+
+The 2026-11-28 operation counts above are superseded by [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md), audited against `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`. The current app factory registers five route modules with 49 unique BotService operations; the isolated Worker Fetch adapter and capability allowlist cover 23 of those method names. The current repository does not contain or register the older `web/rest_api.py` mobile API module. Recheck that route surface before using the historical migration plan for cutover planning.
