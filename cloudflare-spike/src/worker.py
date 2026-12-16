@@ -15,7 +15,7 @@ from workers import wsgi
 
 from crypto import aes_gcm_decrypt, aes_gcm_encrypt, sha256 as webcrypto_sha256
 from d1_session_interface import D1SessionInterface, SessionStorageUnavailable
-from local_only import local_test_route_allowed
+from local_only import is_local_test_path, is_loopback_test_host, local_test_route_allowed
 from strict_json import strict_json_loads
 from bot_service_client import (
     CloudflareBotServiceError,
@@ -113,7 +113,13 @@ def validate_session_configuration():
 @app.before_request
 def reject_nonlocal_spike_routes():
     env = request.environ.get("workers.env")
-    if not local_test_route_allowed(request.path, env):
+    if (
+        not local_test_route_allowed(request.path, env)
+        or (
+            is_local_test_path(request.path)
+            and not is_loopback_test_host(request.host)
+        )
+    ):
         return jsonify({"error": "not found"}), 404
 
 
