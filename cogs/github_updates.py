@@ -178,11 +178,8 @@ class GitHubUpdates(commands.Cog):
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except Exception:
-            # Release the claim only if it still belongs to this failed send.
-            self.state().update_one(
-                {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
-                {"$unset": {"pending_release_id": ""}},
-            )
+            # Discord may have accepted the message even if its response was lost.
+            # Keep the claim so polling or a retried webhook cannot announce it twice.
             raise
         self.state().update_one(
             {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
