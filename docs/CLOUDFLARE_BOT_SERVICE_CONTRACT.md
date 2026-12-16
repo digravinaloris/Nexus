@@ -79,7 +79,7 @@ The endpoint remains disabled by default. Enabling it requires the explicit envi
 | Moderation | Ban, kick, mute/unmute, warn/unwarn, lock/unlock, broadcast | Strong authorization, reason bounds, idempotency key, audit record and Discord result mapping. |
 | Cases and appeals | List cases, inspect appeal, accept/deny appeal | Preserve existing atomic appeal-claim behavior; never weaken race protection. |
 | Verification | Validate challenge and grant configured role | Single-use challenge, expiry, guild/member binding and role hierarchy checks. |
-| Dashboard support data | Templates, FAQ, calendar, audit exports and statistics | Separate read/write scopes; bounded exports and pagination. |
+| Dashboard support data | Templates, FAQ, audit exports and statistics | Separate read/write scopes; bounded exports and pagination. Calendar was removed by PR #624 and is outside the current migration scope. |
 | Webhook dispatch | Validated GitHub release event notification | Verify GitHub signature at ingress; use idempotent event delivery to bot service. |
 
 The examples are conceptual. Final operation names and payloads must be derived from current handler behavior and existing tests before implementation.
@@ -150,7 +150,7 @@ Do not assume Cloudflare Worker memory is durable or shared across isolates. Ses
 - Discord timeout, rate limit, missing permissions, role hierarchy, bot offline and service unavailable.
 - Mutation idempotency after client retry and ambiguous timeout.
 - Appeal accept/deny races and rollback behavior.
-- Response schema and status-code parity with the existing dashboard and mobile API.
+- Response schema and status-code parity with the currently supported dashboard and web routes. The removed mobile API is excluded by PR #624.
 - Secret/token redaction in logs and error responses.
 
 ## Rollout constraints
