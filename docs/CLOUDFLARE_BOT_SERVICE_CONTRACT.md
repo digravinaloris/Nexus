@@ -186,7 +186,7 @@ The new REST DTO and signed transport are implemented, but this does not establi
 
 PR #452 adds a narrowly scoped `api_authenticate_key(provided_key, guild_id=None)` operation to both the Cloudflare Worker Fetch client and the signed internal dispatch allowlist. This is transport support only: the production Flask REST route has not been switched to the Worker adapter, and the internal endpoint remains disabled by default.
 
-The existing route contract in `web/rest_api.py` checks the optional master API key in the trusted server-side web process before delegating per-guild key verification to the BotService. The BotService compares the caller-supplied key against the configured guild key using `secrets.compare_digest` and returns only the matching guild ID; the configured key itself is never returned.
+The historical route contract in `web/rest_api.py` checked the optional master API key in the trusted server-side web process before delegating per-guild key verification to the BotService. That source module is absent and no mobile REST routes are registered on baseline `782ef67a117ba14a3f37a57d805833dced5ea11c`; current route coverage is listed in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md). If this mobile API remains in migration scope, its active contract and source must be recovered before implementation. The historical BotService behavior compared caller-supplied keys with configured guild keys using `secrets.compare_digest` and returned only the matching guild ID.
 
 The reviewed transport contract preserves these boundaries:
 
