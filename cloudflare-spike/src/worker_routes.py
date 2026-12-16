@@ -111,7 +111,9 @@ def install_worker_route_gate(
             require_worker_route(
                 request.endpoint,
                 local_test_mode=(
-                    local_test_mode and is_loopback_test_host(request.host)
+                    local_test_mode and is_loopback_test_host(
+                        request.environ.get("SERVER_NAME")
+                    )
                 ),
                 public_status_enabled=public_status_enabled,
             )
