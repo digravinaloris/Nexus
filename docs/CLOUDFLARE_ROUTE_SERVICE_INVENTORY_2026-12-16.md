@@ -1,0 +1,89 @@
+# Cloudflare route-to-service inventory (2026-12-16)
+
+Baseline: `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`.
+
+This refresh supersedes the method counts in the 2026-11-28 inventory. It records current route registrations and direct BotService calls; it is a static name-level inventory, not proof of authorization, DTO, error, or behavior parity.
+
+## Registered web surface
+
+At this baseline, `web/app_factory.py` registers route modules from:
+
+- `web/auth.py`
+- `web/public.py`
+- `web/dashboard.py`
+- `web/verify.py`
+- `web/github_webhook.py`
+
+The app factory conditionally registers the separate internal BotService dispatch endpoint only when all of its explicit service, keyring, and nonce-store inputs are provided. That endpoint is not part of the user-facing route inventory below.
+
+The repository tree does not contain `web/rest_api.py`, and the app factory does not register a separate mobile REST API module. PR [#624](https://github.com/digravinaloris/Nexus/pull/624) deliberately removed the Nexus-side mobile REST integration, API-key management, related documentation, and tests; do not treat mobile REST parity as a current migration requirement.
+
+## Current route-to-service counts
+
+The counts below are unique BotService method names called in each registered route module. A method used by multiple modules appears in each module count but only once in the union.
+
+| Registered route module | Methods used |
+|---|---:|
+| `web/auth.py` | 4 |
+| `web/dashboard.py` | 30 |
+| `web/public.py` | 15 |
+| `web/verify.py` | 6 |
+| `web/github_webhook.py` | 1 |
+| **Unique route-used operations** | **49** |
+
+The 49 unique operations are:
+
+- `web/auth.py`: `api_audit_snapshot`, `api_record_audit`, `available_guild_ids`, `guild_presence`
+- `web/dashboard.py`: `api_accept_appeal`, `api_audit_snapshot`, `api_claim_appeal_by_case`, `api_health_snapshot`, `api_log_dashboard_action`, `api_notify_appeal_result`, `api_record_audit`, `api_release_appeal_claim_by_case`, `api_resolve_appeal_by_case`, `api_sanction_cases_snapshot`, `api_update_config`, `available_guild_ids`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_audit_export_records`, `dashboard_config_snapshot`, `dashboard_overview_snapshot`, `dashboard_presence_ping`, `dashboard_presence_viewers`, `dashboard_public_templates_snapshot`, `dashboard_remove_command_role`, `dashboard_roles_snapshot`, `dashboard_sanction_stats_snapshot`, `dashboard_sanction_types_snapshot`, `dashboard_settings_snapshot`, `dashboard_submitted_appeals_snapshot`, `dashboard_template_snapshot`, `guild_name`, `is_guild_owner`, `set_guild_locked`
+- `web/public.py`: `api_get_appeal`, `api_post_appeal_for_review`, `api_record_audit`, `guild_name`, `health_snapshot`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_appeal_form_snapshot`, `public_get_killswitch_token`, `public_global_lock_state`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `public_status_snapshot`, `public_submit_ban_appeal`
+- `web/verify.py`: `api_grant_verified`, `api_record_audit`, `guild_name`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`
+- `web/github_webhook.py`: `api_handle_github_release`
+
+The declared `BotService` interface and `InProcessBotService` each implement all 78 interface operations, including the 49 used by these route modules.
+
+## Remote adapter coverage by method name
+
+| Adapter | Interface operations implemented | Current route-used operations implemented |
+|---|---:|---:|
+| `SignedHttpBotService` (`web/http_bot_service.py`) | 38 / 78 | 25 / 49 |
+| `CloudflareFetchBotService` (`cloudflare-spike/src/bot_service_client.py`) | 37 / 78 | 23 / 49 |
+| Worker capability allowlist | 37 entries, matching the Fetch client | 23 / 49 |
+
+The Fetch client and its capability allowlist have matching operation names at this baseline. The production app still uses the in-process adapter; the Cloudflare Fetch client remains isolated in `cloudflare-spike/`.
+
+### Route-used operations absent from Worker Fetch
+
+These 26 names are route-used but are not both implemented in the Fetch client and present in the Worker capability allowlist:
+
+`api_accept_appeal`, `api_claim_appeal_by_case`, `api_get_appeal`, `api_grant_verified`, `api_handle_github_release`, `api_log_dashboard_action`, `api_notify_appeal_result`, `api_post_appeal_for_review`, `api_record_audit`, `api_release_appeal_claim_by_case`, `api_resolve_appeal_by_case`, `api_update_config`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `public_submit_ban_appeal`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
+
+These include state-changing, identity-sensitive, and security-sensitive flows. Do not add them as generic method forwards. Each operation requires its own review of caller identity, bot-side authorization, input/output DTOs, audit behavior, replay/idempotency semantics, limits, and failure handling.
+
+### Route-used operations absent from Signed HTTP
+
+The 24 route-used names absent from `SignedHttpBotService` are:
+
+`api_accept_appeal`, `api_get_appeal`, `api_grant_verified`, `api_handle_github_release`, `api_log_dashboard_action`, `api_notify_appeal_result`, `api_post_appeal_for_review`, `api_record_audit`, `api_update_config`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_global_lock_state`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `public_submit_ban_appeal`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
+
+## Suggested next contract slice: public appeal submission
+
+The current public appeal POST route in `web/public.py` reads the full record through `api_get_appeal(token)`, atomically submits user text through `public_submit_ban_appeal(...)`, then passes the full record and text to `api_post_appeal_for_review(...)`. The Worker Fetch client correctly exposes none of these methods.
+
+Do not transport `api_get_appeal` or accept a caller-supplied appeal record for review delivery. A future narrow operation should accept only a validated bearer token and bounded appeal text, then on the bot host load the authoritative record, verify its pending state, atomically transition it to submitted, and perform the existing best-effort review-channel notification from that authoritative record. The transition winner should be the only request that triggers notification, so retries cannot post duplicates. Preserve the current page's generic unknown-token response and best-effort notification behavior.
+
+The remote result should be an exact minimal DTO containing only the public case ID and submission outcome; do not return the appeal token, user ID, guild ID, ban reason, submitted text, raw database fields, or notification error details. Before routing this through Worker Fetch, define token validation, body/response limits, rate-limit ownership, race/retry semantics, signed-request authorization, and contract/regression coverage across the in-process adapter, signed endpoint/client, and Worker capability allowlist.
+
+## Limits and next step
+
+- Counts describe direct method-name references in the five registered route modules at the stated commit. They do not prove that the DTOs, authorization decisions, or side effects are equivalent across adapters.
+- Route calls that are currently authenticated by Flask must not become Worker calls until user identity is bound to the signed request and the bot service independently rechecks guild access.
+- Read-only snapshots still require bounded, explicit DTOs. Mutations and public security flows need operation-specific semantics and regression coverage before they cross the transport boundary.
+- Keep the Worker isolated. No production Worker wiring, Cloudflare resources, secrets, DNS, deployment, or traffic cutover is included in this inventory.
+
+## Evidence
+
+- `web/app_factory.py`: registered route modules and conditional internal endpoint registration.
+- `web/bot_service.py`: declared service interface.
+- `web/in_process_bot_service.py`: current in-process adapter.
+- `web/http_bot_service.py`: signed HTTP adapter.
+- `cloudflare-spike/src/bot_service_client.py` and `cloudflare-spike/src/worker_capabilities.py`: isolated Fetch adapter and explicit allowlist.

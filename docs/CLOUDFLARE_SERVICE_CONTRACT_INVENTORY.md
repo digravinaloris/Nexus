@@ -3,11 +3,11 @@
 Historical audit date: 2026-11-27  
 Historical baseline: `main` at `6877836060cc57f27e63a41c7b72861e1911615f`
 
-> **Superseded snapshot:** the method counts and adapter-coverage figures below describe the historical baseline only. They are not current as of 2026-11-28. Subsequent PRs added signed snapshots, appeal actions, API-key authentication, and the safe REST configuration DTO. Recalculate the route-to-service inventory from the current `main` before using any coverage number for migration or cutover decisions.
+> **Historical snapshot only:** this 2026-11-27 method list predates PR #624, which removed the Nexus-side mobile REST API and calendar features. The current registered route surface and Worker coverage are inventoried in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md). Keep the counts and retired operations below for historical context; do not use them as current migration requirements.
 
 ## Executive summary
 
-The historical audit counted 72 distinct route-facing BotService methods and 73 interface methods. Those figures must not be treated as current: the service surface and remote allowlists have since changed. A fresh route-level audit is required before planning migration parity.
+The historical audit counted 72 distinct route-facing BotService methods and 73 interface methods. Those counts and its route listings describe only the 2026-11-27 baseline. The 2026-12-16 route inventory now provides the current name-level count for the supported routes; its caution about DTO, authorization, error, and side-effect parity still applies.
 
 This is an inventory of method names and call sites, not proof that each method's DTO, authorization, error semantics, or side effects are safe for remote execution. The next implementation step should be a read-only contract slice, not a bulk remote adapter port.
 

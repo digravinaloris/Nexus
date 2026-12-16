@@ -15,10 +15,10 @@ This audit is documentation-only. It does not change runtime behavior, dependenc
 
 ### Web application boundary
 
-- `web/app_factory.py` constructs the Flask application without importing `main.py`; it registers public, OAuth, dashboard, verification, webhook, REST, CSRF, and security-header behavior.
+- `web/app_factory.py` constructs the Flask application without importing `main.py`; on the 2026-12-16 baseline it registers the public, OAuth, dashboard, verification, and GitHub webhook route modules, plus CSRF and security-header behavior. It does not register a mobile REST API module.
 - Web route modules use `get_bot_service()` rather than importing the Discord bot directly.
 - `web/in_process_bot_service.py` preserves the current deployment by adapting the existing bot, stores, and event loop.
-- The REST API has request-size limits, bounded API-key handling, stable error responses, and a generic unexpected-error handler.
+- The historical mobile REST API implementation had request-size limits, bounded API-key handling, stable error responses, and a generic unexpected-error handler; its source module is absent from the current baseline.
 - Dashboard and authenticated routes receive no-store cache headers; baseline browser security headers are registered centrally.
 
 ### Cloudflare proof work
@@ -48,7 +48,7 @@ The route/service boundary is useful and should be preserved, but it does not ye
 
 ### 3. Remote BotService parity is incomplete
 
-The remote boundary has advanced since the previous audit. `SignedHttpBotService` and the signed internal dispatch endpoint now include an explicit allowlist for health/status, guild discovery and authorization, mobile REST snapshots, safe REST and dashboard configuration projections, dashboard overview/settings/roles, sanction and audit snapshots, warnings, calendar upcoming events, appeals snapshots, and case-ID-based appeal claim/release/resolve operations. PRs #328-#335 added the configuration, calendar, authorization, and guild-filtering slices. The raw `api_config_snapshot` remains local-only.
+The remote boundary has advanced since the previous audit. `SignedHttpBotService` and the signed internal dispatch endpoint include an explicit allowlist for health/status, guild discovery and authorization, configuration projections, dashboard overview/settings/roles, sanction and audit snapshots, warnings, appeals snapshots, and case-ID-based appeal claim/release/resolve operations. Earlier PRs also added mobile REST transport methods, but PR #624 deliberately removed the Nexus-side mobile REST integration; those methods are not active routes or migration requirements. Calendar support was also removed in PR #624. The raw `api_config_snapshot` remains local-only.
 
 The Cloudflare-native `CloudflareFetchBotService` in `cloudflare-spike/` still implements a smaller subset of this surface. It is a local runtime proof and is not wired into the production `create_web_app()`; the app continues to use its in-process adapter. Other dashboard writes, moderation, verification, public security flows, webhook delivery, and complete Worker route parity are not transported. A passing health or snapshot request does not establish full website parity.
 
@@ -70,13 +70,12 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 
 ## Recommended implementation order
 
-1. **Refresh the route-to-service inventory against current `main`.** The published inventory is explicitly historical and must not be used for coverage counts. Re-enumerate route call sites and compare each method across the interface, in-process adapter, signed endpoint, HTTP client, Worker Fetch client, and tests.
-2. **Close the Worker Fetch parity gap.** Port the already-reviewed read-only DTO operations from the signed HTTP adapter into the Cloudflare-native Fetch client in small tested groups. Start with dashboard snapshots/configuration and preserve exact schema, guild-scope, response-size, and failure validation. Keep the Worker client isolated until the production app can inject it safely.
-3. **Add remaining operations only after authorization review.** Dashboard writes, moderation, verification, public security flows, and webhook delivery require actor identity, bot-side permission checks, idempotency where applicable, audit records, and stable errors.
-3. **Implement production server-side OAuth sessions.** Reuse the proven primitives only after adapting them to production configuration, cookie policy, key provisioning/rotation, migrations, backup/restore, and outage handling. This is a security release blocker.
-4. **Separate web and bot runtime configuration.** Add a separately testable Worker app entry point and explicit dependency allowlist without changing the current Render startup path.
-5. **Prove route and asset parity.** Test OAuth, dashboard permissions/actions, appeals, verification, GitHub webhook, and every mobile API route; inventory templates, static assets, cache rules, and redirects.
-6. **Complete release readiness.** Document bindings/environment variables, secrets rotation, monitoring, backups, rollback, and operator steps. Only then request separate approval for Cloudflare resource creation or production cutover.
+1. **Keep the route-to-service inventory current.** The 2026-12-16 inventory is complete for `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`: five registered route modules and 49 unique route-used BotService operations. Refresh it when the registered route surface changes.
+2. **Implement production server-side OAuth sessions.** The production Flask session still stores the Discord access token in a readable signed cookie. Adapt the proven spike primitives to production cookie policy, key provisioning/rotation, migrations, backup/restore, expiry, revocation, and outage handling. This is the current security release blocker.
+3. **Close active route-service gaps with operation-specific contracts.** Do not bulk-forward interface methods. The next suggested slice is the public appeal submission contract described in the 2026-12-16 inventory: keep the authoritative appeal record and notification on the bot host, use atomic state transitions, and return a minimal DTO.
+4. **Separate web and bot runtime configuration.** Add a separately testable Worker app entry point and explicit dependency allowlist without changing the existing Render startup path.
+5. **Prove parity for supported routes and assets.** Validate OAuth, dashboard permissions/actions, appeals, verification, and GitHub webhook behavior; inventory templates, assets, cache rules, redirects, and dependency compatibility. PR #624 deliberately removed mobile REST and calendar features, so neither is part of current migration parity.
+6. **Complete release readiness.** Document bindings/environment variables, secrets rotation, migrations/backups, monitoring, rollback, and operator steps. Request separate approval before any Cloudflare resource creation or production cutover.
 
 ## Non-goals and safety constraints
 
@@ -85,14 +84,14 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 - Do not move the Discord Gateway bot into a request-scoped Worker.
 - Do not connect a Worker directly to MongoDB Atlas through PyMongo.
 - Do not treat the isolated spike's test keys, D1 schema, or session implementation as production-ready.
-- Preserve existing route paths, mobile API contracts, authorization checks, CSRF behavior, and private-response cache controls.
+- Preserve currently supported route paths, authorization checks, CSRF behavior, and private-response cache controls. Mobile REST and calendar contracts were retired by PR #624 and are not migration gates.
 
 ## Audit evidence
 
 Reviewed on the audited `main` baseline:
 
 - `main.py`, `requirements.txt`
-- `web/app_factory.py`, `web/auth.py`, `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, `web/rest_api.py`, `web/dashboard.py`
+- `web/app_factory.py`, `web/auth.py`, `web/public.py`, `web/dashboard.py`, `web/verify.py`, `web/github_webhook.py`, `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`
 - `cloudflare-spike/src/worker.py`, `cloudflare-spike/src/bot_service_client.py`, `cloudflare-spike/src/d1_session_interface.py`, `cloudflare-spike/wrangler.jsonc`
 
 ## Progress since the 2026-11-27 audit
@@ -140,3 +139,7 @@ The immediate release blockers remain unchanged:
 4. Production route, template, static-asset and operational parity is not proven.
 
 No Cloudflare deployment, production secrets, DNS, OAuth redirect changes or traffic cutover were performed.
+
+## Route-inventory refresh (2026-12-16)
+
+The 2026-11-28 operation counts above are superseded by [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md), audited against `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`. The current app factory registers five route modules with 49 unique BotService operations; the isolated Worker Fetch adapter and capability allowlist cover 23 of those method names. The current repository does not contain or register the older `web/rest_api.py` mobile API module. Recheck that route surface before using the historical migration plan for cutover planning. The mobile REST API was deliberately removed by PR #624 and is excluded from current migration parity work; the surviving transport methods are legacy capabilities, not active routes.
