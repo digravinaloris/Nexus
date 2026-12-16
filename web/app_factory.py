@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 from flask import Flask, get_flashed_messages, jsonify, request
+from werkzeug.exceptions import ServiceUnavailable
 
 from localization.i18n import current_lang, current_theme, t
 from web import auth as web_auth
@@ -15,6 +16,16 @@ from web import github_webhook
 from web import public as web_public
 from web import verify as web_verify
 from web.csrf import register_csrf
+
+
+class _UnavailableWorkerBotService:
+    """Fail closed when a Worker app is built without its remote BotService."""
+
+    def __getattr__(self, _method_name):
+        def unavailable(*_args, **_kwargs):
+            raise ServiceUnavailable("Worker BotService is not configured")
+
+        return unavailable
 
 
 def create_web_app(
@@ -178,19 +189,29 @@ def create_web_app(
 
 
 
-def create_cloudflare_web_app(*, session_interface, **kwargs) -> Flask:
-    """Build the web app for a Worker only with the approved server-side session backend.
+def create_cloudflare_web_app(
+    *,
+    session_interface,
+    bot_service=None,
+    **kwargs,
+) -> Flask:
+    """Build a Worker app with secure sessions and fail-closed bot access.
 
-    This explicit entry point prevents a future Cloudflare runtime from silently
-    inheriting Flask's readable client-side cookie session implementation.
-    It does not provision bindings or make the isolated Worker spike production-ready.
+    The Worker should inject its remote BotService. If it is missing, bot-dependent
+    routes return 503 instead of using the in-process adapter. This does not
+    provision bindings or make the isolated spike production-ready.
     """
     if "require_server_side_sessions" in kwargs:
         raise TypeError(
             "create_cloudflare_web_app always requires server-side sessions"
         )
+    if bot_service is None:
+        # Keep factory/session-only use possible, but make every bot-dependent
+        # request fail with 503 instead of importing the in-process adapter.
+        bot_service = _UnavailableWorkerBotService()
     app = create_web_app(
         session_interface=session_interface,
+        bot_service=bot_service,
         require_server_side_sessions=True,
         **kwargs,
     )
