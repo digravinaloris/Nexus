@@ -15,10 +15,10 @@ This audit is documentation-only. It does not change runtime behavior, dependenc
 
 ### Web application boundary
 
-- `web/app_factory.py` constructs the Flask application without importing `main.py`; it registers public, OAuth, dashboard, verification, webhook, REST, CSRF, and security-header behavior.
+- `web/app_factory.py` constructs the Flask application without importing `main.py`; on the 2026-12-16 baseline it registers the public, OAuth, dashboard, verification, and GitHub webhook route modules, plus CSRF and security-header behavior. It does not register a mobile REST API module.
 - Web route modules use `get_bot_service()` rather than importing the Discord bot directly.
 - `web/in_process_bot_service.py` preserves the current deployment by adapting the existing bot, stores, and event loop.
-- The REST API has request-size limits, bounded API-key handling, stable error responses, and a generic unexpected-error handler.
+- The historical mobile REST API implementation had request-size limits, bounded API-key handling, stable error responses, and a generic unexpected-error handler; its source module is absent from the current baseline.
 - Dashboard and authenticated routes receive no-store cache headers; baseline browser security headers are registered centrally.
 
 ### Cloudflare proof work
@@ -92,7 +92,7 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 Reviewed on the audited `main` baseline:
 
 - `main.py`, `requirements.txt`
-- `web/app_factory.py`, `web/auth.py`, `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`, `web/rest_api.py`, `web/dashboard.py`
+- `web/app_factory.py`, `web/auth.py`, `web/public.py`, `web/dashboard.py`, `web/verify.py`, `web/github_webhook.py`, `web/bot_service.py`, `web/in_process_bot_service.py`, `web/http_bot_service.py`
 - `cloudflare-spike/src/worker.py`, `cloudflare-spike/src/bot_service_client.py`, `cloudflare-spike/src/d1_session_interface.py`, `cloudflare-spike/wrangler.jsonc`
 
 ## Progress since the 2026-11-27 audit
@@ -143,4 +143,4 @@ No Cloudflare deployment, production secrets, DNS, OAuth redirect changes or tra
 
 ## Route-inventory refresh (2026-12-16)
 
-The 2026-11-28 operation counts above are superseded by [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md), audited against `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`. The current app factory registers five route modules with 49 unique BotService operations; the isolated Worker Fetch adapter and capability allowlist cover 23 of those method names. The current repository does not contain or register the older `web/rest_api.py` mobile API module. Recheck that route surface before using the historical migration plan for cutover planning.
+The 2026-11-28 operation counts above are superseded by [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md), audited against `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`. The current app factory registers five route modules with 49 unique BotService operations; the isolated Worker Fetch adapter and capability allowlist cover 23 of those method names. The current repository does not contain or register the older `web/rest_api.py` mobile API module. Recheck that route surface before using the historical migration plan for cutover planning. Mobile REST parity remains an unverified migration requirement, not a current registered route surface.
