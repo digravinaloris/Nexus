@@ -75,7 +75,7 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 3. **Add remaining operations only after authorization review.** Dashboard writes, moderation, verification, public security flows, and webhook delivery require actor identity, bot-side permission checks, idempotency where applicable, audit records, and stable errors.
 3. **Implement production server-side OAuth sessions.** Reuse the proven primitives only after adapting them to production configuration, cookie policy, key provisioning/rotation, migrations, backup/restore, and outage handling. This is a security release blocker.
 4. **Separate web and bot runtime configuration.** Add a separately testable Worker app entry point and explicit dependency allowlist without changing the current Render startup path.
-5. **Prove route and asset parity.** Test OAuth, dashboard permissions/actions, appeals, verification, GitHub webhook, and every mobile API route; inventory templates, static assets, cache rules, and redirects.
+5. **Prove route and asset parity.** Test OAuth, dashboard permissions/actions, appeals, verification, and GitHub webhook; inventory templates, static assets, cache rules, and redirects. The mobile REST API was removed by PR #624 and is excluded from current migration parity.
 6. **Complete release readiness.** Document bindings/environment variables, secrets rotation, monitoring, backups, rollback, and operator steps. Only then request separate approval for Cloudflare resource creation or production cutover.
 
 ## Non-goals and safety constraints
@@ -85,7 +85,7 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 - Do not move the Discord Gateway bot into a request-scoped Worker.
 - Do not connect a Worker directly to MongoDB Atlas through PyMongo.
 - Do not treat the isolated spike's test keys, D1 schema, or session implementation as production-ready.
-- Preserve existing route paths, mobile API contracts, authorization checks, CSRF behavior, and private-response cache controls.
+- Preserve currently supported route paths, authorization checks, CSRF behavior, and private-response cache controls. Mobile REST API contracts were retired by PR #624 and are not a migration gate.
 
 ## Audit evidence
 
