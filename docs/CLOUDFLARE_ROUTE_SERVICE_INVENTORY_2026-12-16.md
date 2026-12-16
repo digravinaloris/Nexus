@@ -16,7 +16,7 @@ At this baseline, `web/app_factory.py` registers route modules from:
 
 The app factory conditionally registers the separate internal BotService dispatch endpoint only when all of its explicit service, keyring, and nonce-store inputs are provided. That endpoint is not part of the user-facing route inventory below.
 
-The repository tree does not contain `web/rest_api.py`, and the app factory does not register a separate mobile REST API module. Older migration documents that describe a current `/api/*` mobile surface must be rechecked before they are used for migration planning.
+The repository tree does not contain `web/rest_api.py`, and the app factory does not register a separate mobile REST API module. PR [#624](https://github.com/digravinaloris/Nexus/pull/624) deliberately removed the Nexus-side mobile REST integration, API-key management, related documentation, and tests; do not treat mobile REST parity as a current migration requirement.
 
 ## Current route-to-service counts
 
