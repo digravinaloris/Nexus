@@ -21,6 +21,26 @@ routes = Routes()
 GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
+GOOGLE_ACCOUNT_NO_STORE_PATHS = frozenset({
+    "/account",
+    "/account/google/link",
+    "/account/google/callback",
+    "/account/google/unlink",
+    "/login/google",
+})
+
+
+def install_account_no_store_policy(app):
+    """Keep OAuth/account pages out of shared caches."""
+    @app.after_request
+    def no_store_account_pages(response):
+        if request.path in GOOGLE_ACCOUNT_NO_STORE_PATHS:
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
+
+
 
 def _google_config():
     return tuple(
