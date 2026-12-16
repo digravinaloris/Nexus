@@ -125,6 +125,7 @@ def create_web_app(
 
     web_auth.routes.register(app)
     web_public.routes.register(app)
+    web_public.install_static_asset_cache_policy(app)
     web_dashboard.routes.register(app)
     web_verify.routes.register(app)
     github_webhook.routes.register(app)
@@ -163,12 +164,6 @@ def create_web_app(
             "Content-Security-Policy",
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
-        if request.endpoint == "static_nexus_css":
-            asset_version = app.config.get("STATIC_ASSET_VERSION")
-            if asset_version and request.args.get("v") == asset_version:
-                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-            else:
-                response.headers["Cache-Control"] = "public, max-age=3600"
         if (
             request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
