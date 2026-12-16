@@ -117,7 +117,7 @@ def reject_nonlocal_spike_routes():
         not local_test_route_allowed(request.path, env)
         or (
             is_local_test_path(request.path)
-            and not is_loopback_test_host(request.host)
+            and not is_loopback_test_host(request.environ.get("SERVER_NAME"))
         )
     ):
         return jsonify({"error": "not found"}), 404
