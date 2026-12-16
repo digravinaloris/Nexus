@@ -178,11 +178,8 @@ class GitHubUpdates(commands.Cog):
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except Exception:
-            # Release the claim only if it still belongs to this failed send.
-            self.state().update_one(
-                {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
-                {"$unset": {"pending_release_id": ""}},
-            )
+            # Discord may have accepted the message even if its response was lost.
+            # Keep the claim so polling or a retried webhook cannot announce it twice.
             raise
         self.state().update_one(
             {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
@@ -318,14 +315,14 @@ class GitHubUpdates(commands.Cog):
         }
         await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
 
-    @updates.command(name="resend", description="Force-resend the latest GitHub release announcement")
+    @app_commands.command(name="resend", description="Force-resend the latest GitHub release announcement")
     async def resend_latest(self, interaction: discord.Interaction, confirm: bool = False):
         if not await self.owner_and_home_server(interaction):
             return
         if not confirm:
             await interaction.response.send_message(
                 "⚠️ This will post the latest release again, even if it was already announced. "
-                "Run /updates resend with confirm: True to continue.",
+                "Run /resend with confirm: True to continue.",
                 ephemeral=True,
             )
             return
@@ -377,8 +374,20 @@ class GitHubUpdates(commands.Cog):
             await interaction.response.send_message("GitHub release announcements are not configured.", ephemeral=True)
             return
         channel = interaction.guild.get_channel(int(state["channel_id"]))
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(int(state["channel_id"]))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
+        if (
+            not isinstance(channel, discord.TextChannel)
+            or channel.guild.id != int(state["guild_id"])
+        ):
+            channel_label = "configured channel is missing or inaccessible"
+        else:
+            channel_label = channel.mention
         await interaction.response.send_message(
-            f"📡 GitHub announcements: {channel.mention if channel else 'configured channel is missing'}\n"
+            f"📡 GitHub announcements: {channel_label}\n"
             f"Last announced release: **{state.get('last_release_tag', 'Not yet recorded')}**",
             ephemeral=True,
         )

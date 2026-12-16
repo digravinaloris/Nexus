@@ -17,7 +17,14 @@ RELEASE_PATH_RE = re.compile(r"^/digravinaloris/Nexus/releases/(?:tag/)?[^/]+$")
 
 
 def verify_signature(raw_body, signature, secret):
-    if not isinstance(signature, str) or not signature.startswith("sha256="):
+    if not isinstance(secret, str) or not secret:
+        return False
+    if (
+        not isinstance(signature, str)
+        or len(signature) != 71
+        or not signature.startswith("sha256=")
+        or re.fullmatch(r"sha256=[a-f0-9]{64}", signature) is None
+    ):
         return False
     expected = "sha256=" + hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
@@ -46,14 +53,16 @@ def validate_release(payload):
         return None
     try:
         parsed_url = urlsplit(url)
+        parsed_port = parsed_url.port
     except ValueError:
+        # urlsplit().port raises for malformed or out-of-range ports.
         return None
     if (
         parsed_url.scheme != "https"
         or parsed_url.hostname != "github.com"
         or parsed_url.username is not None
         or parsed_url.password is not None
-        or parsed_url.port not in (None, 443)
+        or parsed_port not in (None, 443)
         or parsed_url.query
         or parsed_url.fragment
         or not RELEASE_PATH_RE.fullmatch(parsed_url.path)
