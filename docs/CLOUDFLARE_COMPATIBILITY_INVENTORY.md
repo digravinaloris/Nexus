@@ -29,7 +29,7 @@ The route list below is based on the Flask route decorators in the current modul
 | `web/auth.py` | `/login`, `/callback`, `/logout` | Discord OAuth, state/session storage, guild membership/permission checks |
 | `web/dashboard.py` | `/dashboard`, guild dashboard, settings, features, AutoMod, permissions, API key rotation, presence, calendar, templates, audit exports, cases and appeals | Authenticated guild reads, permission checks, config CRUD, moderation, audit and export services |
 | `web/verify.py` | `/verify/<token>` | Turnstile verification, challenge state, member lookup and role grant |
-| `web/rest_api.py` | `/api/health`, guilds, stats, config, lock/unlock, broadcast, member moderation, warnings, channels, roles, members, audit, cases, appeals, features and FAQ | Versioned mobile API auth, guild/member reads, Discord actions, Mongo-backed records |
+| Mobile REST API | No `web/rest_api.py` module or separately registered `/api/*` mobile routes exist on baseline `782ef67a117ba14a3f37a57d805833dced5ea11c`. See [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md) for the five registered route modules and current BotService operations. | Historical mobile API parity remains a migration requirement to resolve explicitly; it is not part of the current registered route surface. |
 | `web/github_webhook.py` | `/webhooks/github/releases` | Bounded request body, GitHub signature verification, idempotent release notification |
 | `web/csrf.py` | CSRF protection registration | Worker-compatible session/CSRF behavior and regression tests |
 
@@ -41,7 +41,7 @@ The route list below is based on the Flask route decorators in the current modul
 - `bridge.run_coroutine` uses `asyncio.run_coroutine_threadsafe(..., core.bot.loop)` and blocks for the result.
 - `main.py` imports both bot-specific and web-specific packages and currently owns the shared process lifecycle.
 - Flask sessions use `FLASK_SECRET_KEY`; secure, HttpOnly and SameSite=Lax cookies are configured. CSRF protection and security headers are registered centrally.
-- The mobile API is not a standalone stateless API today: handlers use bot guild/member/channel state and perform live Discord actions.
+- Historical mobile API notes below describe intended compatibility work; they do not establish that those routes currently exist. The current route-to-service baseline is documented in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md).
 
 ## Required service boundary
 
