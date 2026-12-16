@@ -25,11 +25,18 @@ def _role_ids_from_menu(menu):
         raw_id = item.get("role_id")
         if isinstance(raw_id, bool):
             return None
-        try:
+        if isinstance(raw_id, int):
+            role_id = raw_id
+        elif (
+            isinstance(raw_id, str)
+            and raw_id.isascii()
+            and raw_id.isdecimal()
+            and len(raw_id) <= 20
+        ):
             role_id = int(raw_id)
-        except (TypeError, ValueError):
+        else:
             return None
-        if role_id <= 0:
+        if not 1 <= role_id <= (2**64 - 1):
             return None
         role_ids.add(role_id)
     return role_ids or None
@@ -40,10 +47,15 @@ def _selected_role_ids(values):
         return None
     selected = set()
     for value in values:
-        if not isinstance(value, str) or not value.isdecimal():
+        if (
+            not isinstance(value, str)
+            or not value.isascii()
+            or not value.isdecimal()
+            or len(value) > 20
+        ):
             return None
         role_id = int(value)
-        if role_id <= 0:
+        if not 1 <= role_id <= (2**64 - 1):
             return None
         selected.add(role_id)
     return selected
