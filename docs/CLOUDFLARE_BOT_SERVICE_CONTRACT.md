@@ -163,7 +163,7 @@ Do not assume Cloudflare Worker memory is durable or shared across isolates. Ses
 
 ## Guild configuration snapshot security gate (PRs #328-#329)
 
-The raw `api_config_snapshot(guild_id)` method remains an in-process integration detail and must not be forwarded to the Worker. PR #328 introduced the dedicated `api_rest_config_snapshot(guild_id)` projection and switched the mobile REST config, feature-list and guild-stats routes to it.
+The raw `api_config_snapshot(guild_id)` method remains an in-process integration detail and must not be forwarded to the Worker. PR #328 introduced the dedicated `api_rest_config_snapshot(guild_id)` projection for the historical mobile REST config, feature-list, and guild-stats routes. Those routes are not registered in the current `main` baseline; current route coverage is recorded in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md).
 
 ### Implemented boundary
 
@@ -184,7 +184,7 @@ The new REST DTO and signed transport are implemented, but this does not establi
 
 ## Per-guild API-key authentication boundary (2026-11-28)
 
-PR #452 adds a narrowly scoped `api_authenticate_key(provided_key, guild_id=None)` operation to both the Cloudflare Worker Fetch client and the signed internal dispatch allowlist. This is transport support only: the production Flask REST route has not been switched to the Worker adapter, and the internal endpoint remains disabled by default.
+PR #452 adds a narrowly scoped `api_authenticate_key(provided_key, guild_id=None)` operation to both the Cloudflare Worker Fetch client and the signed internal dispatch allowlist. This is transport support only: no mobile REST route is registered in the current baseline, and the internal endpoint remains disabled by default.
 
 The historical route contract in `web/rest_api.py` checked the optional master API key in the trusted server-side web process before delegating per-guild key verification to the BotService. That source module is absent and no mobile REST routes are registered on baseline `782ef67a117ba14a3f37a57d805833dced5ea11c`; current route coverage is listed in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md). If this mobile API remains in migration scope, its active contract and source must be recovered before implementation. The historical BotService behavior compared caller-supplied keys with configured guild keys using `secrets.compare_digest` and returned only the matching guild ID.
 
