@@ -55,6 +55,18 @@ Only use this manual recovery when a delivery remains stuck:
 
 If you cannot establish whether Discord already received the message, do not clear the claim. Investigate logs and channel history first; duplicate prevention takes priority over an automatic retry.
 
+## 7. Recover a stuck release-level claim
+
+A Discord send can succeed even when its response is lost. In that case, `bot_state` may retain a `pending_release_id`, which blocks `/updates check` and `/resend` for that release. This is separate from the GitHub delivery claim above.
+
+Only recover this state after **all** Nexus bot/web processes are stopped and you have checked the configured Discord channel for the exact release tag. In the Nexus bot database, match the exact state record using `_id: "github_release_announcements"`, its `guild_id`, and the `pending_release_id`. Apply exactly one of these updates and confirm it matched one document:
+
+- If the announcement **is present**, set `last_release_id` to that release ID, set `last_release_tag` to its tag, set `last_announcement_confirmed: true`, and unset `pending_release_id`. Restart Nexus; do not retry that release.
+- If the announcement **is absent**, unset only `pending_release_id`. Restart Nexus and run `/updates check` once, then confirm the release appears once.
+
+Do not clear the claim if Discord history or logs cannot establish whether the message was sent.
+
+
 Useful links:
 - [GitHub webhook delivery documentation](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks)
 - [Nexus release webhook implementation](https://github.com/digravinaloris/Nexus/blob/main/web/github_webhook.py)
