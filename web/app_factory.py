@@ -128,6 +128,7 @@ def create_web_app(
 
     web_auth.routes.register(app)
     web_account.routes.register(app)
+    web_account.install_account_no_store_policy(app)
     web_public.routes.register(app)
     web_dashboard.routes.register(app)
     web_verify.routes.register(app)
@@ -168,7 +169,7 @@ def create_web_app(
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
         if (
-            request.path in {"/login", "/login/discord", "/callback", "/logout", "/account", "/account/google/link", "/account/google/callback", "/account/google/unlink", "/login/google"}
+            request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
             or request.path.startswith(("/dashboard/", "/appeal/", "/verify/", "/admin/kill-switch/"))
         ):
