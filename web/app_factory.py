@@ -7,8 +7,21 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 from flask import Flask, get_flashed_messages, jsonify, request
+from werkzeug.exceptions import ServiceUnavailable
 
 from localization.i18n import current_lang, current_theme, t
+
+
+class _UnavailableWorkerBotService:
+    """Fail closed when a Worker app is built without its remote BotService."""
+
+    def __getattr__(self, _method_name):
+        def unavailable(*_args, **_kwargs):
+            raise ServiceUnavailable("Worker BotService is not configured")
+
+        return unavailable
+
+
 from web import auth as web_auth
 from web import dashboard as web_dashboard
 from web import github_webhook
@@ -196,9 +209,9 @@ def create_cloudflare_web_app(
             "create_cloudflare_web_app always requires server-side sessions"
         )
     if bot_service is None:
-        raise RuntimeError(
-            "A Worker BotService must be injected; in-process fallback is disabled"
-        )
+        # Keep factory/session-only use possible, but make every bot-dependent
+        # request fail with 503 instead of importing the in-process adapter.
+        bot_service = _UnavailableWorkerBotService()
     app = create_web_app(
         session_interface=session_interface,
         bot_service=bot_service,
