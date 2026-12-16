@@ -7,10 +7,10 @@ Move the complete Nexus web experience to Cloudflare, including the public websi
 ## Current architecture
 
 - Flask application and Discord bot are started together from `main.py`.
-- Flask routes are split across `web/auth.py`, `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, and `web/github_webhook.py`.
-- Web route modules (dashboard, REST API, public, verification, OAuth, and GitHub webhook) use the transport-neutral `BotService` interface; they do not import the Discord client, bot runtime, BSON, or PyMongo directly.
+- On baseline `782ef67a117ba14a3f37a57d805833dced5ea11c`, `web/app_factory.py` registers `web/auth.py`, `web/public.py`, `web/dashboard.py`, `web/verify.py`, and `web/github_webhook.py`. No `web/rest_api.py` module or separate mobile REST route registration is present.
+- The registered web route modules use the transport-neutral `BotService` interface; they do not import the Discord client, bot runtime, BSON, or PyMongo directly. Mobile REST API compatibility remains in the migration goal, but its current source and route registration are absent and must be confirmed as a product requirement before porting.
 - The current `InProcessBotService` adapter still owns the legacy integration: it reads `core.bot` / `core.col`, imports `discord.py`, accesses storage helpers, and uses `bridge.run_coroutine` for operations on the bot's long-lived asyncio loop.
-- The mobile API and dashboard therefore remain operationally coupled to the bot process through that adapter, even though the route layer is separated from those implementation details.
+- The dashboard remains operationally coupled to the bot process through that adapter, even though its route layer is separated from those implementation details. The current mobile API deployment status is not established by this repository baseline.
 - Calendar event IDs now cross the web/service boundary as hexadecimal strings; BSON `ObjectId` parsing stays in the persistence layer.
 - The Flask app currently relies on server-side Python dependencies and templates from the repository.
 
