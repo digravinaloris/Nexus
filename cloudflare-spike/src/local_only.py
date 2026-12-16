@@ -25,7 +25,8 @@ def is_loopback_test_host(host):
         if authority.startswith(name + ":"):
             port = authority[len(name) + 1:]
             return port.isascii() and port.isdecimal() and 1 <= int(port) <= 65535
-    if authority == "[::1]":
+    # urlsplit(...).hostname returns the IPv6 literal without brackets.
+    if authority == "::1" or authority == "[::1]":
         return True
     if authority.startswith("[::1]:"):
         port = authority[len("[::1]:"):]
