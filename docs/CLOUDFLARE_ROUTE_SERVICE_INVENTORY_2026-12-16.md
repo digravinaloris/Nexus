@@ -65,6 +65,14 @@ The 24 route-used names absent from `SignedHttpBotService` are:
 
 `api_accept_appeal`, `api_get_appeal`, `api_grant_verified`, `api_handle_github_release`, `api_log_dashboard_action`, `api_notify_appeal_result`, `api_post_appeal_for_review`, `api_record_audit`, `api_update_config`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_global_lock_state`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `public_submit_ban_appeal`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
 
+## Suggested next contract slice: public appeal submission
+
+The current public appeal POST route in `web/public.py` reads the full record through `api_get_appeal(token)`, atomically submits user text through `public_submit_ban_appeal(...)`, then passes the full record and text to `api_post_appeal_for_review(...)`. The Worker Fetch client correctly exposes none of these methods.
+
+Do not transport `api_get_appeal` or accept a caller-supplied appeal record for review delivery. A future narrow operation should accept only a validated bearer token and bounded appeal text, then on the bot host load the authoritative record, verify its pending state, atomically transition it to submitted, and perform the existing best-effort review-channel notification from that authoritative record. The transition winner should be the only request that triggers notification, so retries cannot post duplicates. Preserve the current page's generic unknown-token response and best-effort notification behavior.
+
+The remote result should be an exact minimal DTO containing only the public case ID and submission outcome; do not return the appeal token, user ID, guild ID, ban reason, submitted text, raw database fields, or notification error details. Before routing this through Worker Fetch, define token validation, body/response limits, rate-limit ownership, race/retry semantics, signed-request authorization, and contract/regression coverage across the in-process adapter, signed endpoint/client, and Worker capability allowlist.
+
 ## Limits and next step
 
 - Counts describe direct method-name references in the five registered route modules at the stated commit. They do not prove that the DTOs, authorization decisions, or side effects are equivalent across adapters.
