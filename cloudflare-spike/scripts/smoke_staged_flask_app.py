@@ -98,9 +98,9 @@ class StagedFlaskApplicationSmokeTests(unittest.TestCase):
         response = self.client.get("/status")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"All systems operational", response.data)
-        self.assertIn(b"12 servers", response.data)
-        self.assertIn(b"31ms latency", response.data)
-        self.assertIn(b"Up 3h 12m", response.data)
+        self.assertIn(b"Servers</span><strong>12</strong>", response.data)
+        self.assertIn(b"Latency</span><strong>31<small>ms</small></strong>", response.data)
+        self.assertIn(b"Uptime</span><strong>3h 12m</strong>", response.data)
 
     def test_staged_favicon_is_served(self):
         response = self.client.get("/favicon.ico")

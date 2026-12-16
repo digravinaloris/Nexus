@@ -1,4 +1,5 @@
 """Tests for the in-memory AutoMod and anti-raid checks."""
+from collections import OrderedDict
 from types import SimpleNamespace
 
 from services import automod_checks
@@ -52,3 +53,40 @@ def test_join_name_pattern_and_invite_detection(monkeypatch):
 
     assert automod_checks.check_invite_link("Join discord.gg/example") is True
     assert automod_checks.check_invite_link("No invite here") is False
+
+
+def test_trackers_evict_oldest_identity_when_key_limit_is_reached(monkeypatch):
+    monkeypatch.setattr(automod_checks, "MAX_TRACKED_KEYS", 2)
+    monkeypatch.setattr(automod_checks, "_recent_messages", OrderedDict())
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 400.0)
+    cfg = {"automod_spam_count": 5, "automod_spam_window": 10}
+
+    automod_checks.check_spam(1, 1, cfg)
+    automod_checks.check_spam(1, 2, cfg)
+    automod_checks.check_spam(1, 3, cfg)
+
+    assert list(automod_checks._recent_messages) == [(1, 2), (1, 3)]
+
+
+def test_tracker_event_history_is_capped_without_changing_detection(monkeypatch):
+    monkeypatch.setattr(automod_checks, "MAX_TRACKED_EVENTS", 2)
+    monkeypatch.setattr(automod_checks, "_recent_messages", OrderedDict())
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 500.0)
+    cfg = {"automod_spam_count": 1, "automod_spam_window": 10}
+
+    assert automod_checks.check_spam(2, 1, cfg) is False
+    assert automod_checks.check_spam(2, 1, cfg) is True
+    assert automod_checks.check_spam(2, 1, cfg) is True
+    assert len(automod_checks._recent_messages[(2, 1)]) == 2
+
+
+def test_join_name_tracker_event_history_is_capped(monkeypatch):
+    monkeypatch.setattr(automod_checks, "MAX_TRACKED_EVENTS", 2)
+    monkeypatch.setattr(automod_checks, "_recent_join_names", OrderedDict())
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 600.0)
+
+    automod_checks.record_join_name_and_check_pattern(3, "member-one")
+    automod_checks.record_join_name_and_check_pattern(3, "member-two")
+    automod_checks.record_join_name_and_check_pattern(3, "member-three")
+
+    assert len(automod_checks._recent_join_names[3]) == 2

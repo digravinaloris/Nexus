@@ -1,8 +1,13 @@
 {% extends "_layout.html" %}
 {% block content %}
-<div class="wrap" style="max-width:480px; margin:60px auto;">
-  <div class="eyebrow">Ban Appeal</div>
-  <h1>{{ title }}</h1>
-  <p class="lead">{{ message }}</p>
-</div>
+<main class="public-status-page">
+  <div class="public-page-brand"><span class="public-brand-mark">N</span><span>Nexus</span></div>
+  <section class="public-page-card public-result-card" aria-labelledby="appeal-status-title">
+    <div class="public-page-eyebrow">BAN APPEAL</div>
+    <div class="public-result-mark" aria-hidden="true">i</div>
+    <h1 id="appeal-status-title">{{ title }}</h1>
+    <p class="public-page-lead">{{ message }}</p>
+  </section>
+  <p class="public-page-footer">Nexus · Discord server management</p>
+</main>
 {% endblock %}

@@ -221,7 +221,6 @@ def mock_internal_bot_service():
             "spike-api-health-malformed",
             "spike-channels-malformed",
             "spike-roles-malformed",
-            "spike-dashboard-calendar-duplicate",
             "spike-dashboard-roles-duplicate",
             "spike-dashboard-settings-duplicate",
             "spike-config-nonfinite",
@@ -356,17 +355,6 @@ def mock_internal_bot_service():
             "action": "Banned member",
             "details": "spam",
             "timestamp": "2026-11-28T09:30:00Z",
-        }],
-        "dashboard_calendar_has_duplicate_event": False,
-        "dashboard_calendar_upcoming_events": [{
-            "_id": "0123456789abcdef01234567",
-            "guild_id": "123",
-            "title": "Community event",
-            "description": "A safe event",
-            "role_id": "456",
-            "starts_at": "2026-12-01T18:00:00Z",
-            "timezone": "Europe/Paris",
-            "time_set": True,
         }],
         "dashboard_sanction_types_snapshot": ["ban", "kick", "mute", "warn"],
         "dashboard_overview_snapshot": {
@@ -578,19 +566,6 @@ def mock_internal_bot_service():
             oversized = dict(results[method][0])
             oversized["details"] = "x" * 1000
             return jsonify({"ok": True, "result": [oversized] * 100})
-        return jsonify({"ok": True, "result": results[method]})
-    if method == "dashboard_calendar_has_duplicate_event" and args == ["123", "Community event", "2026-11-28T12:00:00+00:00"]:
-        if key_id == "spike-calendar-duplicate-malformed":
-            return jsonify({"ok": True, "result": "false"})
-        return jsonify({"ok": True, "result": results[method]})
-    if method == "dashboard_calendar_upcoming_events" and args == ["123", "2026-11-28T12:00:00+00:00", 10]:
-        if key_id == "spike-dashboard-calendar-malformed":
-            malformed = dict(results[method][0])
-            malformed["role_id"] = "not-decimal"
-            return jsonify({"ok": True, "result": [malformed]})
-        if key_id == "spike-dashboard-calendar-duplicate":
-            duplicate = dict(results[method][0])
-            return jsonify({"ok": True, "result": [duplicate, duplicate]})
         return jsonify({"ok": True, "result": results[method]})
     if method == "dashboard_overview_snapshot" and args in (["123"], ["123", "789"], ["123", None]):
         if key_id == "spike-dashboard-overview-malformed":
@@ -986,34 +961,6 @@ def exercise_fetch_bot_service_client(method):
             invalid_client.api_audit_snapshot("123", limit=10)
         elif method == "api_audit_snapshot_invalid_args":
             try: client.api_audit_snapshot("not-decimal", limit=10)
-            except ValueError: result = {"rejected": True}
-            else: result = {"rejected": False}
-        elif method == "dashboard_calendar_has_duplicate_event":
-            from datetime import datetime, timezone
-            result = client.dashboard_calendar_has_duplicate_event("123", "Community event", datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc))
-        elif method == "dashboard_calendar_has_duplicate_event_invalid":
-            invalid_client = CloudflareFetchBotService(base_url="http://127.0.0.1:8787", key_id="spike-calendar-duplicate-malformed", secret=_test_bot_service_secret(), allow_local_http=True)
-            from datetime import datetime, timezone
-            invalid_client.dashboard_calendar_has_duplicate_event("123", "Community event", datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc))
-        elif method == "dashboard_calendar_has_duplicate_event_invalid_args":
-            from datetime import datetime
-            try: client.dashboard_calendar_has_duplicate_event("not-decimal", "Community event", datetime(2026, 11, 28))
-            except ValueError: result = {"rejected": True}
-            else: result = {"rejected": False}
-        elif method == "dashboard_calendar_upcoming_events":
-            from datetime import datetime, timezone
-            result = client.dashboard_calendar_upcoming_events("123", datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc), limit=10)
-        elif method == "dashboard_calendar_upcoming_events_invalid":
-            invalid_client = CloudflareFetchBotService(base_url="http://127.0.0.1:8787", key_id="spike-dashboard-calendar-malformed", secret=_test_bot_service_secret(), allow_local_http=True)
-            from datetime import datetime, timezone
-            invalid_client.dashboard_calendar_upcoming_events("123", datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc), limit=10)
-        elif method == "dashboard_calendar_upcoming_events_duplicate":
-            invalid_client = CloudflareFetchBotService(base_url="http://127.0.0.1:8787", key_id="spike-dashboard-calendar-duplicate", secret=_test_bot_service_secret(), allow_local_http=True)
-            from datetime import datetime, timezone
-            invalid_client.dashboard_calendar_upcoming_events("123", datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc), limit=10)
-        elif method == "dashboard_calendar_upcoming_events_invalid_args":
-            from datetime import datetime
-            try: client.dashboard_calendar_upcoming_events("not-decimal", datetime(2026, 11, 28))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "dashboard_overview_snapshot":

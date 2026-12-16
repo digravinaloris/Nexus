@@ -90,9 +90,9 @@ def main():
         status == 200
         and headers.get("Content-Type", "").startswith("text/html")
         and "All systems operational" in html
-        and "12 servers" in html
-        and "31ms latency" in html
-        and "Up 3h 12m" in html,
+        and '<span>Servers</span><strong>12</strong>' in html
+        and '<span>Latency</span><strong>31<small>ms</small></strong>' in html
+        and '<span>Uptime</span><strong>3h 12m</strong>' in html,
         "Real Nexus Flask /status page did not render the signed BotService snapshot",
     )
 
@@ -457,7 +457,7 @@ def main():
     # Exercise the actual production OAuth handlers over the real D1 session
     # adapter. The local-only transport returns deterministic Discord responses;
     # no external OAuth request or real credential is used by this smoke test.
-    login_status, login_headers, _ = call("/login")
+    login_status, login_headers, _ = call("/login/discord")
     require(login_status == 302, f"Real Flask OAuth login did not redirect: {login_status}")
     authorize = urlparse(login_headers.get("Location", ""))
     authorize_query = parse_qs(authorize.query)
@@ -481,7 +481,7 @@ def main():
     )
     require(
         callback_status == 302
-        and callback_headers.get("Location", "").endswith("/dashboard"),
+        and callback_headers.get("Location", "").endswith("/login"),
         f"Real D1-backed OAuth callback did not authenticate successfully: {callback_status}",
     )
     authenticated_cookie = SimpleCookie()

@@ -1,6 +1,8 @@
 """Owner-only GitHub release announcements, delivered as plain Discord messages."""
 import asyncio
+import os
 import re
+import time
 from urllib.parse import urlsplit
 
 import discord
@@ -14,19 +16,40 @@ STATE_ID = "github_release_announcements"
 MAX_DISCORD_MESSAGE_LENGTH = 2000
 
 
+class GitHubRateLimitError(RuntimeError):
+    """Raised when GitHub refuses release lookups because the API quota is exhausted."""
+
+
 def fetch_latest_release():
     """Fetch the latest published, non-draft, non-prerelease GitHub release."""
-    response = requests.get(
-        RELEASE_API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "Nexus-Discord-Bot",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-        timeout=10,
-    )
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Nexus-Discord-Bot",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    # Authenticated requests have a much higher GitHub API quota than requests
+    # made from a shared hosting IP. The token is optional for local installs.
+    token = os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    response = requests.get(RELEASE_API, headers=headers, timeout=10)
     if response.status_code == 404:
         return None
+    if response.status_code in {403, 429}:
+        response_headers = getattr(response, "headers", {}) or {}
+        remaining = str(response_headers.get("X-RateLimit-Remaining", ""))
+        message = "GitHub API rate limit exceeded" if response.status_code == 429 or remaining == "0" else "GitHub refused the release lookup (HTTP 403)"
+        reset = response_headers.get("X-RateLimit-Reset")
+        try:
+            reset_at = int(reset)
+        except (TypeError, ValueError):
+            reset_at = 0
+        if reset_at > int(time.time()):
+            wait_minutes = max(1, (reset_at - int(time.time()) + 59) // 60)
+            message += f". Try again in about {wait_minutes} minute(s)"
+        if not token:
+            message += ". Configure GITHUB_TOKEN on the bot host to use the authenticated API quota"
+        raise GitHubRateLimitError(message)
     response.raise_for_status()
     release = response.json()
     if not isinstance(release, dict):
@@ -115,25 +138,39 @@ class GitHubUpdates(commands.Cog):
             return False
         return True
 
-    async def post_release(self, guild_id, channel_id, release):
+    async def post_release(self, guild_id, channel_id, release, *, force=False):
         guild = self.bot.get_guild(int(guild_id))
         channel = guild.get_channel(int(channel_id)) if guild else None
-        if channel is None or not isinstance(channel, discord.TextChannel):
-            return False
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(int(channel_id))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                return "channel_unavailable"
+        if (
+            not isinstance(channel, discord.TextChannel)
+            or channel.guild.id != int(guild_id)
+        ):
+            return "channel_unavailable"
 
         # Atomically claim this release before sending: webhook and polling can run
         # concurrently, so a read-then-send-then-write check can double announce.
         release_id = str(release["id"])
+        claim_query = {
+            "_id": STATE_ID,
+            "guild_id": str(guild_id),
+            "pending_release_id": {"$ne": release_id},
+        }
+        if not force:
+            claim_query["last_release_id"] = {"$ne": release_id}
         claim = self.state().update_one(
-            {"_id": STATE_ID, "guild_id": str(guild_id), "last_release_id": {"$ne": release_id}},
-            {"$set": {
-                "last_release_id": release_id,
-                "last_release_tag": release["tag_name"],
-                "last_release_published_at": release.get("published_at"),
-            }},
+            claim_query,
+            {"$set": {"pending_release_id": release_id}},
         )
         if getattr(claim, "matched_count", 0) != 1:
-            return False
+            current = self.state().find_one({"_id": STATE_ID, "guild_id": str(guild_id)}) or {}
+            if str(current.get("last_release_id", "")) == release_id:
+                return "already_announced"
+            return "already_pending"
 
         try:
             await channel.send(
@@ -143,11 +180,23 @@ class GitHubUpdates(commands.Cog):
         except Exception:
             # Release the claim only if it still belongs to this failed send.
             self.state().update_one(
-                {"_id": STATE_ID, "guild_id": str(guild_id), "last_release_id": release_id},
-                {"$set": {"last_release_id": ""}},
+                {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
+                {"$unset": {"pending_release_id": ""}},
             )
             raise
-        return True
+        self.state().update_one(
+            {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
+            {
+                "$set": {
+                    "last_release_id": release_id,
+                    "last_release_tag": release["tag_name"],
+                    "last_release_published_at": release.get("published_at"),
+                    "last_announcement_confirmed": True,
+                },
+                "$unset": {"pending_release_id": ""},
+            },
+        )
+        return "sent"
 
     async def poll_once(self):
         state = self.state().find_one({"_id": STATE_ID})
@@ -156,7 +205,12 @@ class GitHubUpdates(commands.Cog):
         release = await asyncio.to_thread(fetch_latest_release)
         if not release:
             return
-        if str(release["id"]) == str(state.get("last_release_id", "")):
+        release_id = str(release["id"])
+        if release_id == str(state.get("last_release_id", "")):
+            return
+        # The release current at setup is a baseline, not an announcement.
+        # Polling waits for a newer release; /updates check can still send it on demand.
+        if release_id == str(state.get("configured_release_id", "")):
             return
         await self.post_release(state["guild_id"], state["channel_id"], release)
 
@@ -166,7 +220,7 @@ class GitHubUpdates(commands.Cog):
             return False
         if str(release.get("id", "")) == str(state.get("last_release_id", "")):
             return False
-        return await self.post_release(state["guild_id"], state["channel_id"], release)
+        return await self.post_release(state["guild_id"], state["channel_id"], release) == "sent"
 
     async def scheduler(self):
         await self.bot.wait_until_ready()
@@ -184,20 +238,37 @@ class GitHubUpdates(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         try:
             release = await asyncio.to_thread(fetch_latest_release)
-        except Exception as exc:
-            await interaction.followup.send(f"❌ Couldn't contact GitHub: {str(exc)[:500]}", ephemeral=True)
+        except GitHubRateLimitError as exc:
+            await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
+            return
+        except Exception:
+            await interaction.followup.send("❌ GitHub is temporarily unavailable. Please try again later.", ephemeral=True)
             return
         if not release:
             await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
             return
+        existing = self.state().find_one({"_id": STATE_ID, "guild_id": str(interaction.guild_id)})
         self.state().update_one(
             {"_id": STATE_ID},
             {"$set": {
                 "guild_id": str(interaction.guild_id),
                 "channel_id": str(channel.id),
-                "last_release_id": str(release["id"]),
-                "last_release_tag": release["tag_name"],
-                "last_release_published_at": release.get("published_at"),
+                "configured_release_id": str(release["id"]),
+                # Older versions stored the setup baseline as if it had been sent.
+                # Clear that false positive unless a successful send was confirmed.
+                "last_release_id": (
+                    str(existing.get("last_release_id", ""))
+                    if existing and existing.get("last_announcement_confirmed")
+                    else ""
+                ),
+                "last_release_tag": (
+                    existing.get("last_release_tag", "Not yet announced")
+                    if existing and existing.get("last_announcement_confirmed")
+                    else "Not yet announced"
+                ),
+                "last_announcement_confirmed": bool(
+                    existing and existing.get("last_announcement_confirmed")
+                ),
             }},
             upsert=True,
         )
@@ -220,14 +291,82 @@ class GitHubUpdates(commands.Cog):
             if not release:
                 await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
                 return
-            sent = await self.post_release(state["guild_id"], state["channel_id"], release)
-        except Exception as exc:
-            await interaction.followup.send(f"❌ GitHub check failed: {str(exc)[:500]}", ephemeral=True)
+            result = await self.post_release(state["guild_id"], state["channel_id"], release)
+        except GitHubRateLimitError as exc:
+            await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
             return
-        await interaction.followup.send(
-            "✅ Latest release published." if sent else "❌ The configured channel is missing or unavailable.",
-            ephemeral=True,
-        )
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "❌ I can access the channel, but Discord denied permission to send messages. Check View Channel and Send Messages.",
+                ephemeral=True,
+            )
+            return
+        except discord.NotFound:
+            await interaction.followup.send("❌ The configured channel no longer exists.", ephemeral=True)
+            return
+        except discord.HTTPException:
+            await interaction.followup.send("❌ Discord rejected the announcement. Check the channel permissions and try again.", ephemeral=True)
+            return
+        except Exception:
+            await interaction.followup.send("❌ GitHub is temporarily unavailable. Please try again later.", ephemeral=True)
+            return
+        messages = {
+            "sent": "✅ Latest release published.",
+            "already_announced": "ℹ️ This release is already marked as announced, so I did not send a duplicate.",
+            "already_pending": "ℹ️ An announcement for this release is already in progress. Try again shortly.",
+            "channel_unavailable": "❌ The configured channel is unavailable. Check that it still exists and that I can view it.",
+        }
+        await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
+
+    @updates.command(name="resend", description="Force-resend the latest GitHub release announcement")
+    async def resend_latest(self, interaction: discord.Interaction, confirm: bool = False):
+        if not await self.owner_and_home_server(interaction):
+            return
+        if not confirm:
+            await interaction.response.send_message(
+                "⚠️ This will post the latest release again, even if it was already announced. "
+                "Run /updates resend with confirm: True to continue.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        state = self.state().find_one({"_id": STATE_ID, "guild_id": str(interaction.guild_id)})
+        if not state:
+            await interaction.followup.send("❌ Configure a channel first with /updates channel.", ephemeral=True)
+            return
+        try:
+            release = await asyncio.to_thread(fetch_latest_release)
+            if not release:
+                await interaction.followup.send("❌ No published GitHub release was found.", ephemeral=True)
+                return
+            result = await self.post_release(
+                state["guild_id"], state["channel_id"], release, force=True
+            )
+        except GitHubRateLimitError as exc:
+            await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
+            return
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "❌ Discord denied permission to send messages. Check View Channel and Send Messages.",
+                ephemeral=True,
+            )
+            return
+        except discord.NotFound:
+            await interaction.followup.send("❌ The configured channel no longer exists.", ephemeral=True)
+            return
+        except discord.HTTPException:
+            await interaction.followup.send("❌ Discord rejected the announcement. Check channel permissions and try again.", ephemeral=True)
+            return
+        except Exception:
+            await interaction.followup.send("❌ GitHub is temporarily unavailable. Please try again later.", ephemeral=True)
+            return
+        messages = {
+            "sent": "✅ Latest release resent successfully.",
+            "already_pending": "ℹ️ An announcement for this release is already in progress. Try again shortly.",
+            "channel_unavailable": "❌ The configured channel is unavailable. Check that it still exists and that I can view it.",
+            "already_announced": "ℹ️ This release is already announced.",
+        }
+        await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
 
     @updates.command(name="status", description="Show the automatic GitHub announcement configuration")
     async def status(self, interaction: discord.Interaction):

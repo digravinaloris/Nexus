@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Mapping, Optional
 
-from flask import Flask, request
+from flask import Flask, get_flashed_messages, jsonify, request
 
 from localization.i18n import current_lang, current_theme, t
 from web import auth as web_auth
@@ -15,7 +15,6 @@ from web import github_webhook
 from web import public as web_public
 from web import verify as web_verify
 from web.csrf import register_csrf
-from web.rest_api import bp as rest_api_bp
 
 
 def create_web_app(
@@ -59,7 +58,6 @@ def create_web_app(
         DISCORD_CLIENT_ID=runtime_env.get("DISCORD_CLIENT_ID", ""),
         DISCORD_CLIENT_SECRET=runtime_env.get("DISCORD_CLIENT_SECRET", ""),
         DISCORD_REDIRECT_URI=runtime_env.get("DISCORD_REDIRECT_URI", ""),
-        API_KEY=runtime_env.get("API_KEY"),
         TOTP_SECRET=runtime_env.get("TOTP_SECRET", ""),
         TURNSTILE_SITE_KEY=runtime_env.get("TURNSTILE_SITE_KEY", "").strip(),
         TURNSTILE_SECRET_KEY=runtime_env.get("TURNSTILE_SECRET_KEY", "").strip(),
@@ -123,7 +121,6 @@ def create_web_app(
             )
         )
 
-    app.register_blueprint(rest_api_bp)
     web_auth.routes.register(app)
     web_public.routes.register(app)
     web_dashboard.routes.register(app)
@@ -133,7 +130,26 @@ def create_web_app(
 
     @app.after_request
     def add_security_headers(response):
-        """Apply baseline browser security headers to every web response."""
+        """Apply browser security headers and support progressive dashboard saves."""
+        if (
+            request.method == "POST"
+            and request.path.startswith("/dashboard/")
+            and request.headers.get("X-Nexus-Async") == "1"
+            and response.status_code in {301, 302, 303, 307, 308}
+        ):
+            messages = get_flashed_messages(with_categories=True)
+            has_error = any(str(category).startswith("error") for category, _ in messages)
+            response = jsonify({
+                "ok": not has_error,
+                "messages": [
+                    {"category": category, "message": message}
+                    for category, message in messages
+                ],
+                "redirect": response.headers.get("Location"),
+            })
+            response.status_code = 422 if has_error else 200
+            response.headers["Cache-Control"] = "no-store"
+
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -146,7 +162,7 @@ def create_web_app(
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
         if (
-            request.path in {"/login", "/callback", "/logout"}
+            request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
             or request.path.startswith(("/dashboard/", "/appeal/", "/verify/", "/admin/kill-switch/"))
         ):

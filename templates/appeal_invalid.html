@@ -1,8 +1,13 @@
 {% extends "_layout.html" %}
 {% block content %}
-<div class="wrap" style="max-width:480px; margin:60px auto;">
-  <div class="eyebrow">Ban Appeal</div>
-  <h1>Link not found</h1>
-  <p class="lead">This appeal link is invalid.</p>
-</div>
+<main class="public-status-page">
+  <div class="public-page-brand"><span class="public-brand-mark">N</span><span>Nexus</span></div>
+  <section class="public-page-card public-result-card" aria-labelledby="appeal-invalid-title">
+    <div class="public-page-eyebrow">BAN APPEAL</div>
+    <div class="public-result-mark is-warning" aria-hidden="true">!</div>
+    <h1 id="appeal-invalid-title">Link not found</h1>
+    <p class="public-page-lead">This appeal link is invalid.</p>
+  </section>
+  <p class="public-page-footer">Nexus · Discord server management</p>
+</main>
 {% endblock %}

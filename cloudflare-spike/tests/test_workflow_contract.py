@@ -3,7 +3,7 @@
 from pathlib import Path
 
 
-WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "cloudflare-spike.yml"
+WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "cloudflare-spike.yml"
 
 
 def test_cloudflare_spike_workflow_exists_and_runs_for_main_prs_and_pushes():

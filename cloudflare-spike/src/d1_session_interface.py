@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import secrets
 import time
@@ -142,12 +141,11 @@ class D1SessionInterface(SessionInterface):
     @staticmethod
     def _fresh_oauth_state_timestamp(value, *, now):
         """Match the production OAuth helper's 10-minute state lifetime."""
-        return (
-            not isinstance(value, bool)
-            and isinstance(value, (int, float))
-            and math.isfinite(value)
-            and -_OAUTH_STATE_FUTURE_SKEW <= now - value <= _OAUTH_STATE_MAX_AGE
-        )
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        # Compare against bounded endpoints instead of converting arbitrary
+        # integers to float; math.isfinite(10**1000), for example, overflows.
+        return now - _OAUTH_STATE_MAX_AGE <= value <= now + _OAUTH_STATE_FUTURE_SKEW
 
     @staticmethod
     def _row_value(row, name):
@@ -171,7 +169,8 @@ class D1SessionInterface(SessionInterface):
         idle_expires_at = cls._row_integer(row, "idle_expires_at", minimum=1)
         revision = cls._row_integer(row, "revision", minimum=0)
         if (
-            expires_at <= created_at
+            created_at > now
+            or expires_at <= created_at
             or expires_at <= now
             or idle_expires_at <= now
             or idle_expires_at > expires_at
@@ -223,6 +222,8 @@ class D1SessionInterface(SessionInterface):
             or idle_expires_at > expires_at
         ):
             raise ValueError("session lifetime metadata is invalid")
+        if created_at > int(time.time()):
+            raise ValueError("session creation timestamp is in the future")
         session_hash = self._digest(sid)
         key_version = self.active_key_version
         nonce = secrets.token_bytes(12)

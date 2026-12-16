@@ -2,9 +2,14 @@
 {% block title %}{{ title }} · Nexus{% endblock %}
 {% block extra_head %}<meta name="referrer" content="no-referrer">{% endblock %}
 {% block content %}
-<div class="wrap" style="max-width:480px; margin:60px auto;">
-  <div class="eyebrow">Verification</div>
-  <h1>{{ title }}</h1>
-  <p class="lead">{{ message }}</p>
-</div>
+<main class="public-verify-page">
+  <div class="public-verify-brand"><span class="public-verify-mark">N</span><span>Nexus</span></div>
+  <section class="public-verify-card public-verify-result-card" aria-labelledby="verification-result-title">
+    <div class="public-verify-eyebrow">SERVER VERIFICATION</div>
+    <div class="public-verify-result-mark" aria-hidden="true">i</div>
+    <h1 id="verification-result-title">{{ title }}</h1>
+    <p class="public-verify-lead">{{ message }}</p>
+  </section>
+  <p class="public-verify-footer">Nexus · Secure server verification</p>
+</main>
 {% endblock %}

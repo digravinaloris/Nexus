@@ -44,7 +44,7 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
 
     def test_every_other_route_fails_closed(self):
         for endpoint in (
-            "dash_login", "dash_callback", "dash_home", "dash_guild_page",
+            "dash_login", "dash_login_discord", "dash_callback", "dash_home", "dash_guild_page",
             "health", "list_guilds", "ban_member_route", "verify_submit",
             "appeal_form_submit", "github_release_webhook", "static",
             "unknown_endpoint",

@@ -1,8 +1,13 @@
 {% extends "_layout.html" %}
 {% block content %}
-<div class="wrap" style="max-width:480px; margin:60px auto;">
-  <div class="eyebrow">Ban Appeal</div>
-  <h1>Appeal submitted</h1>
-  <p class="lead">Your appeal for case #{{ case_id }} has been sent to the server's staff team. You'll get a DM once it's reviewed.</p>
-</div>
+<main class="public-status-page">
+  <div class="public-page-brand"><span class="public-brand-mark">N</span><span>Nexus</span></div>
+  <section class="public-page-card public-result-card" aria-labelledby="appeal-done-title">
+    <div class="public-page-eyebrow">BAN APPEAL</div>
+    <div class="public-result-mark is-success" aria-hidden="true">✓</div>
+    <h1 id="appeal-done-title">Appeal submitted</h1>
+    <p class="public-page-lead">Your appeal for case #{{ case_id }} has been sent to the server's staff team. You'll get a DM once it's reviewed.</p>
+  </section>
+  <p class="public-page-footer">Nexus · Discord server management</p>
+</main>
 {% endblock %}

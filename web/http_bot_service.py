@@ -106,10 +106,8 @@ class SignedHttpBotService(BotService):
             "dashboard_config_snapshot": 1,
             "dashboard_public_templates_snapshot": 0,
             "dashboard_template_snapshot": 1,
-            "dashboard_calendar_has_duplicate_event": 3,
             "dashboard_presence_viewers": 1,
             "dashboard_presence_ping": 3,
-            "dashboard_calendar_upcoming_events": 3,
             "dashboard_audit_export_records": 1,
             "is_guild_owner": 2,
             "is_guild_admin": 2,
@@ -142,7 +140,7 @@ class SignedHttpBotService(BotService):
             if (not isinstance(args[0], str) or not args[0].isascii() or not 1 <= len(args[0]) <= 512
                 or (len(args) == 2 and not self._valid_guild_id(args[1]))):
                 raise ValueError("Invalid API key authentication arguments")
-        if method in {"guild_presence", "guild_name", "api_text_channels_snapshot", "api_roles_snapshot", "api_faq_snapshot", "api_members_snapshot", "api_guild_stats_snapshot", "dashboard_overview_snapshot", "dashboard_settings_snapshot", "dashboard_roles_snapshot", "dashboard_sanction_stats_snapshot", "dashboard_sanction_types_snapshot", "api_sanction_cases_snapshot", "dashboard_submitted_appeals_snapshot", "api_claim_appeal_by_case", "api_release_appeal_claim_by_case", "api_resolve_appeal_by_case", "api_audit_snapshot", "api_member_warnings", "api_warnlist_snapshot", "api_rest_config_snapshot", "dashboard_config_snapshot", "dashboard_calendar_upcoming_events", "dashboard_calendar_has_duplicate_event", "dashboard_presence_viewers", "dashboard_presence_ping", "is_guild_owner", "is_guild_admin"} and not self._valid_guild_id(args[0]):
+        if method in {"guild_presence", "guild_name", "api_text_channels_snapshot", "api_roles_snapshot", "api_faq_snapshot", "api_members_snapshot", "api_guild_stats_snapshot", "dashboard_overview_snapshot", "dashboard_settings_snapshot", "dashboard_roles_snapshot", "dashboard_sanction_stats_snapshot", "dashboard_sanction_types_snapshot", "api_sanction_cases_snapshot", "dashboard_submitted_appeals_snapshot", "api_claim_appeal_by_case", "api_release_appeal_claim_by_case", "api_resolve_appeal_by_case", "api_audit_snapshot", "api_member_warnings", "api_warnlist_snapshot", "api_rest_config_snapshot", "dashboard_config_snapshot", "dashboard_presence_viewers", "dashboard_presence_ping", "is_guild_owner", "is_guild_admin"} and not self._valid_guild_id(args[0]):
             raise ValueError("Invalid guild ID")
         if method in {"api_guild_stats_snapshot", "dashboard_overview_snapshot"} and len(args) == 2 and args[1] is not None and not (
             isinstance(args[1], str)
@@ -167,35 +165,6 @@ class SignedHttpBotService(BotService):
                 raise ValueError("Invalid dashboard presence heartbeat arguments")
         if method in {"is_guild_owner", "is_guild_admin"} and not self._valid_guild_id(args[1]):
             raise ValueError("Invalid user ID")
-        if method == "dashboard_calendar_upcoming_events":
-            if (
-                not isinstance(args[1], str)
-                or len(args[1]) > 64
-                or type(args[2]) is not int
-                or not 1 <= args[2] <= 50
-            ):
-                raise ValueError("Invalid calendar snapshot arguments")
-            try:
-                requested_at = datetime.datetime.fromisoformat(args[1].replace("Z", "+00:00"))
-            except ValueError as exc:
-                raise ValueError("Invalid calendar snapshot timestamp") from exc
-            if requested_at.tzinfo is None:
-                raise ValueError("Invalid calendar snapshot timestamp")
-        if method == "dashboard_calendar_has_duplicate_event":
-            if (
-                not isinstance(args[1], str)
-                or not 1 <= len(args[1]) <= 100
-                or not isinstance(args[2], str)
-                or len(args[2]) > 64
-            ):
-                raise ValueError("Invalid calendar duplicate-check arguments")
-            try:
-                requested_at = datetime.datetime.fromisoformat(args[2].replace("Z", "+00:00"))
-            except ValueError as exc:
-                raise ValueError("Invalid calendar duplicate-check timestamp") from exc
-            if requested_at.tzinfo is None:
-                raise ValueError("Invalid calendar duplicate-check timestamp")
-
         if method == "api_member_warnings" and not self._valid_guild_id(args[1]):
             raise ValueError("Invalid member ID")
         if method == "api_audit_snapshot" and (type(args[1]) is not int or not 1 <= args[1] <= 100):
@@ -294,12 +263,7 @@ class SignedHttpBotService(BotService):
             )
 
         result = payload["result"]
-        if method == "dashboard_calendar_has_duplicate_event":
-            if not isinstance(result, bool):
-                raise BotServiceTransportError(
-                    "Internal BotService returned an invalid calendar duplicate-check result"
-                )
-        elif method == "dashboard_presence_viewers":
+        if method == "dashboard_presence_viewers":
             if (
                 not isinstance(result, list)
                 or len(result) > 50
@@ -726,7 +690,6 @@ class SignedHttpBotService(BotService):
                 "media_flood_window", "auto_slowmode_enabled", "auto_slowmode_threshold",
                 "auto_slowmode_window", "auto_slowmode_seconds",
                 "auto_slowmode_duration_minutes", "anti_doxx_enabled",
-                "raid_pattern_alert_enabled", "auto_translate_enabled", "remindme_enabled",
                 "serverinfo_visual_enabled", "trap_channel_enabled", "trap_channel_id",
                 "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
                 "automod_raid_count", "automod_raid_window", "warn_escalation_enabled",
@@ -768,7 +731,6 @@ class SignedHttpBotService(BotService):
                 "log_dashboard_actions", "anti_link_global_enabled",
                 "anti_mention_spam_enabled", "anti_media_flood_enabled",
                 "auto_slowmode_enabled", "anti_doxx_enabled", "raid_pattern_alert_enabled",
-                "auto_translate_enabled", "remindme_enabled", "serverinfo_visual_enabled",
                 "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
                 "automod_raid_count", "automod_raid_window", "mention_spam_threshold",
                 "media_flood_count", "media_flood_window", "auto_slowmode_threshold",
@@ -777,8 +739,6 @@ class SignedHttpBotService(BotService):
                 "warn_mute_threshold", "warn_mute_minutes", "warn_kick_threshold",
                 "min_account_age_days", "antinuke_threshold",
                 "quarantine_suspicion_days", "quarantine_hold_minutes",
-                "banned_words", "banned_domains", "calendar_timezone",
-                "calendar_channel_id", "calendar_manager_role_ids",
                 "command_roles", "command_templates",
             }
             forbidden_fragments = ("secret", "token", "webhook", "api_key", "password", "cookie", "credential")
@@ -822,7 +782,7 @@ class SignedHttpBotService(BotService):
                     )
                 )
 
-            list_fields = ("banned_words", "banned_domains", "calendar_manager_role_ids")
+            list_fields = ("banned_words", "banned_domains")
             scalar_fields = allowed_fields - set(list_fields) - {"command_roles", "command_templates", "guild_id"}
             if (
                 not isinstance(result, dict)
@@ -839,38 +799,6 @@ class SignedHttpBotService(BotService):
                 or len(json.dumps(result, separators=(",", ":"), ensure_ascii=True)) > 65536
             ):
                 raise BotServiceTransportError("Internal BotService returned an invalid response")
-        elif method == "dashboard_calendar_upcoming_events":
-            required = {"_id", "guild_id", "title", "description", "role_id", "starts_at", "timezone", "time_set"}
-            if result is not None:
-                if not isinstance(result, list) or len(result) > args[2]:
-                    raise BotServiceTransportError("Internal BotService returned an invalid response")
-                projected = []
-                for item in result:
-                    if (
-                        not isinstance(item, dict)
-                        or set(item) != required
-                        or item.get("guild_id") != args[0]
-                        or not isinstance(item.get("_id"), str)
-                        or re.fullmatch(r"[0-9a-fA-F]{24}", item["_id"]) is None
-                        or not isinstance(item.get("title"), str) or not 1 <= len(item["title"]) <= 100
-                        or not isinstance(item.get("description"), str) or len(item["description"]) > 1000
-                        or not self._valid_guild_id(item.get("role_id"))
-                        or not isinstance(item.get("starts_at"), str)
-                        or not isinstance(item.get("timezone"), str) or not 1 <= len(item["timezone"]) <= 64
-                        or not isinstance(item.get("time_set"), bool)
-                    ):
-                        raise BotServiceTransportError("Internal BotService returned an invalid response")
-                    try:
-                        starts_at = datetime.datetime.fromisoformat(item["starts_at"].replace("Z", "+00:00"))
-                    except ValueError as exc:
-                        raise BotServiceTransportError("Internal BotService returned an invalid response") from exc
-                    if starts_at.tzinfo is None:
-                        raise BotServiceTransportError("Internal BotService returned an invalid response")
-                    projected.append({**item, "starts_at": starts_at})
-                if any(projected[i]["starts_at"] > projected[i + 1]["starts_at"] for i in range(len(projected) - 1)):
-                    raise BotServiceTransportError("Internal BotService returned an invalid response")
-                result = projected
-
         if method == "verify_challenge_form_snapshot" and result is not None:
             if (
                 not isinstance(result, dict)
@@ -1010,29 +938,6 @@ class SignedHttpBotService(BotService):
         if not self._valid_guild_id(guild_id):
             raise ValueError("Invalid guild ID")
         return self._dispatch_snapshot("dashboard_presence_viewers", (guild_id,))
-
-    def dashboard_calendar_has_duplicate_event(self, guild_id: str, title: str, starts_at) -> bool:
-        if not self._valid_guild_id(guild_id):
-            raise ValueError("Invalid guild ID")
-        if not isinstance(title, str) or not 1 <= len(title) <= 100:
-            raise ValueError("Invalid calendar event title")
-        if not isinstance(starts_at, datetime.datetime) or starts_at.tzinfo is None:
-            raise ValueError("Calendar event time must be timezone-aware")
-        timestamp = starts_at.astimezone(datetime.timezone.utc).isoformat()
-        return self._dispatch_snapshot(
-            "dashboard_calendar_has_duplicate_event",
-            (guild_id, title, timestamp),
-        )
-
-    def dashboard_calendar_upcoming_events(self, guild_id: str, now, limit: int = 50):
-        if not self._valid_guild_id(guild_id):
-            raise ValueError("Invalid guild ID")
-        if not isinstance(now, datetime.datetime) or now.tzinfo is None:
-            raise ValueError("Calendar snapshot time must be timezone-aware")
-        if type(limit) is not int or not 1 <= limit <= 50:
-            raise ValueError("Invalid calendar snapshot limit")
-        timestamp = now.astimezone(datetime.timezone.utc).isoformat()
-        return self._dispatch_snapshot("dashboard_calendar_upcoming_events", (guild_id, timestamp, limit))
 
     def dashboard_audit_export_records(self, guild_id: str):
         if not self._valid_guild_id(guild_id):

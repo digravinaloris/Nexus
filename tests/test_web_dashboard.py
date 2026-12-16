@@ -311,7 +311,7 @@ def test_permission_routes_require_server_owner(dash):
     for path, data in (("/permissions/add", {"commands": "ban", "role_id": "9"}),
                        ("/permissions/remove", {"command": "ban", "role_id": "9"}),
                        ("/permissions/template", {"template_id": "x", "role_id": "9"}),
-                       ("/apikey/regenerate", {}), ("/lock", {})):
+                       ("/lock", {})):
         resp = dash.client.post(dash.url(path), data=data)
         assert resp.status_code == 403 and resp.get_json() == {"error": "Server owner required"}, path
     assert dash.client.get(dash.url("/audit/export.csv")).status_code == 403
@@ -349,21 +349,11 @@ def test_permission_add_remove_and_template(dash):
     assert resp.status_code == 302
 
 
-def test_apikey_regenerate_and_lock_toggle(dash):
-    resp = dash.client.post(dash.url("/apikey/regenerate"))
-    assert resp.status_code == 302
-    key = dash.cfg()["api_key"]
-    assert len(key) == 32 and int(key, 16) >= 0
-    assert "Regenerated mobile API key" in dash.audit()
-    dash.client.post(dash.url("/apikey/regenerate"))
-    assert dash.cfg()["api_key"] != key
+def test_lock_toggle(dash):
     dash.client.post(dash.url("/lock"))
     assert int(GID) in dash.nexus.bot.locked_guilds and "Locked the bot" in dash.audit()
     dash.client.post(dash.url("/lock"))
     assert int(GID) not in dash.nexus.bot.locked_guilds and "Unlocked the bot" in dash.audit()
-
-
-# -------------------------------------------------------------------- exports
 
 def test_audit_exports(dash):
     from audit import record_audit
@@ -394,66 +384,37 @@ def test_features_page_and_toggle_audit(dash):
     assert len(dash.audit()) == count  # rien à auditer
 
 
-def test_calendar_page_uses_bot_service_snapshot_for_guild_data(dash, monkeypatch):
-    import web.dashboard as dashboard_module
-
-    real_service = dashboard_module.get_bot_service()
-    class SnapshotService:
-        def __getattr__(self, name):
-            return getattr(real_service, name)
-
-        def dashboard_settings_snapshot(self, guild_id):
-            assert guild_id == GID
-            return {
-                "id": GID, "name": "Snapshot Guild", "owner_id": OWNER_ID,
-                "text_channels": [{"id": "55", "name": "general"}],
-                "voice_channels": [],
-                "roles": [{"id": "9", "name": "Mods"}],
-            }
-
-        def is_guild_owner(self, guild_id, user_id):
-            assert guild_id == GID and user_id == OWNER_ID
-            return True
-
-    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: SnapshotService())
-    monkeypatch.setattr(real_service, "dashboard_calendar_upcoming_events", lambda *args, **kwargs: [])
-    response = dash.client.get(dash.url("/calendar"))
-    body = response.get_data(as_text=True)
-    assert response.status_code == 200
-    assert "Snapshot Guild" in body and "#general" in body and "Mods" in body
-
-
-def test_calendar_manager_role_update_uses_snapshot_and_owner_service(dash, monkeypatch):
-    import web.dashboard as dashboard_module
-
-    real_service = dashboard_module.get_bot_service()
-    class SnapshotService:
-        def __getattr__(self, name):
-            return getattr(real_service, name)
-
-        def dashboard_settings_snapshot(self, guild_id):
-            return {
-                "id": GID, "name": "Snapshot Guild", "owner_id": OWNER_ID,
-                "text_channels": [{"id": "55", "name": "general"}],
-                "voice_channels": [], "roles": [{"id": "9", "name": "Mods"}],
-            }
-
-        def is_guild_owner(self, guild_id, user_id):
-            return guild_id == GID and user_id == OWNER_ID
-
-    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: SnapshotService())
-    response = dash.client.post(dash.url("/calendar"), data={
-        "action": "manager", "manager_action": "add", "role_id": "9",
-    })
-    assert response.status_code == 302
-    assert dash.cfg()["calendar_manager_role_ids"] == ["9"]
-
-
 # ------------------------------------------------------------------- settings
 
 def test_settings_page_renders(dash):
     resp = dash.client.get(dash.url("/settings"))
     assert resp.status_code == 200 and "automod_spam_count" in resp.get_data(as_text=True)
+
+
+def test_settings_async_save_returns_json_without_following_redirect(dash):
+    headers = {"X-Nexus-Async": "1", "Accept": "application/json"}
+    response = dash.client.post(
+        dash.url("/settings/automod"),
+        data={"automod_spam_count": "24", "automod_caps_ratio": "0.55"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["ok"] is True
+    assert payload["redirect"].endswith("#sec-automod")
+    assert any("saved" in item["message"].lower() or "enregistr" in item["message"].lower()
+               for item in payload["messages"])
+    assert dash.cfg()["automod_spam_count"] == 24
+
+    invalid = dash.client.post(
+        dash.url("/settings/automod"),
+        data={"automod_spam_count": "not-a-number"},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+    assert invalid.get_json()["ok"] is False
+    assert dash.cfg()["automod_spam_count"] == 24
 
 
 def _post(dash, section, data):

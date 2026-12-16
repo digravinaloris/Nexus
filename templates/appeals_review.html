@@ -1,31 +1,81 @@
 {% extends "_dashboard.html" %}
 {% block page %}
-<div class="wrap">
+<div class="wrap appeals-page">
   <a class="back" href="{{ url_for('dash_guild_page', guild_id=guild_id) }}">&larr; {{ guild_name }}</a>
   <div class="eyebrow">{{ t('config_eyebrow') }}</div>
   <h1>{{ t('appeals_title') }}</h1>
+  <p class="lead">{{ 'Review and decide on submitted ban appeals.' if lang() == 'en' else 'Examinez et traitez les demandes de recours après bannissement.' }}</p>
 
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
 
   {% if appeals %}
-  {% for a in appeals %}
-  <div class="panel">
-    <div class="panel-head"><h2>Case #{{ a.case_id }} — {{ a.sanction_type|default('ban') }}</h2></div>
-    <div class="desc">{{ a.user_name }} ({{ a.user_id }})</div>
-    <p class="lead" style="margin-top:10px;"><strong>{{ t('appeals_original_reason') }}:</strong> {{ a.ban_reason }}</p>
-    <p class="lead"><strong>{{ t('appeals_appeal_text') }}:</strong> {{ a.appeal_text }}</p>
-    <div class="row" style="margin-top:16px;">
-      <form method="POST" action="{{ url_for('dash_appeal_accept', guild_id=guild_id, case_id=a.case_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit">{{ t('btn_accept') }}</button>
-      </form>
-      <form method="POST" action="{{ url_for('dash_appeal_deny', guild_id=guild_id, case_id=a.case_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit" class="stop">{{ t('btn_deny') }}</button>
-      </form>
-    </div>
+  <div class="appeals-toolbar">
+    <label for="appeals-search">{{ 'Search appeals' if lang() == 'en' else 'Rechercher un recours' }}</label>
+    <input id="appeals-search" class="appeals-search" type="search" autocomplete="off" placeholder="{{ 'Case, user, reason or message…' if lang() == 'en' else 'Dossier, membre, motif ou message…' }}">
+    <span class="appeals-count" id="appeals-count" aria-live="polite">{{ appeals|length }} {{ 'pending' if lang() == 'en' else 'en attente' }}</span>
   </div>
-  {% endfor %}
+  <div class="appeals-list" id="appeals-list">
+    {% for a in appeals %}
+    <article class="panel appeal-card" data-search="{{ (a.case_id|string ~ ' ' ~ a.sanction_type|default('ban') ~ ' ' ~ a.user_name ~ ' ' ~ a.user_id ~ ' ' ~ a.ban_reason ~ ' ' ~ a.appeal_text)|lower|e }}">
+      <div class="appeal-card-head">
+        <div>
+          <div class="eyebrow">{{ 'APPEAL' if lang() == 'en' else 'RECOURS' }}</div>
+          <h2>Case #{{ a.case_id }}</h2>
+          <div class="appeal-user">{{ a.user_name }} <span>· {{ a.user_id }}</span></div>
+        </div>
+        <span class="appeal-type">{{ a.sanction_type|default('ban') }}</span>
+      </div>
+      <div class="appeal-detail">
+        <h3>{{ t('appeals_original_reason') }}</h3>
+        <p>{{ a.ban_reason }}</p>
+      </div>
+      <div class="appeal-detail appeal-message">
+        <h3>{{ t('appeals_appeal_text') }}</h3>
+        <p>{{ a.appeal_text }}</p>
+      </div>
+      <div class="appeal-actions">
+        <form method="POST" action="{{ url_for('dash_appeal_accept', guild_id=guild_id, case_id=a.case_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit">{{ t('btn_accept') }}</button>
+        </form>
+        <form method="POST" action="{{ url_for('dash_appeal_deny', guild_id=guild_id, case_id=a.case_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="stop">{{ t('btn_deny') }}</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="appeals-no-results" id="appeals-no-results" hidden>{{ 'No appeals match your search.' if lang() == 'en' else 'Aucun recours ne correspond à la recherche.' }}</div>
   {% else %}
-  <div class="no-perms">{{ t('appeals_empty') }}</div>
+  <div class="appeals-empty">
+    <div class="appeals-empty-icon" aria-hidden="true">✓</div>
+    <h2>{{ t('appeals_empty') }}</h2>
+    <p>{{ 'There are no pending appeals for this server.' if lang() == 'en' else 'Aucun recours en attente pour ce serveur.' }}</p>
+  </div>
   {% endif %}
 </div>
+{% if appeals %}
+<script>
+  (function () {
+    const input = document.getElementById('appeals-search');
+    const cards = Array.from(document.querySelectorAll('.appeal-card'));
+    const count = document.getElementById('appeals-count');
+    const empty = document.getElementById('appeals-no-results');
+    if (!input || !count || !empty) return;
+    const pendingLabel = {{ ('pending' if lang() == 'en' else 'en attente')|tojson }};
+    input.addEventListener('input', function () {
+      const query = input.value.trim().toLocaleLowerCase();
+      let visible = 0;
+      cards.forEach(function (card) {
+        const match = (card.dataset.search || '').includes(query);
+        card.hidden = !match;
+        if (match) visible += 1;
+      });
+      count.textContent = visible + ' ' + pendingLabel;
+      empty.hidden = visible !== 0;
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}

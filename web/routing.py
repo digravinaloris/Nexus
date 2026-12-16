@@ -1,18 +1,9 @@
-"""web.routing -- collecteur de routes qui GARDE les noms d'endpoints d'origine.
+"""Collect Flask routes without changing the historical endpoint names.
 
-Pourquoi pas des Blueprints ? Un Blueprint préfixe chaque endpoint (`dashboard.dash_home`)
-alors que les templates et main.py font `url_for('dash_home')`, `url_for('dash_guild_page')`...
-(~65 appels). Ici on enregistre sur l'app avec `add_url_rule(endpoint=<nom de la fonction>)` :
-exactement ce que fait `@api.route(...)`, donc zéro changement dans les templates.
-
-    routes = Routes()
-
-    @routes.route("/login")
-    def dash_login(): ...
-
-    # dans main.py, après la création de `api` :
-    routes.register(api)
+The dashboard templates still call url_for("dash_*"), so these routes are
+registered directly on the app instead of being moved under Blueprint prefixes.
 """
+from __future__ import annotations
 
 
 class Routes:
@@ -21,10 +12,46 @@ class Routes:
 
     def route(self, rule, **options):
         def decorator(view):
-            self._rules.append((rule, view, options))
+            self._rules.append((rule, view, dict(options)))
             return view
+
         return decorator
 
     def register(self, app):
+        """Register routes and fail early on ambiguous endpoint or method clashes."""
         for rule, view, options in self._rules:
-            app.add_url_rule(rule, endpoint=view.__name__, view_func=view, **dict(options))
+            route_options = dict(options)
+            endpoint = route_options.pop("endpoint", view.__name__)
+
+            existing_view = app.view_functions.get(endpoint)
+            if existing_view is not None and existing_view is not view:
+                raise ValueError(
+                    f"Duplicate Flask endpoint {endpoint!r}: "
+                    f"{existing_view.__module__}.{existing_view.__name__} and "
+                    f"{view.__module__}.{view.__name__}"
+                )
+
+            methods = set(route_options.get("methods") or ("GET",))
+            if "GET" in methods:
+                methods.add("HEAD")
+            methods.discard("OPTIONS")
+
+            for registered in app.url_map.iter_rules():
+                if registered.rule != rule:
+                    continue
+                registered_methods = set(registered.methods or ())
+                registered_methods.discard("OPTIONS")
+                conflicts = methods & registered_methods
+                if conflicts:
+                    conflict_list = ", ".join(sorted(conflicts))
+                    raise ValueError(
+                        f"Route {rule!r} conflicts on {conflict_list} "
+                        f"with endpoint {registered.endpoint!r}"
+                    )
+
+            app.add_url_rule(
+                rule,
+                endpoint=endpoint,
+                view_func=view,
+                **route_options,
+            )

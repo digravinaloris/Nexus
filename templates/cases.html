@@ -1,12 +1,20 @@
 {% extends "_dashboard.html" %}
 {% block page %}
-<div class="wrap">
+<div class="wrap cases-page">
   <a class="back" href="{{ url_for('dash_guild_page', guild_id=guild_id) }}">&larr; {{ guild_name }}</a>
-  <div class="eyebrow">{{ t('config_eyebrow') }}</div>
-  <h1>{{ t('cases_title') }}</h1>
-
-  <form method="GET" class="row" style="margin-top:20px;">
+  <header class="cases-heading">
     <div>
+      <div class="eyebrow">{{ t('config_eyebrow') }}</div>
+      <h1>{{ t('cases_title') }}</h1>
+      <p class="cases-lead">{{ t('cases_filter_type') }}</p>
+    </div>
+    {% if cases %}
+    <div class="cases-count" aria-live="polite"><strong>{{ cases|length }}</strong> {{ 'cases' if cases|length != 1 else 'case' }}</div>
+    {% endif %}
+  </header>
+
+  <section class="cases-toolbar" aria-label="{{ t('cases_filter_type') }}">
+    <form method="GET" class="cases-type-filter">
       <label for="type">{{ t('cases_filter_type') }}</label>
       <select name="type" id="type" onchange="this.form.submit()">
         <option value="">{{ t('option_none') }}</option>
@@ -14,20 +22,85 @@
         <option value="{{ tp }}" {% if tp == filter_type %}selected{% endif %}>{{ tp.replace('_',' ')|title }}</option>
         {% endfor %}
       </select>
+    </form>
+    <div class="cases-search-wrap">
+      <label for="case-search">Search cases</label>
+      <input id="case-search" type="search" class="cases-search" placeholder="Search by case, user or reason…" autocomplete="off" data-case-search>
     </div>
-  </form>
+  </section>
 
   {% if cases %}
-  <div class="audit-list" style="max-height:none;">
+  <div class="cases-list" data-cases-list>
     {% for c in cases %}
-    <div class="audit-entry">
-      <div class="audit-meta">#{{ c.case_id }} · {{ c.type.replace('_',' ')|title }} · {{ c.timestamp.strftime('%Y-%m-%d %H:%M UTC') }}</div>
-      <div class="audit-action">User: {{ c.user_id }} — {{ c.reason }}</div>
-    </div>
+    <article class="case-card" data-case-item data-case-search-text="{{ c.case_id }} {{ c.type }} {{ c.user_id }} {{ c.reason }}">
+      <div class="case-card-top">
+        <span class="case-number">#{{ c.case_id }}</span>
+        <span class="case-type">{{ c.type.replace('_',' ')|title }}</span>
+        <time class="case-time" datetime="{{ c.timestamp.isoformat() }}">{{ c.timestamp.strftime('%Y-%m-%d %H:%M UTC') }}</time>
+      </div>
+      <div class="case-reason">{{ c.reason }}</div>
+      <div class="case-user"><span>User ID</span><code>{{ c.user_id }}</code></div>
+    </article>
     {% endfor %}
   </div>
+  <p class="cases-no-results" data-case-no-results hidden>No cases match your search.</p>
   {% else %}
-  <div class="no-perms">{{ t('cases_empty') }}</div>
+  <div class="cases-empty">
+    <div class="cases-empty-icon" aria-hidden="true">⌕</div>
+    <h2>{{ t('cases_empty') }}</h2>
+  </div>
   {% endif %}
 </div>
+
+<style>
+  .cases-page { max-width: 1120px; }
+  .cases-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; margin-bottom:24px; }
+  .cases-heading h1 { font-size:clamp(25px, 4vw, 32px); line-height:1.15; }
+  .cases-lead { color:var(--muted); font-size:13px; margin:9px 0 0; }
+  .cases-count { flex:0 0 auto; padding:8px 12px; border:1px solid var(--line); border-radius:9px; color:var(--muted); font-size:12px; background:var(--surface); }
+  .cases-count strong { color:var(--text); font-size:15px; margin-right:4px; font-variant-numeric:tabular-nums; }
+  .cases-toolbar { display:grid; grid-template-columns:minmax(180px, .7fr) minmax(240px, 1.3fr); gap:14px; padding:16px; margin-bottom:16px; background:var(--surface); border:1px solid var(--line); border-radius:13px; }
+  .cases-toolbar label { margin-bottom:7px; }
+  .cases-toolbar select, .cases-toolbar input { margin:0; }
+  .cases-search { width:100%; }
+  .cases-list { display:grid; gap:10px; }
+  .case-card { min-width:0; padding:16px 18px; background:var(--surface); border:1px solid var(--line); border-radius:12px; transition:border-color .15s, background .15s; }
+  .case-card:hover { border-color:var(--raspberry); background:var(--surface-2); }
+  .case-card-top { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+  .case-number { color:var(--raspberry); font:700 13px ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .case-type { padding:4px 8px; border-radius:999px; background:var(--raspberry-dim); color:var(--raspberry); font-size:10px; font-weight:750; text-transform:uppercase; letter-spacing:.05em; }
+  .case-time { margin-left:auto; color:var(--muted); font-size:11px; }
+  .case-reason { margin:12px 0; color:var(--text); font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+  .case-user { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:11px; }
+  .case-user code { color:var(--muted); background:var(--surface-3); padding:4px 7px; border-radius:6px; }
+  .cases-empty { padding:38px 20px; text-align:center; border:1px dashed var(--line); border-radius:13px; color:var(--muted); }
+  .cases-empty-icon { width:42px; height:42px; display:grid; place-items:center; margin:0 auto 12px; border-radius:12px; background:var(--surface-2); color:var(--raspberry); font-size:24px; }
+  .cases-empty h2 { font-size:15px; color:var(--text); }
+  .cases-no-results { padding:22px; color:var(--muted); text-align:center; border:1px dashed var(--line); border-radius:12px; }
+  @media(max-width:640px) {
+    .cases-heading { align-items:flex-start; flex-direction:column; }
+    .cases-toolbar { grid-template-columns:minmax(0,1fr); padding:13px; }
+    .case-card { padding:14px; }
+    .case-time { width:100%; margin-left:0; }
+  }
+  @media(prefers-reduced-motion:reduce) { .case-card { transition:none; } }
+</style>
+<script>
+  (() => {
+    const input = document.querySelector('[data-case-search]');
+    const items = [...document.querySelectorAll('[data-case-item]')];
+    const empty = document.querySelector('[data-case-no-results]');
+    if (!input || !items.length || !empty) return;
+    input.addEventListener('input', () => {
+      const query = input.value.trim().toLocaleLowerCase();
+      let visible = 0;
+      for (const item of items) {
+        const match = item.dataset.caseSearchText.toLocaleLowerCase().includes(query);
+        item.hidden = !match;
+        if (match) visible += 1;
+      }
+      empty.hidden = visible !== 0;
+    });
+  })();
+</script>
 {% endblock %}

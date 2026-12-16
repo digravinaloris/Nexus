@@ -40,8 +40,6 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "api_sanction_cases_snapshot",
     "api_audit_snapshot",
     "dashboard_audit_export_records",
-    "dashboard_calendar_has_duplicate_event",
-    "dashboard_calendar_upcoming_events",
     "dashboard_overview_snapshot",
     "dashboard_sanction_stats_snapshot",
     "dashboard_sanction_types_snapshot",

@@ -69,7 +69,7 @@ class BotService:
         raise NotImplementedError
 
     def api_faq_snapshot(self, guild_id: str) -> Optional[Dict[str, object]]:
-        """Return a guild FAQ document for the mobile API."""
+        """Return a guild FAQ document for the API service."""
         raise NotImplementedError
 
     def api_faq_add_entry(self, guild_id: str, entry: Dict[str, object]) -> None:
@@ -236,22 +236,6 @@ class BotService:
         """Return the sanction types currently present for one guild."""
         raise NotImplementedError
 
-    def dashboard_calendar_has_duplicate_event(self, guild_id: str, title: str, starts_at) -> bool:
-        """Check whether an equivalent calendar event already exists."""
-        raise NotImplementedError
-
-    def dashboard_calendar_insert_event(self, event: Dict[str, object]) -> str:
-        """Persist an event and return its ID as a transport-safe hexadecimal string."""
-        raise NotImplementedError
-
-    def dashboard_calendar_delete_event(self, guild_id: str, event_id: str) -> bool:
-        """Delete one calendar event by its hexadecimal ID, scoped to the guild."""
-        raise NotImplementedError
-
-    def dashboard_calendar_upcoming_events(self, guild_id: str, now, limit: int = 50) -> List[Dict[str, object]]:
-        """Return upcoming calendar event documents for dashboard rendering."""
-        raise NotImplementedError
-
     def dashboard_audit_export_records(self, guild_id: str) -> List[Dict[str, object]]:
         """Return full audit records for dashboard exports."""
         raise NotImplementedError
@@ -289,7 +273,7 @@ class BotService:
         raise NotImplementedError
 
     def api_broadcast(self, guild_id: str, channel_id: str, message: str, mention: str = "none"):
-        """Send a mobile-app broadcast; return a success/error pair."""
+        """Send a API broadcast; return a success/error pair."""
         raise NotImplementedError
 
     def api_mute_member(self, guild_id: str, user_id: str, minutes: int, reason: str):
@@ -318,10 +302,6 @@ class BotService:
 
     def api_notify_appeal_result(self, guild_id: str, user_id: str, case_id: str, accepted: bool, result=None):
         """Best-effort DM the user after the appeal has been resolved."""
-        raise NotImplementedError
-
-    def api_announce_calendar_event(self, guild_id: str, channel_id: str, event: Dict[str, object]):
-        """Publish a calendar event through the bot runtime without exposing Discord objects."""
         raise NotImplementedError
 
     def api_grant_verified(self, guild_id: str, user_id: str):

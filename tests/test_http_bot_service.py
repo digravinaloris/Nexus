@@ -1050,55 +1050,6 @@ def test_dashboard_audit_export_records_rejects_invalid_arguments_before_transpo
     assert session.calls == []
 
 
-def test_dashboard_calendar_upcoming_events_dispatches_and_validates_dto():
-    now = datetime.datetime(2026, 11, 28, 12, 0, tzinfo=datetime.timezone.utc)
-    dto = [{
-        "_id": "0123456789abcdef01234567",
-        "guild_id": "345678901234567890",
-        "title": "Community event",
-        "description": "A safe event",
-        "role_id": "456789012345678901",
-        "starts_at": "2026-12-01T18:00:00Z",
-        "timezone": "Europe/Paris",
-        "time_set": True,
-    }]
-    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": dto}))
-    client = _client(session)
-    result = client.dashboard_calendar_upcoming_events("345678901234567890", now, limit=25)
-    assert result[0]["starts_at"] == datetime.datetime(2026, 12, 1, 18, 0, tzinfo=datetime.timezone.utc)
-    payload = json.loads(session.calls[0][1]["data"])
-    assert payload == {
-        "method": "dashboard_calendar_upcoming_events",
-        "args": ["345678901234567890", "2026-11-28T12:00:00+00:00", 25],
-        "kwargs": {},
-    }
-
-    invalid_results = (
-        [{**dto[0], "guild_id": "123"}],
-        [{**dto[0], "created_by": "private-user-id"}],
-        [{**dto[0], "role_id": {"unexpected": "object"}}],
-        [{**dto[0], "starts_at": "not-a-date"}],
-        [{**dto[0], "time_set": 1}],
-    )
-    for invalid in invalid_results:
-        bad = FakeSession(response=FakeResponse(payload={"ok": True, "result": invalid}))
-        with pytest.raises(BotServiceTransportError, match="invalid response"):
-            _client(bad).dashboard_calendar_upcoming_events("345678901234567890", now, limit=25)
-
-
-def test_dashboard_calendar_upcoming_events_rejects_invalid_arguments_before_transport():
-    session = FakeSession()
-    client = _client(session)
-    now = datetime.datetime(2026, 11, 28, 12, 0, tzinfo=datetime.timezone.utc)
-    with pytest.raises(ValueError):
-        client.dashboard_calendar_upcoming_events("bad", now)
-    with pytest.raises(ValueError):
-        client.dashboard_calendar_upcoming_events("123", datetime.datetime(2026, 11, 28))
-    with pytest.raises(ValueError):
-        client.dashboard_calendar_upcoming_events("123", now, limit=True)
-    assert session.calls == []
-
-
 @pytest.mark.parametrize("guild_id", ["bad", "0", "1" * 21])
 def test_dashboard_config_snapshot_rejects_invalid_guild_ids(guild_id):
     session = FakeSession()
@@ -1198,60 +1149,6 @@ def test_dashboard_public_templates_snapshot_rejects_unsafe_dtos(templates):
 
     with pytest.raises(BotServiceTransportError, match="invalid public templates"):
         _client(session).dashboard_public_templates_snapshot()
-
-
-def test_dashboard_calendar_has_duplicate_event_sends_utc_timestamp():
-    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": True}))
-    starts_at = datetime.datetime(
-        2026, 11, 28, 12, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=2))
-    )
-
-    assert _client(session).dashboard_calendar_has_duplicate_event(
-        "123", "Community event", starts_at
-    ) is True
-
-    body = session.calls[0][1]["data"]
-    assert json.loads(body) == {
-        "method": "dashboard_calendar_has_duplicate_event",
-        "args": ["123", "Community event", "2026-11-28T10:30:00+00:00"],
-        "kwargs": {},
-    }
-    verify_internal_request(
-        keyring={"current": SECRET},
-        method="POST",
-        path="/internal/v1/dispatch",
-        body=body,
-        headers=session.calls[0][1]["headers"],
-    )
-
-
-@pytest.mark.parametrize(
-    "guild_id,title,starts_at",
-    [
-        ("0", "Community event", datetime.datetime(2026, 11, 28, tzinfo=datetime.timezone.utc)),
-        ("123", "", datetime.datetime(2026, 11, 28, tzinfo=datetime.timezone.utc)),
-        ("123", "Community event", datetime.datetime(2026, 11, 28)),
-    ],
-)
-def test_dashboard_calendar_has_duplicate_event_rejects_invalid_arguments(
-    guild_id, title, starts_at
-):
-    session = FakeSession()
-    with pytest.raises(ValueError):
-        _client(session).dashboard_calendar_has_duplicate_event(guild_id, title, starts_at)
-    assert session.calls == []
-
-
-def test_dashboard_calendar_has_duplicate_event_rejects_non_boolean_result():
-    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": "yes"}))
-
-    with pytest.raises(BotServiceTransportError, match="invalid calendar duplicate-check"):
-        _client(session).dashboard_calendar_has_duplicate_event(
-            "123",
-            "Community event",
-            datetime.datetime(2026, 11, 28, tzinfo=datetime.timezone.utc),
-        )
-
 
 
 def test_dashboard_presence_viewers_sends_signed_guild_scoped_request():

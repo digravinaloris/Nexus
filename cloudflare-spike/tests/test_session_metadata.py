@@ -990,6 +990,44 @@ class SessionMetadataTests(unittest.TestCase):
                 idle_expires_at=180,
             )
 
+    def test_session_encryption_rejects_future_creation_timestamp(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=Mock(),
+            key_getter=lambda _version: b"k" * 32,
+        )
+        with patch("d1_session_interface.time.time", return_value=150):
+            with self.assertRaisesRegex(ValueError, "creation timestamp is in the future"):
+                interface._encrypt(
+                    "S" * 43,
+                    {"user_id": "123"},
+                    created_at=151,
+                    expires_at=300,
+                    idle_expires_at=250,
+                )
+
+    def test_session_encryption_accepts_creation_timestamp_at_now(self):
+        interface = D1SessionInterface(
+            db_getter=Mock(),
+            awaiter=Mock(),
+            key_getter=lambda _version: b"k" * 32,
+        )
+        with (
+            patch("d1_session_interface.time.time", return_value=150),
+            patch("d1_session_interface.aes_gcm_encrypt", return_value=b"ciphertext"),
+        ):
+            session_hash, ciphertext_hex, nonce_hex, key_version = interface._encrypt(
+                "S" * 43,
+                {"user_id": "123"},
+                created_at=150,
+                expires_at=300,
+                idle_expires_at=250,
+            )
+        self.assertEqual(session_hash, interface._digest("S" * 43))
+        self.assertTrue(ciphertext_hex)
+        self.assertEqual(len(nonce_hex), 24)
+        self.assertEqual(key_version, interface.active_key_version)
+
     def test_accepts_canonical_oauth_state(self):
         state = "A" * 43
         self.assertTrue(D1SessionInterface._valid_oauth_state(state))
@@ -1021,6 +1059,15 @@ class SessionMetadataTests(unittest.TestCase):
     def test_rejects_stale_or_future_oauth_state_timestamps(self):
         for value in (399.0, 1031.0, True, False, float("nan"), float("inf"), "950"):
             with self.subTest(value=value):
+                self.assertFalse(
+                    D1SessionInterface._fresh_oauth_state_timestamp(
+                        value, now=1000.0
+                    )
+                )
+
+    def test_rejects_extremely_large_oauth_state_timestamps_without_overflow(self):
+        for value in (10**1000, -(10**1000)):
+            with self.subTest(value_sign="positive" if value > 0 else "negative"):
                 self.assertFalse(
                     D1SessionInterface._fresh_oauth_state_timestamp(
                         value, now=1000.0
@@ -1306,6 +1353,7 @@ class SessionMetadataTests(unittest.TestCase):
 
     def test_rejects_inconsistent_or_expired_timestamps(self):
         rows = (
+            {"created_at": 151, "expires_at": 300, "idle_expires_at": 250, "revision": 0},
             {"created_at": 200, "expires_at": 200, "idle_expires_at": 180, "revision": 0},
             {"created_at": 201, "expires_at": 200, "idle_expires_at": 180, "revision": 0},
             {"created_at": 100, "expires_at": 150, "idle_expires_at": 140, "revision": 0},
@@ -1766,6 +1814,34 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertEqual(loser.get("oauth_state"), state)
         self.assertEqual(loser.get("oauth_code_verifier"), verifier)
         self.assertEqual(loser.revision, 3)
+
+
+    def test_session_cleanup_rejects_malformed_d1_result_sets(self):
+        missing = object()
+
+        class Statement:
+            def __init__(self, results):
+                self.results = results
+
+            def bind(self, *_params):
+                return self
+
+            def all(self):
+                return {} if self.results is missing else {"results": self.results}
+
+        for results in (missing, None, (), [{"session_hash": "a"}] * 3):
+            with self.subTest(results=results):
+                interface = D1SessionInterface(
+                    db_getter=lambda: type(
+                        "Database",
+                        (),
+                        {"prepare": lambda _self, _sql: Statement(results)},
+                    )(),
+                    awaiter=lambda value: value,
+                    key_getter=lambda _version: b"k" * 32,
+                )
+                with self.assertRaisesRegex(SessionStorageUnavailable, "cleanup failed"):
+                    interface.cleanup_expired_sessions(now=1000, limit=2)
 
 
     def test_bounded_session_cleanup_deletes_only_expired_or_revoked_rows(self):

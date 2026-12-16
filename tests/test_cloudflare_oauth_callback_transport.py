@@ -41,7 +41,7 @@ def test_callback_uses_injected_transport_for_token_and_identity(env, monkeypatc
     response = env.client.get("/callback?code=authorization-code&state=valid-state")
 
     assert response.status_code in (301, 302)
-    assert response.headers["Location"].endswith("/dashboard")
+    assert response.headers["Location"].endswith("/login")
     assert [call[0] for call in client.calls] == ["post", "get"]
     token_call, user_call = client.calls
     assert token_call[1] == "https://discord.com/api/oauth2/token"

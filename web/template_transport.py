@@ -50,7 +50,7 @@ def _portable_snapshot(value):
             low, high = _AUTOMOD_BOUNDS[key]
             if (
                 isinstance(item, bool) or not isinstance(item, (int, float))
-                or not math.isfinite(item) or not low <= item <= high
+                or not low <= item <= high or not math.isfinite(item)
             ):
                 raise ValueError("Invalid public template automod value")
         clean_automod[key] = item

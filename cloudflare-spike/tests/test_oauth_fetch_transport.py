@@ -356,3 +356,27 @@ def test_fetch_stream_abort_cancels_reader_and_clears_timeout(monkeypatch):
     assert response.body.reader.cancelled
     assert cleared == ["stream-timer"]
 
+
+
+
+def test_timeout_validation_rejects_extremely_large_integers_without_overflow():
+    for value in (10**1000, -(10**1000)):
+        try:
+            _validate_timeout(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("out-of-range timeout accepted")
+
+
+def test_response_reader_rejects_extremely_large_integer_status_without_overflow(monkeypatch):
+    import oauth_fetch_transport as transport
+    monkeypatch.setattr(transport, "_run_sync", _native_run_sync)
+    for status in (10**1000, -(10**1000)):
+        response = _FakeFetchResponse(status=status, chunks=[b'{"ok":true}'])
+        try:
+            transport._response_json(response)
+        except OAuthFetchTransportError:
+            pass
+        else:
+            raise AssertionError("out-of-range integer HTTP status accepted")

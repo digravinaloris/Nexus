@@ -12,7 +12,7 @@ import web.auth as auth
 
 
 def test_login_encodes_oauth_parameters_and_sets_state(env):
-    response = env.client.get("/login")
+    response = env.client.get("/login/discord")
     assert response.status_code == 302
 
     location = urlparse(response.headers["Location"])
@@ -33,6 +33,49 @@ def test_login_encodes_oauth_parameters_and_sets_state(env):
         import hashlib
         expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
         assert query["code_challenge"] == [expected]
+
+
+def test_login_landing_page_renders_premium_branding_and_discord_cta(env):
+    response = env.client.get("/login")
+    body = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Nexus" in body
+    assert "login-logo" in body
+    assert "Continue with Discord" in body
+    assert "login-features" in body
+    assert "/login/discord" in body
+
+
+def test_authenticated_login_page_shows_profile_servers_and_login_history(env, monkeypatch):
+    from datetime import datetime, timezone
+
+    class Service:
+        def available_guild_ids(self, guild_ids):
+            return guild_ids
+
+        def api_audit_snapshot(self, guild_id, limit=20):
+            assert guild_id == "global"
+            return [{"actor_id": "123456789012345678", "action": "Dashboard login",
+                     "timestamp": datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)}]
+
+    monkeypatch.setattr(auth, "get_user_admin_guilds", lambda: [
+        {"id": "234567890123456789", "name": "Nexus Test Server", "owner": True}
+    ])
+    monkeypatch.setattr(auth, "get_bot_service", lambda: Service())
+    with env.client.session_transaction() as sess:
+        sess["access_token"] = "valid-access-token"
+        sess["token_expires_at"] = auth.time.time() + 3600
+        sess["dash_user"] = {"id": "123456789012345678", "username": "loris",
+                            "global_name": "Loris", "avatar": "a1b2c3"}
+
+    response = env.client.get("/login")
+    body = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Loris" in body and "@loris" in body
+    assert "Nexus Test Server" in body
+    assert "/dashboard/234567890123456789" in body
+    assert "RECENT SIGN-INS" in body
+    assert "2026-12-07 12:00 UTC" in body
 
 
 def test_callback_rejects_expired_state_without_calling_discord(env, monkeypatch):
@@ -108,7 +151,7 @@ def test_expired_oauth_session_is_cleared_and_redirected(env):
         sess["access_token"] = "expired"
         sess["token_expires_at"] = 1
 
-    response = env.client.get("/dashboard/111/calendar")
+    response = env.client.get("/dashboard/111/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
@@ -209,7 +252,7 @@ def test_dashboard_rejects_missing_or_invalid_session_expiry(env, expires_at):
         if expires_at is not None:
             sess["token_expires_at"] = expires_at
 
-    response = env.client.get("/dashboard/111/calendar")
+    response = env.client.get("/dashboard/111/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
@@ -256,6 +299,36 @@ def test_dashboard_permissions_fail_closed_when_discord_is_unavailable(env, monk
     assert calls == [True]
 
 
+@pytest.mark.parametrize(
+    "permissions",
+    [
+        "9" * 5000,
+        str(1 << 64),
+        1 << 64,
+        -(1 << 64),
+    ],
+)
+def test_dashboard_permissions_ignore_out_of_range_bitfields(env, monkeypatch, permissions):
+    from flask import session
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return [
+                {"id": "123456789012345678", "permissions": permissions},
+                {"id": "123456789012345679", "permissions": "8"},
+            ]
+
+    monkeypatch.setattr(auth.requests, "get", lambda *args, **kwargs: Response())
+
+    with env.nexus.api.test_request_context("/dashboard"):
+        session["access_token"] = "valid-access-token"
+        assert auth.get_user_admin_guilds() == [
+            {"id": "123456789012345679", "permissions": "8"}
+        ]
+
+
 def test_dashboard_permissions_ignore_malformed_discord_guild_entries(env, monkeypatch):
     from flask import session
 
@@ -289,7 +362,7 @@ def test_dashboard_request_returns_temporary_error_when_discord_is_unavailable(e
         sess["admin_guilds_cache"] = [{"id": "123456789012345678", "permissions": "8"}]
         sess["admin_guilds_cache_at"] = 4102444700
 
-    response = env.client.get("/dashboard/123456789012345678/calendar")
+    response = env.client.get("/dashboard/123456789012345678/settings")
     assert response.status_code == 503
     assert response.get_json() == {
         "error": "Unable to verify Discord server permissions. Please try again shortly."
@@ -570,7 +643,7 @@ def test_callback_uses_app_injected_discord_http_client(env, monkeypatch):
     response = env.client.get("/callback?code=authorization-code&state=injected-state")
 
     assert response.status_code == 302
-    assert response.headers["Location"].endswith("/dashboard")
+    assert response.headers["Location"].endswith("/login")
     assert [call[0] for call in client.calls] == ["POST", "GET"]
     assert client.calls[0][2]["timeout"] == 10
     with env.client.session_transaction() as sess:
@@ -587,7 +660,7 @@ def test_expired_session_is_cleared_even_if_backend_revoke_fails(env, monkeypatc
         sess["access_token"] = "expired-access"
         sess["token_expires_at"] = 1
 
-    response = env.client.get("/dashboard/111/calendar")
+    response = env.client.get("/dashboard/111/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
@@ -608,7 +681,7 @@ def test_discord_401_clears_session_even_if_backend_revoke_fails(env, monkeypatc
         sess["token_expires_at"] = 4102444800
         sess["csrf_token"] = "expected-csrf-token-" + "x" * 32
 
-    response = env.client.get("/dashboard/123456789012345678/calendar")
+    response = env.client.get("/dashboard/123456789012345678/settings")
     assert response.status_code in (301, 302)
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:

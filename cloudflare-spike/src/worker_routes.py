@@ -61,6 +61,7 @@ WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
     "oauth_session_probe",
     "oauth_admin_guilds_probe",
     "dash_login",
+    "dash_login_discord",
     "dash_callback",
     "dash_logout",
 })

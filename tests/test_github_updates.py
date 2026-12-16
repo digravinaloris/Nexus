@@ -8,9 +8,10 @@ from cogs import github_updates
 
 
 class FakeResponse:
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, headers=None):
         self.status_code = status_code
         self.payload = payload or {}
+        self.headers = headers or {}
 
     def raise_for_status(self):
         if self.status_code >= 400 and self.status_code != 404:
@@ -175,6 +176,7 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     class FakeGuild:
         def __init__(self, channel):
             self.channel = channel
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
 
         def get_channel(self, channel_id):
             return self.channel if channel_id == 2 else None
@@ -195,7 +197,7 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
 
     sent = asyncio.run(cog.post_release("1", "2", sample_release()))
 
-    assert sent is True
+    assert sent == "sent"
     assert len(channel.sent) == 1
     payload = channel.sent[0]
     assert "embed" not in payload
@@ -203,8 +205,17 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     assert payload["allowed_mentions"].everyone is False
     assert payload["allowed_mentions"].roles is False
     assert payload["allowed_mentions"].users is False
-    assert len(collection.updates) == 1
-    assert collection.updates[0][1]["$set"]["last_release_id"] == "123"
+    assert len(collection.updates) == 2
+    claim_query, claim_update = collection.updates[0]
+    assert claim_query["last_release_id"] == {"$ne": "123"}
+    assert claim_query["pending_release_id"] == {"$ne": "123"}
+    assert claim_update["$set"]["pending_release_id"] == "123"
+    sent_query, sent_update = collection.updates[1]
+    assert sent_query["pending_release_id"] == "123"
+    assert sent_update["$set"]["last_release_id"] == "123"
+    assert sent_update["$set"]["last_release_tag"] == "v2.0.0"
+    assert sent_update["$set"]["last_announcement_confirmed"] is True
+    assert sent_update["$unset"]["pending_release_id"] == ""
 
 
 def test_poll_once_skips_already_announced_release(monkeypatch):
@@ -234,11 +245,17 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
     class FakeCollection:
         def update_one(self, query, update):
             assert query["last_release_id"] == {"$ne": "123"}
+            assert query["pending_release_id"] == {"$ne": "123"}
             return type("UpdateResult", (), {"matched_count": 0})()
+
+        def find_one(self, query):
+            return {}
 
     class FakeGuild:
         def get_channel(self, channel_id):
-            return FakeTextChannel()
+            channel = FakeTextChannel()
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+            return channel
 
     class FakeBot:
         db = {"bot_state": FakeCollection()}
@@ -248,4 +265,93 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
 
     monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
     cog = github_updates.GitHubUpdates(FakeBot())
-    assert asyncio.run(cog.post_release("1", "2", sample_release())) is False
+    assert asyncio.run(cog.post_release("1", "2", sample_release())) == "already_pending"
+
+
+def test_fetch_latest_release_uses_optional_github_token(monkeypatch):
+    seen = {}
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+
+    def fake_get(url, **kwargs):
+        seen.update(kwargs)
+        return FakeResponse(payload=sample_release())
+
+    monkeypatch.setattr(github_updates.requests, "get", fake_get)
+    assert github_updates.fetch_latest_release()["id"] == 123
+    assert seen["headers"]["Authorization"] == "Bearer test-token"
+
+
+def test_fetch_latest_release_reports_rate_limit_without_leaking_request_url(monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.setattr(
+        github_updates.requests,
+        "get",
+        lambda *a, **k: FakeResponse(
+            status_code=403,
+            headers={"X-RateLimit-Remaining": "0"},
+        ),
+    )
+    with pytest.raises(github_updates.GitHubRateLimitError, match="GITHUB_TOKEN"):
+        github_updates.fetch_latest_release()
+
+
+def test_fetch_latest_release_includes_rate_limit_reset_hint(monkeypatch):
+    monkeypatch.setattr(
+        github_updates.requests,
+        "get",
+        lambda *a, **k: FakeResponse(
+            status_code=403,
+            headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(github_updates.time.time()) + 120)},
+        ),
+    )
+    with pytest.raises(github_updates.GitHubRateLimitError, match="Try again in about"):
+        github_updates.fetch_latest_release()
+
+
+
+def test_post_release_force_bypasses_already_announced_guard(monkeypatch):
+    class FakeTextChannel:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, **kwargs):
+            self.sent.append(kwargs)
+
+    class FakeCollection:
+        def __init__(self):
+            self.claim_query = None
+
+        def update_one(self, query, update):
+            if self.claim_query is None:
+                self.claim_query = query
+            return type("UpdateResult", (), {"matched_count": 1})()
+
+    class FakeGuild:
+        def __init__(self, channel):
+            self.channel = channel
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+
+        def get_channel(self, channel_id):
+            return self.channel if channel_id == 2 else None
+
+    class FakeBot:
+        def __init__(self, guild, collection):
+            self.guild = guild
+            self.db = {"bot_state": collection}
+
+        def get_guild(self, guild_id):
+            return self.guild if guild_id == 1 else None
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    collection = FakeCollection()
+    cog = github_updates.GitHubUpdates(FakeBot(FakeGuild(channel), collection))
+
+    result = asyncio.run(cog.post_release("1", "2", sample_release(), force=True))
+
+    assert result == "sent"
+    assert len(channel.sent) == 1
+    assert "last_release_id" not in collection.claim_query
+    assert collection.claim_query["pending_release_id"] == {"$ne": "123"}

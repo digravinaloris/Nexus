@@ -1,25 +1,60 @@
 {% extends "_dashboard.html" %}
 {% block page %}
 <div class="wrap">
-  <div class="eyebrow">{{ t('dash_eyebrow') }}</div>
-  <h1>{{ t('dash_title') }}</h1>
-  <p class="lead">{{ t('dash_lead') }}</p>
+  <div class="server-picker-heading">
+    <div>
+      <div class="eyebrow">{{ t('dash_eyebrow') }}</div>
+      <h1>{{ t('dash_title') }}</h1>
+      <p class="lead">{{ t('dash_lead') }}</p>
+    </div>
+    {% if guilds %}
+    <div class="server-picker-count">{{ guilds|length }} {{ 'servers available' if lang() == 'en' else 'serveurs disponibles' }}</div>
+    {% endif %}
+  </div>
 
   {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
 
   {% if guilds %}
-  <div class="grid">
+  <div class="server-picker-tools">
+    <label for="server-picker-search">{{ 'Choose a server to manage' if lang() == 'en' else 'Choisissez un serveur à gérer' }}</label>
+    <input class="server-picker-search" id="server-picker-search" type="search" autocomplete="off" placeholder="{{ 'Search servers…' if lang() == 'en' else 'Rechercher un serveur…' }}" aria-label="{{ 'Search servers' if lang() == 'en' else 'Rechercher des serveurs' }}">
+  </div>
+  <div class="server-picker-grid" id="server-picker-grid">
     {% for g in guilds %}
-    <a class="card" style="animation-delay: {{ loop.index0 * 0.05 }}s" href="{{ url_for('dash_guild_page', guild_id=g.id) }}">
-      <div class="card-icon">{{ g.name[0]|upper }}</div>
-      <h3>{{ g.name }}</h3>
-      <div class="sub mono">{{ g.id }}</div>
-      {% if g.owner %}<span class="owner-tag">{{ t('owner_tag') }}</span>{% endif %}
+    <a class="server-picker-card" data-server-search="{{ (g.name ~ ' ' ~ g.id)|lower }}" href="{{ url_for('dash_guild_page', guild_id=g.id) }}">
+      <div class="server-picker-icon" aria-hidden="true">{{ (g.name[0]|upper) if g.name else 'N' }}</div>
+      <div class="server-picker-copy">
+        <h3>{{ g.name }}</h3>
+        <div class="sub mono">{{ g.id }}</div>
+        {% if g.owner %}<span class="server-picker-owner">{{ t('owner_tag') }}</span>{% endif %}
+      </div>
+      <span aria-hidden="true" class="dashboard-nav-icon">›</span>
     </a>
     {% endfor %}
   </div>
+  <div class="server-picker-empty" id="server-picker-no-results" hidden>{{ 'No matching servers.' if lang() == 'en' else 'Aucun serveur correspondant.' }}</div>
   {% else %}
-  <div class="empty">{{ t('empty_state') }}</div>
+  <div class="server-picker-empty">{{ t('empty_state') }}</div>
   {% endif %}
 </div>
+{% if guilds %}
+<script>
+  (function() {
+    const input = document.getElementById('server-picker-search');
+    const cards = Array.from(document.querySelectorAll('[data-server-search]'));
+    const empty = document.getElementById('server-picker-no-results');
+    if (!input || !empty) return;
+    input.addEventListener('input', function() {
+      const query = input.value.trim().toLocaleLowerCase();
+      let visible = 0;
+      cards.forEach(function(card) {
+        const match = card.dataset.serverSearch.includes(query);
+        card.hidden = !match;
+        if (match) visible += 1;
+      });
+      empty.hidden = visible !== 0;
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}

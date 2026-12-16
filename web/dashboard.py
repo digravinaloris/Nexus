@@ -9,6 +9,7 @@ templates continuent de fonctionner sans modification.
 import datetime
 from functools import wraps
 import secrets
+import threading
 import time
 
 from flask import flash, jsonify, redirect, render_template, request, session, url_for
@@ -16,7 +17,6 @@ from flask import flash, jsonify, redirect, render_template, request, session, u
 from audit_helpers.visuals import build_sparkline_svg
 from audit_helpers.export_utils import _build_audit_csv_bytes, _build_audit_pdf_bytes
 from catalogs.commands import COMMAND_TEMPLATES, MODERATION_COMMANDS
-from calendar_helpers.utils import parse_event_datetime, local_when, validate_timezone
 from catalogs.features import FEATURE_TOGGLES
 from localization.i18n import TRANSLATIONS, current_lang, t
 from helpers.utils import normalize_banned_word, normalize_domain, parse_lines_list
@@ -168,8 +168,9 @@ def _read_role(key, guild):
 def dash_features_page(guild_id):
     """Équivalent web de /feature enable|disable|list -- construit depuis
     FEATURE_TOGGLES, donc tout nouveau toggle côté Discord apparaît ici tout seul."""
-    guild_name = get_bot_service().guild_name(guild_id)
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
+    service = get_bot_service()
+    guild_name = service.guild_name(guild_id)
+    cfg = service.dashboard_config_snapshot(guild_id)
 
     def is_enabled(meta):
         return bool(cfg.get(meta["config_key"], FEATURE_DEFAULT_ENABLED.get(meta["config_key"], False)))
@@ -179,8 +180,8 @@ def dash_features_page(guild_id):
         updates, enabled_now, disabled_now = build_feature_toggle_updates(
             FEATURE_TOGGLES, cfg, submitted_keys, FEATURE_DEFAULT_ENABLED
         )
-        for config_key, new_value in updates:
-            get_bot_service().api_update_config(guild_id, {config_key: new_value})
+        if updates:
+            service.api_update_config(guild_id, dict(updates))
         if enabled_now or disabled_now:
             parts = []
             if enabled_now:
@@ -197,112 +198,6 @@ def dash_features_page(guild_id):
         needs = t(requirement[1]) if requirement and not all(cfg.get(k) for k in requirement[0]) else None
         rows.append({"key": key, "label": _t_or(f"feat_{key}", meta["label"]), "enabled": is_enabled(meta), "needs": needs})
     return render_template("features.html", guild_id=guild_id, guild_name=guild_name, rows=rows, user=session.get("dash_user"))
-
-
-@routes.route("/dashboard/<guild_id>/calendar", methods=["GET", "POST"])
-@dash_login_required
-@dash_guild_admin_required
-def dash_calendar_page(guild_id):
-    guild = get_bot_service().dashboard_settings_snapshot(guild_id)
-    if guild is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
-    timezone_name = cfg.get("calendar_timezone") or "Europe/Paris"
-    if request.method == "POST":
-        action = request.form.get("action", "")
-        if action == "settings":
-            try:
-                channel_id = validate_channel_selection(
-                    request.form.get("calendar_channel_id", ""), guild["text_channels"]
-                )
-            except ValueError:
-                flash("Invalid announcement channel." if current_lang() == "en" else "Salon d'annonce invalide.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            try:
-                timezone_name = validate_timezone(request.form.get("calendar_timezone", ""))
-            except ValueError:
-                flash("Invalid timezone." if current_lang() == "en" else "Fuseau horaire invalide.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            get_bot_service().api_update_config(guild_id, {"calendar_timezone": timezone_name})
-            get_bot_service().api_update_config(guild_id, {"calendar_channel_id": channel_id})
-            dash_log_action(guild_id, "Updated calendar settings", f"timezone={timezone_name}; channel={channel_id}")
-            flash("Calendar settings saved." if current_lang() == "en" else "Réglages du calendrier enregistrés.", "calendar")
-        elif action == "create":
-            title = request.form.get("title", "").strip()
-            description = request.form.get("description", "").strip()
-            role_raw = request.form.get("role_id", "")
-            if not title or len(title) > 100 or len(description) > 1000 or not role_raw.isdigit():
-                flash("Invalid event fields." if current_lang() == "en" else "Champs d'événement invalides.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            try:
-                role_id = validate_role_selection(role_raw, guild)
-            except ValueError:
-                role_id = None
-            role = next((r for r in guild["roles"] if int(r["id"]) == role_id), None) if role_id is not None else None
-            if role is None:
-                flash("Choose a valid notification role." if current_lang() == "en" else "Choisis un rôle de notification valide.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            try:
-                starts_at = parse_event_datetime(request.form.get("date", ""), request.form.get("time", "") or None, timezone_name)
-            except ValueError as exc:
-                flash(str(exc), "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            event = {"guild_id": str(guild_id), "title": title, "role_id": str(role["id"]), "description": description,
-                "starts_at": starts_at, "timezone": timezone_name, "time_set": bool(request.form.get("time", "").strip()),
-                "channel_id": str(request.form.get("channel_id") or ""), "reminders_sent": [],
-                "created_by": str((session.get("dash_user") or {}).get("id", "")), "created_at": datetime.datetime.now(datetime.timezone.utc)}
-            if get_bot_service().dashboard_calendar_has_duplicate_event(guild_id, title, starts_at):
-                flash("Duplicate event." if current_lang() == "en" else "Événement en double.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            event["_id"] = str(get_bot_service().dashboard_calendar_insert_event(event))
-            target_id = cfg.get("calendar_channel_id") or event["channel_id"]
-            sent = False
-            if str(target_id).isdigit():
-                sent, _error = get_bot_service().api_announce_calendar_event(guild_id, str(target_id), event)
-            dash_log_action(guild_id, "Created calendar event", title)
-            flash(("Event created and announced." if sent else "Event saved; announcement could not be sent.") if current_lang() == "en"
-                  else ("Événement créé et annoncé." if sent else "Événement enregistré, annonce non envoyée."), "calendar")
-        elif action == "delete":
-            raw_id = request.form.get("event_id", "").strip()
-            deleted = (
-                get_bot_service().dashboard_calendar_delete_event(guild_id, raw_id)
-                if len(raw_id) == 24 and all(char in "0123456789abcdefABCDEF" for char in raw_id)
-                else False
-            )
-            if deleted:
-                dash_log_action(guild_id, "Deleted calendar event", raw_id)
-                flash("Event deleted." if current_lang() == "en" else "Événement supprimé.", "calendar")
-            else:
-                flash("Event not found." if current_lang() == "en" else "Événement introuvable.", "error-calendar")
-        elif action == "manager":
-            role_raw = request.form.get("role_id", "")
-            try:
-                role_id = validate_role_selection(role_raw, guild)
-            except ValueError:
-                role_id = None
-            role = next((r for r in guild["roles"] if int(r["id"]) == role_id), None) if role_id is not None else None
-            is_owner = get_bot_service().is_guild_owner(guild_id, (session.get("dash_user") or {}).get("id"))
-            if role is None or not is_owner:
-                flash("Only the server owner can manage calendar roles." if current_lang() == "en" else "Seul le propriétaire peut gérer les rôles du calendrier.", "error-calendar")
-                return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-            manager_ids = set(str(x) for x in cfg.get("calendar_manager_role_ids", []))
-            if request.form.get("manager_action") == "remove": manager_ids.discard(str(role["id"]))
-            else: manager_ids.add(str(role["id"]))
-            get_bot_service().api_update_config(guild_id, {"calendar_manager_role_ids": sorted(manager_ids)})
-            dash_log_action(guild_id, "Updated calendar manager roles", role["name"])
-            flash("Calendar manager roles saved." if current_lang() == "en" else "Rôles gestionnaires enregistrés.", "calendar")
-        else:
-            flash("Unknown action." if current_lang() == "en" else "Action inconnue.", "error-calendar")
-        return redirect(url_for("dash_calendar_page", guild_id=guild_id))
-    events = get_bot_service().dashboard_calendar_upcoming_events(guild_id, datetime.datetime.now(datetime.timezone.utc), limit=50)
-    for event in events:
-        event["display_when"] = local_when(event)
-        event["id_str"] = str(event.pop("_id", ""))
-    manager_ids = [str(x) for x in cfg.get("calendar_manager_role_ids", [])]
-    manager_roles = [r for r in guild["roles"] if str(r["id"]) in manager_ids]
-    return render_template("calendar_dashboard.html", guild=guild, events=events, cfg=cfg, timezone_name=timezone_name,
-        channels=guild["text_channels"], roles=guild["roles"], manager_roles=manager_roles,
-        is_owner=get_bot_service().is_guild_owner(guild_id, (session.get("dash_user") or {}).get("id")), user=session.get("dash_user"))
 
 
 @routes.route("/dashboard/<guild_id>/settings", methods=["GET"])
@@ -334,10 +229,11 @@ def dash_settings_page(guild_id):
 def dash_settings_save(guild_id, section):
     """Une section = un formulaire = une sauvegarde indépendante (sauvegarder
     l'automod n'écrase jamais les champs d'une autre section)."""
-    guild = get_bot_service().dashboard_settings_snapshot(guild_id)
+    service = get_bot_service()
+    guild = service.dashboard_settings_snapshot(guild_id)
     if guild is None:
         return jsonify({"error": "Bot not present on this server"}), 403
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
+    cfg = service.dashboard_config_snapshot(guild_id)
     updates = {}
     try:
         if section == "automod":
@@ -387,8 +283,8 @@ def dash_settings_save(guild_id, section):
         return redirect(url_for("dash_settings_page", guild_id=guild_id) + f"#sec-{section}")
 
     writes, changes = build_settings_update_plan(updates, cfg, SETTINGS_DEFAULTS)
-    for key, value in writes:
-        get_bot_service().api_update_config(guild_id, {key: value})
+    if writes:
+        service.api_update_config(guild_id, dict(writes))
     if changes:
         dash_log_action(guild_id, f"Updated settings ({section})", "; ".join(changes)[:900])
     flash(t("flash_settings_saved"), section)
@@ -477,17 +373,28 @@ def dash_actor():
 
 
 def dash_log_action(guild_id, action, details=""):
-    """Record the dashboard audit event and delegate optional Discord logging."""
+    """Persist the audit event immediately; send the optional Discord copy in the background."""
     actor_id, actor_name = dash_actor()
-    get_bot_service().api_record_audit(guild_id, actor_id, actor_name, action, details)
-    try:
-        posted, error = get_bot_service().api_log_dashboard_action(
-            guild_id, actor_name, action, details
-        )
-        if not posted:
-            print(f"[DASHLOG] Failed to send Discord log: {error}", flush=True)
-    except Exception as e:
-        print(f"[DASHLOG] Failed to send Discord log: {e}", flush=True)
+    service = get_bot_service()
+    service.api_record_audit(guild_id, actor_id, actor_name, action, details)
+
+    def post_discord_log():
+        try:
+            posted, error = service.api_log_dashboard_action(
+                guild_id, actor_name, action, details
+            )
+            if not posted:
+                print(f"[DASHLOG] Failed to send Discord log: {error}", flush=True)
+        except Exception as exc:
+            print(f"[DASHLOG] Failed to send Discord log: {exc}", flush=True)
+
+    # Discord webhook creation/delivery can take several seconds. It is best-effort
+    # and must not hold the dashboard response open after the audit record is saved.
+    threading.Thread(
+        target=post_discord_log,
+        name="nexus-dashboard-discord-log",
+        daemon=True,
+    ).start()
 
 
 def dash_owner_required(f):
@@ -527,31 +434,34 @@ def dash_guild_page(guild_id):
 
     if request.method == "POST":
         changes = []
+        updates = {}
         logs_channel_id = request.form.get("logs_channel", "")
         if logs_channel_id.isdigit():
             channel = channels_by_id.get(int(logs_channel_id))
             if channel is not None:
-                get_bot_service().api_update_config(guild_id, {"logs_channel": channel["name"]})
+                updates["logs_channel"] = channel["name"]
                 changes.append(f"logs channel → #{channel['name']}")
 
         autorole_id = request.form.get("autorole", "none")
         risky_perms = ("administrator", "manage_guild", "ban_members", "kick_members", "manage_roles")
         if autorole_id == "none":
-            get_bot_service().api_update_config(guild_id, {"autorole": None})
+            updates["autorole"] = None
             changes.append("autorole → none")
         elif autorole_id.isdigit():
             role = roles_by_id.get(int(autorole_id))
             if role is not None:
-                get_bot_service().api_update_config(guild_id, {"autorole": int(role["id"])})
+                updates["autorole"] = int(role["id"])
                 changes.append(f"autorole → @{role['name']}")
                 if any(role["permissions"].get(permission, False) for permission in risky_perms):
                     flash(f"⚠️ {role['name']}: " + ("sensitive permissions, given to every new member." if current_lang() == "en" else "permissions sensibles, donné à tout nouveau membre."))
 
         log_toggle = request.form.get("log_dashboard_actions") == "on"
-        if log_toggle != bool(get_bot_service().dashboard_config_snapshot(guild_id).get("log_dashboard_actions")):
-            get_bot_service().api_update_config(guild_id, {"log_dashboard_actions": log_toggle})
+        if log_toggle != bool(cfg.get("log_dashboard_actions")):
+            updates["log_dashboard_actions"] = log_toggle
             changes.append(f"Discord logging of dashboard actions → {'on' if log_toggle else 'off'}")
 
+        if updates:
+            service.api_update_config(guild_id, updates)
         if changes:
             dash_log_action(guild_id, "Updated general config", "; ".join(changes))
 
@@ -715,18 +625,6 @@ def dash_permission_remove(guild_id):
         role = roles.get(int(role_id))
         dash_log_action(guild_id, "Removed command permission", f"/{command} for {'@' + role['name'] if role else role_id}")
         flash(f"Permission removed for /{command}." if current_lang() == "en" else f"Permission retirée pour /{command}.")
-    return redirect(url_for("dash_guild_page", guild_id=guild_id))
-
-
-@routes.route("/dashboard/<guild_id>/apikey/regenerate", methods=["POST"])
-@dash_login_required
-@dash_guild_admin_required
-@dash_owner_required
-def dash_apikey_regen(guild_id):
-    new_key = secrets.token_hex(16)
-    get_bot_service().api_update_config(guild_id, {"api_key": new_key})
-    dash_log_action(guild_id, "Regenerated mobile API key")
-    flash("New API key generated — the old one no longer works." if current_lang() == "en" else "Nouvelle clé API générée — l'ancienne ne fonctionne plus.")
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
 
