@@ -10,6 +10,12 @@ from flask import Flask, get_flashed_messages, jsonify, request
 from werkzeug.exceptions import ServiceUnavailable
 
 from localization.i18n import current_lang, current_theme, t
+from web import auth as web_auth
+from web import dashboard as web_dashboard
+from web import github_webhook
+from web import public as web_public
+from web import verify as web_verify
+from web.csrf import register_csrf
 
 
 class _UnavailableWorkerBotService:
@@ -20,14 +26,6 @@ class _UnavailableWorkerBotService:
             raise ServiceUnavailable("Worker BotService is not configured")
 
         return unavailable
-
-
-from web import auth as web_auth
-from web import dashboard as web_dashboard
-from web import github_webhook
-from web import public as web_public
-from web import verify as web_verify
-from web.csrf import register_csrf
 
 
 def create_web_app(
@@ -197,12 +195,11 @@ def create_cloudflare_web_app(
     bot_service=None,
     **kwargs,
 ) -> Flask:
-    """Build a Worker app with explicit session and BotService dependencies.
+    """Build a Worker app with secure sessions and fail-closed bot access.
 
-    Requiring both dependencies prevents a future Cloudflare runtime from
-    silently inheriting Flask's readable cookie session or in-process BotService
-    fallback. This does not provision bindings or make the isolated spike
-    production-ready.
+    The Worker should inject its remote BotService. If it is missing, bot-dependent
+    routes return 503 instead of using the in-process adapter. This does not
+    provision bindings or make the isolated spike production-ready.
     """
     if "require_server_side_sessions" in kwargs:
         raise TypeError(
