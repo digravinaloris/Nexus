@@ -19,8 +19,11 @@ from worker_routes import (
 
 
 class WorkerRouteCapabilityTests(unittest.TestCase):
-    def test_only_health_and_favicon_are_enabled_by_default(self):
-        self.assertEqual(WORKER_ENABLED_FLASK_ENDPOINTS, frozenset({"home", "favicon"}))
+    def test_only_health_and_explicit_public_assets_are_enabled_by_default(self):
+        self.assertEqual(
+            WORKER_ENABLED_FLASK_ENDPOINTS,
+            frozenset({"home", "favicon", "static_nexus_css"}),
+        )
 
     def test_public_status_requires_its_explicit_flag(self):
         self.assertEqual(WORKER_OPTIONAL_PUBLIC_ENDPOINTS, frozenset({"public_status_page"}))
@@ -92,6 +95,23 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
         response = app.test_client().post("/favicon.ico")
         self.assertEqual(response.status_code, 405)
         self.assertEqual(calls, [])
+
+    def test_versioned_stylesheet_is_an_explicit_read_only_public_asset(self):
+        app = Flask(__name__)
+        app.config["TESTING"] = True
+        calls = []
+
+        @app.route("/static/nexus.css", methods=["GET", "POST"])
+        def static_nexus_css():
+            calls.append("called")
+            return "body {}"
+
+        install_worker_route_gate(app)
+        client = app.test_client()
+        self.assertEqual(client.get("/static/nexus.css?v=20261213-1").status_code, 200)
+        response = client.post("/static/nexus.css")
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(calls, ["called"])
 
     def test_unsupported_method_response_advertises_only_contract_methods(self):
         app = Flask(__name__)

@@ -28,7 +28,7 @@ def test_dashboard_shell_keeps_language_and_theme_forms_csrf_protected():
 
 def test_dashboard_shell_has_mobile_navigation_and_accessibility_hooks():
     template = (ROOT / "templates" / "_dashboard.html").read_text(encoding="utf-8")
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert 'aria-controls="nexus-dashboard-sidebar"' in template
     assert "aria-expanded=" in template
     assert "toggleNexusSidebar" in template

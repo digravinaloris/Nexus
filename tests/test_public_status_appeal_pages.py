@@ -32,8 +32,17 @@ def test_public_appeal_result_pages_keep_existing_context():
 
 
 def test_public_pages_use_shared_responsive_styles():
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".public-status-page" in layout
     assert ".public-appeal-form" in layout
     assert "@media (max-width: 520px)" in layout
     assert "linear-gradient" not in layout
+
+
+
+def test_public_status_page_stacks_metrics_on_very_narrow_screens():
+    template = (ROOT / "templates" / "status_page.html").read_text(encoding="utf-8")
+    assert "@media (max-width: 380px)" in template
+    assert ".status-page-card .public-status-grid { grid-template-columns: minmax(0, 1fr);" in template
+    assert ".status-page-card .public-status-metric" in template
+    assert "max-height: 560px" in template

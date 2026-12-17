@@ -43,6 +43,15 @@
   .login-history-row time { color:#aeb8ca; white-space:nowrap; }
   .login-footer { padding:20px; border-top:1px solid var(--line); color:var(--muted); text-align:center; font-size:11px; }
   .login-error { padding:11px 13px; border:1px solid #b7791f; border-radius:10px; background:#211708; color:#f5bd72; font-size:12px; line-height:1.5; margin:14px 0; }
+  /* Keep long Discord identities and server names readable on narrow screens. */
+  .login-user > div { min-width:0; overflow-wrap:anywhere; }
+  .login-server { min-height:52px; }
+  .login-server > span:first-child { min-width:0; overflow-wrap:anywhere; }
+  .login-server strong { overflow-wrap:anywhere; }
+  .login-server:focus-visible, .discord-login:focus-visible {
+    outline:2px solid #60a5fa;
+    outline-offset:3px;
+  }
   @media(max-width:760px) { .login-main { grid-template-columns:1fr; width:min(560px,calc(100% - 28px)); padding:40px 0; gap:28px; } .login-title { font-size:clamp(42px,12vw,62px); } .login-nav { padding:16px 18px; } .login-nav-note { display:none; } }
   @media(max-width:420px) { .login-features { grid-template-columns:1fr; } .login-card { padding:21px 17px; } .login-server { padding:11px; } }
   @media(prefers-reduced-motion:reduce) { .login-logo { animation:none; } .login-server,.discord-login { transition:none; } }
