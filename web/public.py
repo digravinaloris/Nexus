@@ -21,7 +21,7 @@ def home():
 
 @routes.route('/favicon.ico')
 def favicon():
-    return send_from_directory(ROOT_DIR, "Nexus.png", mimetype="image/png")
+    return send_from_directory(ROOT_DIR, "Nexus.png", mimetype="image/png", max_age=86400)
 
 
 @routes.route("/static/nexus.css")
@@ -113,10 +113,9 @@ def killswitch_submit(token):
         if new_attempts >= 5:
             try:
                 get_bot_service().notify_owner_bruteforce(ip)
-            except Exception as error:
-                print(
-                    f"[KILLSWITCH] Failed to DM owner about brute-force: {error}",
-                    flush=True,
+            except Exception:
+                current_app.logger.warning(
+                    "Kill-switch brute-force notification delivery failed"
                 )
         return render_template(
             "killswitch_confirm.html",
@@ -136,8 +135,8 @@ def killswitch_submit(token):
     )
     try:
         get_bot_service().notify_owner_killswitch(new_state)
-    except Exception as error:
-        print(f"[KILLSWITCH] Failed to DM owner about killswitch: {error}", flush=True)
+    except Exception:
+        current_app.logger.warning("Kill-switch notification delivery failed")
 
     return render_template("killswitch_done.html", locked=new_state)
 
@@ -178,7 +177,7 @@ def appeal_form_page(token):
             ban_reason=appeal["ban_reason"] or "No reason provided",
         )
     except Exception:
-        current_app.logger.exception("Public appeal form snapshot unavailable")
+        current_app.logger.warning("Public appeal form snapshot unavailable")
         return "Service temporarily unavailable", 503
 
 
@@ -210,13 +209,13 @@ def appeal_form_submit(token):
         )
 
     try:
-        posted, error = get_bot_service().api_post_appeal_for_review(
+        posted, _ = get_bot_service().api_post_appeal_for_review(
             appeal["guild_id"], appeal, appeal_text
         )
         if not posted:
-            print(f"[APPEAL] Failed to post appeal for review: {error}", flush=True)
-    except Exception as error:
-        print(f"[APPEAL] Failed to post appeal for review: {error}", flush=True)
+            current_app.logger.warning("Appeal review delivery failed")
+    except Exception:
+        current_app.logger.warning("Appeal review delivery failed")
 
     return render_template("appeal_done.html", case_id=appeal["case_id"])
 

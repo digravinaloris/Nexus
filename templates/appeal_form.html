@@ -9,6 +9,7 @@
     <div class="public-appeal-case"><span>Case</span><strong>#{{ case_id }}</strong></div>
     <div class="public-appeal-reason"><span>Reason given</span><p>{{ ban_reason }}</p></div>
     <form method="POST" class="public-appeal-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="appeal_text">Why should this ban be reconsidered?</label>
       <textarea name="appeal_text" id="appeal_text" maxlength="1000" required placeholder="Explain your side..." aria-describedby="appeal-help"></textarea>
       <div id="appeal-help" class="public-appeal-help">Maximum 1,000 characters.</div>
