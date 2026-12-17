@@ -25,7 +25,7 @@ def test_verification_result_keeps_dynamic_context_and_referrer_policy():
 
 
 def test_verification_pages_use_responsive_oled_styles():
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".public-verify-page" in layout
     assert ".public-verify-card" in layout
     assert "@media (max-width: 520px)" in layout

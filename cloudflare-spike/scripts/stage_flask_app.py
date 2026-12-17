@@ -1,6 +1,7 @@
 """Stage the reviewed Flask import closure and runtime assets for Worker tests.
 
 This script deliberately copies an allowlist instead of the repository root.
+Static files are copied to the staged Flask tree and Wrangler public assets.
 It does not change the active Worker entrypoint or deploy anything.
 """
 from __future__ import annotations
@@ -39,7 +40,7 @@ SOURCE_FILES = (
     "nexus_logging/__init__.py",
     "nexus_logging/jsonlog.py",
 )
-ASSET_DIRECTORIES = ("templates", "locales")
+ASSET_DIRECTORIES = ("templates", "locales", "static")
 ASSET_FILES = ("Nexus.png",)
 PACKAGE_DIRECTORIES = (
     "web",
@@ -53,7 +54,7 @@ PACKAGE_DIRECTORIES = (
 
 
 def stage_flask_source(repository_root: Path, worker_source: Path) -> tuple[Path, ...]:
-    """Copy the explicit Flask source/assets allowlist into Worker src/."""
+    """Copy allowlisted source/assets into Worker src/ and public/ static assets."""
     repository_root = Path(repository_root).resolve()
     worker_source = Path(worker_source).resolve()
     worker_source.mkdir(parents=True, exist_ok=True)
@@ -84,6 +85,16 @@ def stage_flask_source(repository_root: Path, worker_source: Path) -> tuple[Path
         destination_dir = worker_source / name
         shutil.copytree(source_dir, destination_dir)
         copied.extend(path for path in destination_dir.rglob("*") if path.is_file())
+        if name == "static":
+            # The CPython staged-app smoke reads src/static directly; the
+            # Workers WSGI runtime serves the same allowlisted bundle through
+            # the explicit ASSETS binding under public/static.
+            public_asset_dir = worker_source.parent / "public" / "static"
+            if public_asset_dir.exists():
+                shutil.rmtree(public_asset_dir)
+            public_asset_dir.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(source_dir, public_asset_dir)
+            copied.extend(path for path in public_asset_dir.rglob("*") if path.is_file())
 
     for name in ASSET_FILES:
         source = repository_root / name

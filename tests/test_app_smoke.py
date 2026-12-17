@@ -110,6 +110,11 @@ def test_core_stays_in_sync_with_main_collections(nexus, monkeypatch):
     class FakeCollection:
         def __init__(self, name):
             self.name = name
+            self.indexes = []
+
+        def create_index(self, keys, **options):
+            self.indexes.append((keys, options))
+            return options.get("name")
 
     class FakeDB:
         def __init__(self):
@@ -158,6 +163,10 @@ def test_core_stays_in_sync_with_main_collections(nexus, monkeypatch):
             assert name in declared, f"{name} (main.py) absente de core.COLLECTION_NAMES"
 
         assert core.col.faq is nexus.db["faq"]
+        assert nexus.db["account_links"].indexes == [
+            ([("google_issuer", 1), ("google_subject", 1)],
+             {"unique": True, "name": "uniq_google_identity"})
+        ]
     finally:
         core.reset()
 
