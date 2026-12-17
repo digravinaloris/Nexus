@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_settings_page_uses_responsive_layout_hooks():
     template = (ROOT / "templates" / "settings.html").read_text(encoding="utf-8")
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
 
     assert 'class="wrap settings-page"' in template
     assert template.count('class="panel settings-panel"') >= 6
@@ -32,7 +32,7 @@ def test_settings_navigation_targets_existing_sections():
 
 def test_dashboard_forms_use_async_saves_and_refined_controls():
     template = (ROOT / "templates" / "settings.html").read_text(encoding="utf-8")
-    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    layout = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     dashboard = (ROOT / "templates" / "_dashboard.html").read_text(encoding="utf-8")
 
     assert template.count("data-nexus-async") == 7

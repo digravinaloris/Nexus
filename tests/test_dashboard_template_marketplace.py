@@ -24,9 +24,24 @@ def test_import_preserves_post_csrf_and_role_mapping_names():
 
 
 def test_marketplace_uses_responsive_existing_theme_tokens():
-    css = (ROOT / "templates" / "_layout.html").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "nexus.css").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".template-marketplace-grid" in css
     assert ".template-role-row" in css
     assert "@media(max-width:560px)" in css
     assert "var(--surface-2)" in css
     assert "linear-gradient" not in css
+
+
+def test_template_marketplace_controls_have_mobile_touch_targets():
+    css = (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
+    assert ".template-import-link{min-height:44px;" in css
+    assert ".template-marketplace-toolbar input{min-height:44px}" in css
+    assert ".template-code-panel input,.template-code-panel button{min-height:44px;" in css
+    assert ".template-role-target select{width:100%;min-height:44px;" in css
+    assert ".template-import-actions>*{min-height:44px;" in css
+
+
+def test_template_code_import_form_stacks_without_overflow_on_mobile():
+    css = (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
+    assert ".template-code-panel form{width:100%;flex-direction:column;align-items:stretch}" in css
+    assert ".template-code-panel input,.template-code-panel button{width:100%}" in css

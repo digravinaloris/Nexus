@@ -1,6 +1,39 @@
 {% extends "_dashboard.html" %}
 {% block page %}
-<div class="wrap">
+<style>
+  .server-picker-page .server-picker-search {
+    min-height: 46px;
+    box-sizing: border-box;
+  }
+  .server-picker-page .server-picker-card {
+    min-height: 76px;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .server-picker-page .server-picker-card:focus-visible {
+    outline: 2px solid var(--raspberry);
+    outline-offset: 3px;
+  }
+  .server-picker-page .server-picker-card:active {
+    background: var(--surface-2);
+  }
+  @media (max-width: 640px) {
+    .server-picker-page .server-picker-search {
+      width: 100%;
+      font-size: 16px;
+    }
+    .server-picker-page .server-picker-card {
+      min-height: 80px;
+      padding: 14px;
+      gap: 12px;
+    }
+    .server-picker-page .server-picker-count {
+      max-width: 100%;
+      white-space: normal;
+    }
+  }
+</style>
+<div class="wrap server-picker-page">
   <div class="server-picker-heading">
     <div>
       <div class="eyebrow">{{ t('dash_eyebrow') }}</div>

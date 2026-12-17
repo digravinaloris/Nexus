@@ -47,9 +47,27 @@ def validate_role_selection(raw, guild):
     if raw.isdigit():
         role_id = int(raw)
         if isinstance(guild, dict):
-            role = next((r for r in guild["roles"] if int(r["id"]) == role_id), None)
-            if role is not None:
-                return int(role["id"])
+            guild_id = guild.get("id")
+            try:
+                default_role_id = int(guild_id)
+            except (TypeError, ValueError):
+                default_role_id = None
+            role = next(
+                (
+                    r for r in guild.get("roles", [])
+                    if isinstance(r, dict)
+                    and str(r.get("id", "")).isdigit()
+                    and int(r["id"]) == role_id
+                ),
+                None,
+            )
+            if (
+                role is not None
+                and role_id != default_role_id
+                and role.get("name") != "@everyone"
+                and role.get("is_default") is not True
+            ):
+                return role_id
         else:
             role = guild.get_role(role_id)
             if role is not None and not role.is_default():

@@ -88,17 +88,69 @@
   </div>
 </div>
 <script>
-  function toggleNexusSidebar(forceOpen) {
+  let nexusPreviousBodyOverflow = '';
+
+  function toggleNexusSidebar(forceOpen, restoreFocus) {
     const shell = document.getElementById('nexus-dashboard-shell');
+    const sidebar = document.getElementById('nexus-dashboard-sidebar');
+    const main = document.querySelector('.dashboard-main');
     const toggle = document.querySelector('.sidebar-toggle');
-    if (!shell || !toggle) return;
+    if (!shell || !sidebar || !main || !toggle) return;
+
     const open = typeof forceOpen === 'boolean' ? forceOpen : !shell.classList.contains('sidebar-open');
     shell.classList.toggle('sidebar-open', open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('aria-label', open ? '{{ 'Close navigation' if lang() == 'en' else 'Fermer la navigation' }}' : '{{ 'Open navigation' if lang() == 'en' else 'Ouvrir la navigation' }}');
+
+    if (open) {
+      nexusPreviousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      main.inert = true;
+      const firstLink = sidebar.querySelector('a[href], button:not([disabled])');
+      if (firstLink) firstLink.focus();
+      return;
+    }
+
+    document.body.style.overflow = nexusPreviousBodyOverflow;
+    main.inert = false;
+    if (restoreFocus !== false && window.matchMedia('(max-width: 760px)').matches) {
+      toggle.focus();
+    }
   }
+
   document.addEventListener('keydown', function(event) {
-    if (event.key === 'Escape') toggleNexusSidebar(false);
+    const shell = document.getElementById('nexus-dashboard-shell');
+    const sidebar = document.getElementById('nexus-dashboard-sidebar');
+    if (!shell || !sidebar || !shell.classList.contains('sidebar-open')) return;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      toggleNexusSidebar(false);
+      return;
+    }
+
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(sidebar.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  window.addEventListener('resize', function() {
+    if (window.matchMedia('(min-width: 761px)').matches) {
+      const shell = document.getElementById('nexus-dashboard-shell');
+      if (shell && shell.classList.contains('sidebar-open')) toggleNexusSidebar(false, false);
+    }
   });
 
   // Dashboard saves stay on the current page: send the existing CSRF-protected

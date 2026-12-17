@@ -24,6 +24,31 @@ def favicon():
     return send_from_directory(ROOT_DIR, "Nexus.png", mimetype="image/png", max_age=86400)
 
 
+@routes.route("/static/nexus.css")
+def static_nexus_css():
+    """Serve the shared stylesheet from the explicit, allowlisted asset path."""
+    return send_from_directory(
+        os.path.join(ROOT_DIR, "static"),
+        "nexus.css",
+        mimetype="text/css",
+        conditional=True,
+    )
+
+
+def install_static_asset_cache_policy(app):
+    """Set long-lived caching only for the exact versioned public stylesheet."""
+    @app.after_request
+    def cache_static_nexus_css(response):
+        if request.endpoint != "static_nexus_css":
+            return response
+        asset_version = app.config.get("STATIC_ASSET_VERSION")
+        if asset_version and request.args.get("v") == asset_version:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
+
+
 def _killswitch_token_doc(token):
     doc = get_bot_service().public_get_killswitch_token(token)
     if not doc:

@@ -45,6 +45,7 @@ def create_web_app(
     app = Flask(
         "",
         template_folder=template_folder or str(root_dir / "templates"),
+        static_folder=None,
     )
     app.config.update(
         SECRET_KEY=runtime_env.get("FLASK_SECRET_KEY"),
@@ -65,6 +66,7 @@ def create_web_app(
         TURNSTILE_SECRET_KEY=runtime_env.get("TURNSTILE_SECRET_KEY", "").strip(),
         GITHUB_RELEASE_WEBHOOK_SECRET=runtime_env.get("GITHUB_RELEASE_WEBHOOK_SECRET", "").strip(),
         PUBLIC_BASE_URL=public_base_url.rstrip("/"),
+        STATIC_ASSET_VERSION="20261213-2",
     )
     if config:
         app.config.update(config)
@@ -125,6 +127,7 @@ def create_web_app(
 
     web_auth.routes.register(app)
     web_public.routes.register(app)
+    web_public.install_static_asset_cache_policy(app)
     web_dashboard.routes.register(app)
     web_verify.routes.register(app)
     github_webhook.routes.register(app)
