@@ -48,6 +48,8 @@ def create_web_app(
     )
     app.config.update(
         SECRET_KEY=runtime_env.get("FLASK_SECRET_KEY"),
+        # Bound request parsing before form/JSON handlers allocate attacker-controlled bodies.
+        MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         SESSION_COOKIE_NAME="__Host-nexus_session",
         SESSION_COOKIE_DOMAIN=None,
         SESSION_COOKIE_PATH="/",
@@ -161,7 +163,19 @@ def create_web_app(
             "Content-Security-Policy",
             "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
         )
-        if (
+        public_base_url = str(app.config.get("PUBLIC_BASE_URL", "")).strip().lower()
+        if request.is_secure or public_base_url.startswith("https://"):
+            # Only advertise HTTPS for a deployment whose public origin is HTTPS.
+            # Avoid includeSubDomains: Nexus does not own every possible subdomain.
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000",
+            )
+        if request.path == "/favicon.ico":
+            # The logo is a public, stable image; keep it cacheable without
+            # applying any cache policy to authenticated or tokenized pages.
+            response.headers["Cache-Control"] = "public, max-age=86400"
+        elif (
             request.path in {"/login", "/login/discord", "/callback", "/logout"}
             or request.path == "/dashboard"
             or request.path.startswith(("/dashboard/", "/appeal/", "/verify/", "/admin/kill-switch/"))

@@ -273,6 +273,13 @@ def test_dashboard_page_renders_for_admin(env, monkeypatch):
 
 # -------------------------------------------------------------- kill-switch
 
+def _csrf_data(env, **fields):
+    token = "test-csrf-token-" + "x" * 32
+    with env.client.session_transaction() as sess:
+        sess["csrf_token"] = token
+    return {"csrf_token": token, **fields}
+
+
 def _token(env, token="tok", used=False, attempts=0, expires_in=600):
     env.col.killswitch_tokens.insert_one({
         "token": token, "used": used, "attempts": attempts,
@@ -286,9 +293,27 @@ def test_killswitch_invalid_expired_used_or_locked_out_tokens_are_410(env):
     _token(env, "five", attempts=5)
     for t in ("expired", "used", "five"):
         assert env.client.get(f"/admin/kill-switch/{t}").status_code == 410
-        assert env.client.post(f"/admin/kill-switch/{t}", data={"code": "1"}).status_code == 410
+        assert env.client.post(f"/admin/kill-switch/{t}", data=_csrf_data(env, code="1")).status_code == 410
     actions = [d["action"] for d in env.col.audit.find({"guild_id": "global"})]
     assert actions.count("Viewed an invalid/expired kill-switch link") == 4
+
+
+def test_public_sensitive_forms_reject_missing_csrf_token(env):
+    _token(env)
+    _appeal(env)
+
+    response = env.client.post("/admin/kill-switch/tok", data={"code": "123456"})
+    assert response.status_code == 400
+    assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 0
+
+    response = env.client.post("/appeal/ap", data={"appeal_text": "Please review."})
+    assert response.status_code == 400
+    assert env.col.ban_appeals.find_one({"token": "ap"})["status"] == "pending"
+
+    kill_page = env.client.get("/admin/kill-switch/tok")
+    appeal_page = env.client.get("/appeal/ap")
+    assert 'name="csrf_token"' in kill_page.get_data(as_text=True)
+    assert 'name="csrf_token"' in appeal_page.get_data(as_text=True)
 
 
 def test_killswitch_confirm_page_has_no_side_effect(env):
@@ -311,11 +336,11 @@ def test_killswitch_wrong_code_counts_attempts_then_dies(env, monkeypatch):
     monkeypatch.setenv("TOTP_SECRET", pyotp.random_base32())
     _token(env)
     for i in range(4):
-        resp = env.client.post("/admin/kill-switch/tok", data={"code": "000000"})
+        resp = env.client.post("/admin/kill-switch/tok", data=_csrf_data(env, code="000000"))
         assert resp.status_code == 200
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 4
     assert env.owner.sent == []
-    env.client.post("/admin/kill-switch/tok", data={"code": "000000"})  # 5e essai
+    env.client.post("/admin/kill-switch/tok", data=_csrf_data(env, code="000000"))  # 5e essai
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 5
     assert len(env.owner.sent) == 1 and "Possible intrusion attempt" in env.owner.sent[0]
     assert env.client.get("/admin/kill-switch/tok").status_code == 410  # lien mort
@@ -327,7 +352,7 @@ def test_killswitch_no_totp_secret_never_validates(env, monkeypatch):
     monkeypatch.delenv("TOTP_SECRET", raising=False)
     monkeypatch.setitem(env.nexus.api.config, "TOTP_SECRET", "")
     _token(env)
-    env.client.post("/admin/kill-switch/tok", data={"code": "123456"})
+    env.client.post("/admin/kill-switch/tok", data=_csrf_data(env, code="123456"))
     from compat.config_store import get_global_lock
     assert get_global_lock() is False
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 1
@@ -338,7 +363,7 @@ def test_killswitch_correct_code_toggles_global_lock_once(env, monkeypatch):
     monkeypatch.setitem(env.nexus.api.config, "TOTP_SECRET", secret)
     _token(env)
     code = pyotp.TOTP(secret).now()
-    resp = env.client.post("/admin/kill-switch/tok", data={"code": code})
+    resp = env.client.post("/admin/kill-switch/tok", data=_csrf_data(env, code=code))
     assert resp.status_code == 200 and "Bot locked down" in resp.get_data(as_text=True)
     from compat.config_store import get_global_lock
     assert get_global_lock() is True
@@ -347,10 +372,10 @@ def test_killswitch_correct_code_toggles_global_lock_once(env, monkeypatch):
     actions = [d["action"] for d in env.col.audit.find({"guild_id": "global"})]
     assert "Locked bot globally" in actions
     # Usage unique : le même lien ne sert plus
-    assert env.client.post("/admin/kill-switch/tok", data={"code": code}).status_code == 410
+    assert env.client.post("/admin/kill-switch/tok", data=_csrf_data(env, code=code)).status_code == 410
     # Un 2e lien déverrouille
     _token(env, "tok2")
-    env.client.post("/admin/kill-switch/tok2", data={"code": pyotp.TOTP(secret).now()})
+    env.client.post("/admin/kill-switch/tok2", data=_csrf_data(env, code=pyotp.TOTP(secret).now()))
     assert get_global_lock() is False and "unlocked" in env.owner.sent[1]
 
 
@@ -430,7 +455,7 @@ def test_appeal_get_public_snapshot_handles_missing_and_processed(env, monkeypat
     assert "Appeal denied" in response.get_data(as_text=True)
 
 
-def test_appeal_get_public_snapshot_failure_is_generic_503(env, monkeypatch):
+def test_appeal_get_public_snapshot_failure_is_generic_503(env, monkeypatch, caplog):
     from types import SimpleNamespace
 
     def unavailable(_token):
@@ -442,6 +467,36 @@ def test_appeal_get_public_snapshot_failure_is_generic_503(env, monkeypatch):
     response = env.client.get("/appeal/unavailable")
     assert response.status_code == 503
     assert "internal transport details" not in response.get_data(as_text=True)
+    assert "internal transport details" not in caplog.text
+    assert "Public appeal form snapshot unavailable" in caplog.text
+
+
+def test_appeal_submit_failure_logs_no_transport_details(env, monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    service = SimpleNamespace(
+        api_get_appeal=lambda _token: {
+            "status": "pending",
+            "guild_id": str(GUILD),
+            "case_id": 12,
+            "ban_reason": "test",
+        },
+        guild_name=lambda _guild_id: "Test Guild",
+        public_submit_ban_appeal=lambda *_args: True,
+        api_post_appeal_for_review=lambda *_args: (_ for _ in ()).throw(
+            RuntimeError("private transport response must not be logged")
+        ),
+    )
+    monkeypatch.setattr("web.public.get_bot_service", lambda: service)
+
+    response = env.client.post(
+        "/appeal/private-token",
+        data=_csrf_data(env, appeal_text="Please review this case."),
+    )
+
+    assert response.status_code == 200
+    assert "private transport response" not in caplog.text
+    assert "Appeal review delivery failed" in caplog.text
 
 
 def test_appeal_submit_validates_saves_and_posts_for_review(env):
@@ -449,14 +504,14 @@ def test_appeal_submit_validates_saves_and_posts_for_review(env):
     channel = FakeChannel(55, "appeals")
     env.guild.text_channels = [channel]
     update_config(GUILD, "appeal_channel_id", "55")
-    assert env.client.post("/appeal/unknown", data={"appeal_text": "x"}).status_code == 404
+    assert env.client.post("/appeal/unknown", data=_csrf_data(env, appeal_text="x")).status_code == 404
     _appeal(env)
     # Texte vide : on réaffiche le formulaire, rien n'est enregistré
-    resp = env.client.post("/appeal/ap", data={"appeal_text": "   "})
+    resp = env.client.post("/appeal/ap", data=_csrf_data(env, appeal_text="   "))
     assert resp.status_code == 200 and "reason-abc" in resp.get_data(as_text=True)
     assert env.col.ban_appeals.find_one({"token": "ap"})["status"] == "pending"
     # Texte valide (tronqué à 1000 caractères)
-    resp = env.client.post("/appeal/ap", data={"appeal_text": "s" * 1500})
+    resp = env.client.post("/appeal/ap", data=_csrf_data(env, appeal_text="s" * 1500))
     assert resp.status_code == 200
     doc = env.col.ban_appeals.find_one({"token": "ap"})
     assert doc["status"] == "submitted" and len(doc["appeal_text"]) == 1000
@@ -464,13 +519,13 @@ def test_appeal_submit_validates_saves_and_posts_for_review(env):
     _, embed = channel.sent[0]
     assert "Appeal" in embed.title and "Case #7" in embed.title and "🔨" in embed.title
     # Déjà soumis -> plus de nouvelle soumission
-    assert env.client.post("/appeal/ap", data={"appeal_text": "again"}).status_code == 404
+    assert env.client.post("/appeal/ap", data=_csrf_data(env, appeal_text="again")).status_code == 404
     assert len(channel.sent) == 1
 
 
 def test_appeal_submit_works_without_review_channel(env):
     _appeal(env, sanction="warn", token="w")
-    resp = env.client.post("/appeal/w", data={"appeal_text": "please"})
+    resp = env.client.post("/appeal/w", data=_csrf_data(env, appeal_text="please"))
     assert resp.status_code == 200
     assert env.col.ban_appeals.find_one({"token": "w"})["status"] == "submitted"
 
@@ -518,3 +573,13 @@ def test_tokenized_public_pages_are_never_cached(env):
     assert verify_response.headers["Cache-Control"] == "no-store"
     assert verify_response.headers["Pragma"] == "no-cache"
     assert verify_response.headers["Expires"] == "0"
+
+
+def test_hsts_is_only_emitted_for_https_public_origins(env):
+    env.nexus.api.config["PUBLIC_BASE_URL"] = "https://nexus.example"
+    secure_response = env.client.get("/")
+    assert secure_response.headers["Strict-Transport-Security"] == "max-age=31536000"
+
+    env.nexus.api.config["PUBLIC_BASE_URL"] = "http://localhost"
+    insecure_response = env.client.get("/")
+    assert "Strict-Transport-Security" not in insecure_response.headers
