@@ -18,7 +18,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from stores.faq_store import get_or_create_faq, save_faq_entries
+from stores.faq_store import get_or_create_faq, save_faq_entries, set_faq_enabled
 from helpers.utils import looks_like_question, match_faq_entries
 
 # Référence au bot, renseignée par setup() au chargement de l'extension.
@@ -144,11 +144,7 @@ class Faq(commands.Cog):
     async def faq_toggle(self, interaction: discord.Interaction, enabled: bool):
         if not await _require_admin(interaction):
             return
-        _faq_col().update_one(
-            {"guild_id": str(interaction.guild_id)},
-            {"$set": {"enabled": enabled}},
-            upsert=True,
-        )
+        set_faq_enabled(interaction.guild_id, enabled)
         state = "🟢 enabled" if enabled else "⚪ disabled"
         await interaction.response.send_message(f"Auto-help FAQ is now **{state}**.", ephemeral=True)
 
