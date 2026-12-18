@@ -177,6 +177,7 @@ def test_guild_page_uses_overview_snapshot_dtos(dash, monkeypatch):
                 "roles": [{
                     "id": "9", "name": "Admins",
                     "permissions": {"administrator": True},
+                    "safe_for_autorole": False,
                 }],
                 "role_names": {GID: "@everyone", "9": "Admins"},
                 "open_tickets": [{"id": "77", "name": "ticket-bob"}],
@@ -211,6 +212,7 @@ def test_guild_page_post_validates_roles_and_channels_from_snapshot(dash, monkey
                 "roles": [{
                     "id": "9", "name": "Admins",
                     "permissions": {"administrator": True},
+                    "safe_for_autorole": False,
                 }],
                 "role_names": {GID: "@everyone", "9": "Admins"},
                 "open_tickets": [],
@@ -227,12 +229,12 @@ def test_guild_page_post_validates_roles_and_channels_from_snapshot(dash, monkey
         "logs_channel": "56", "autorole": "9", "log_dashboard_actions": "on",
     })
     assert response.status_code == 302
-    assert dash.cfg()["logs_channel"] == "logs" and dash.cfg()["autorole"] == 9
+    assert dash.cfg()["logs_channel"] == "logs" and dash.cfg()["autorole"] is None
     messages = [message for _, message in flashes(dash.client)]
-    assert any("Admins" in message and "sensitive permissions" in message for message in messages)
+    assert any("Admins" in message and "unsafe" in message for message in messages)
 
     dash.client.post(dash.url(), data={"logs_channel": "999", "autorole": "999"})
-    assert dash.cfg()["logs_channel"] == "logs" and dash.cfg()["autorole"] == 9
+    assert dash.cfg()["logs_channel"] == "logs" and dash.cfg()["autorole"] is None
 
 
 # ------------------------------------------------------------------ présence
@@ -284,11 +286,11 @@ def test_guild_page_post_updates_general_config(dash):
     assert cfg["log_dashboard_actions"] is False  # case décochée
 
 
-def test_guild_page_post_warns_about_risky_autorole(dash):
+def test_guild_page_post_rejects_risky_autorole(dash):
     dash.client.post(dash.url(), data={"autorole": "10"})
     messages = [m for _, m in flashes(dash.client)]
-    assert any("Admins" in m and "sensitive permissions" in m for m in messages)
-    assert dash.cfg()["autorole"] == 10
+    assert any("Admins" in m and "unsafe" in m for m in messages)
+    assert dash.cfg()["autorole"] is None
 
 
 def test_automod_exempt_roles_are_filtered_to_real_roles(dash):
