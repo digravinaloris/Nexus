@@ -102,4 +102,4 @@ async def send_welcome(member, channel, template=None, *, include_banner=True):
     try:
         await channel.send(**kwargs)
     except Exception as e:
-        log_json("error", "welcome_message_failed", user_id=member.id, guild_id=member.guild.id, error=str(e))
+        log_json("error", "welcome_message_failed", user_id=member.id, guild_id=member.guild.id, error=type(e).__name__)
