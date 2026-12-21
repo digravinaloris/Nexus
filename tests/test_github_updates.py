@@ -211,6 +211,7 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     assert claim_query["pending_release_id"] == {"$ne": "123"}
     assert claim_update["$set"]["pending_release_id"] == "123"
     assert claim_update["$set"]["pending_claim_token"]
+    assert claim_update["$unset"]["pending_recovery_token"] == ""
     sent_query, sent_update = collection.updates[1]
     assert sent_query["pending_release_id"] == "123"
     assert sent_query["pending_claim_token"] == claim_update["$set"]["pending_claim_token"]
