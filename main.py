@@ -1770,9 +1770,9 @@ async def config_boostmessage(interaction: discord.Interaction, channel: discord
     await interaction.response.send_message(f"🎉 Boost thank-you messages will be posted in {where}.", ephemeral=True)
 
 
-@config_group.command(name="welcome", description="Set the welcome channel and message — admin only. Enable via /feature welcome_banner.")
+@config_group.command(name="welcome", description="Set the welcome channel and message — admin only. Text is always sent; the banner is optional.")
 @app_commands.describe(
-    channel="Channel where the welcome message + banner (member's profile picture) get posted",
+    channel="Channel where the plain-text welcome message is posted; the avatar banner is optional",
     message="Optional text. Placeholders: {user} {username} {server} {count}. Type 'default' to reset.",
 )
 @has_admin()
@@ -1788,7 +1788,7 @@ async def config_welcome(interaction: discord.Interaction, channel: discord.Text
             update_config(interaction.guild_id, "welcome_message", message)
             note = f"\n✏️ Message set to: {message}"
     await interaction.response.send_message(
-        f"🖼️ Welcome messages will be posted in {channel.mention} once enabled (`/feature enable welcome_banner`).{note}",
+        f"🖼️ Plain-text welcome messages will be posted in {channel.mention}. The avatar banner is optional (`/feature enable welcome_banner`).{note}",
         ephemeral=True)
 
 
@@ -4254,11 +4254,17 @@ async def on_member_join(member):
             if role:
                 await member.add_roles(role)
 
-    # Message de bienvenue (texte configurable) + bannière avec la seule photo de profil.
-    if cfg.get("welcome_banner_enabled") and cfg.get("welcome_channel_id"):
+    # Le message texte est indépendant de la bannière : le toggle historique
+    # welcome_banner ne contrôle désormais que le téléchargement/génération d'image.
+    if cfg.get("welcome_channel_id"):
         welcome_channel = member.guild.get_channel(int(cfg["welcome_channel_id"]))
         if welcome_channel:
-            asyncio.create_task(send_welcome(member, welcome_channel, cfg.get("welcome_message")))
+            asyncio.create_task(send_welcome(
+                member,
+                welcome_channel,
+                cfg.get("welcome_message"),
+                include_banner=bool(cfg.get("welcome_banner_enabled")),
+            ))
 
     # Détection de pattern de raid par pseudo (indépendante du seuil brut de
     # check_raid -- peut capter un raid coordonné même sous le seuil de comptage).
