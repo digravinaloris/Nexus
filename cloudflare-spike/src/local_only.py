@@ -5,11 +5,42 @@ _LOCAL_ONLY_PREFIXES = ("/__spike/",)
 _LOCAL_ONLY_PATHS = frozenset({"/__spike", "/internal/v1/dispatch"})
 
 
-def local_test_route_allowed(path, env):
-    """Allow fixture endpoints only when the local test flag is explicitly set."""
-    is_local_only = path in _LOCAL_ONLY_PATHS or any(
+def is_local_test_path(path):
+    """Return whether a path belongs to the disposable test-only surface."""
+    return path in _LOCAL_ONLY_PATHS or any(
         path.startswith(prefix) for prefix in _LOCAL_ONLY_PREFIXES
     )
-    if not is_local_only:
+
+
+def _valid_loopback_port(port):
+    """Validate a numeric port without converting unbounded attacker input."""
+    if not port or len(port) > 5 or not port.isascii() or not port.isdecimal():
+        return False
+    return 1 <= int(port) <= 65535
+
+
+def is_loopback_test_host(host):
+    """Accept only loopback authorities for test-only Worker routes."""
+    if not isinstance(host, str) or not host or any(ch.isspace() for ch in host):
+        return False
+    authority = host.lower()
+    if "@" in authority or "/" in authority or "\\" in authority:
+        return False
+    for name in ("localhost", "127.0.0.1"):
+        if authority == name:
+            return True
+        if authority.startswith(name + ":"):
+            return _valid_loopback_port(authority[len(name) + 1:])
+    # urlsplit(...).hostname returns the IPv6 literal without brackets.
+    if authority == "::1" or authority == "[::1]":
+        return True
+    if authority.startswith("[::1]:"):
+        return _valid_loopback_port(authority[len("[::1]:"):])
+    return False
+
+
+def local_test_route_allowed(path, env):
+    """Allow fixture endpoints only when the local test flag is explicitly set."""
+    if not is_local_test_path(path):
         return True
     return getattr(env, "SPIKE_LOCAL_TEST_MODE", "") == "true"
