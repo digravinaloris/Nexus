@@ -39,11 +39,10 @@ def test_raid_lock_precedes_quarantine_roles_autoroles_and_welcome():
     welcome_line = call_line("send_welcome")
     kick_line = method_line("kick")
 
-    # Preserve the existing account-age kick, then assess and lock before
-    # any quarantine/autorole assignment or welcome side effect.
-    assert kick_line < assessment_line
+    # Count every join for raid scoring before an account-age kick can return
+    # early; lock the guild before any subsequent role or welcome side effect.
     assert username_pattern_line < assessment_line
-    assert assessment_line < lock_line < role_line
+    assert assessment_line < lock_line < kick_line < role_line
     assert assessment_line < welcome_line
 
     welcome_guard = next(
