@@ -426,3 +426,47 @@ def test_resend_is_a_top_level_slash_command():
     command = github_updates.GitHubUpdates.resend_latest
     assert command.name == "resend"
     assert command.parent is None
+
+
+
+def test_post_release_force_does_not_steal_an_existing_recovery_claim(monkeypatch):
+    class FakeTextChannel:
+        async def send(self, **kwargs):
+            pytest.fail("A concurrent recovery claim must not send a duplicate.")
+
+    class FakeCollection:
+        def __init__(self):
+            self.queries = []
+
+        def update_one(self, query, update):
+            self.queries.append(query)
+            return type("UpdateResult", (), {"matched_count": 0})()
+
+        def find_one(self, query):
+            return {"pending_release_id": "123", "pending_recovery_token": "held"}
+
+    class FakeGuild:
+        def get_channel(self, channel_id):
+            channel = FakeTextChannel()
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+            return channel
+
+    class FakeBot:
+        db = {"bot_state": None}
+
+        def __init__(self, collection):
+            self.db = {"bot_state": collection}
+
+        def get_guild(self, guild_id):
+            return FakeGuild()
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    collection = FakeCollection()
+    cog = github_updates.GitHubUpdates(FakeBot(collection))
+
+    result = asyncio.run(cog.post_release("1", "2", sample_release(), force=True))
+
+    assert result == "already_pending"
+    assert len(collection.queries) == 2
+    assert collection.queries[0]["pending_recovery_token"] == {"$exists": False}
+    assert collection.queries[1]["pending_release_id"] == {"$ne": "123"}
