@@ -205,7 +205,8 @@ def create_cloudflare_web_app(
         raise TypeError(
             "create_cloudflare_web_app always requires server-side sessions"
         )
-    if bot_service is None:
+    missing_bot_service = bot_service is None
+    if missing_bot_service:
         # Keep factory/session-only use possible, but make every bot-dependent
         # request fail with 503 instead of importing the in-process adapter.
         bot_service = _UnavailableWorkerBotService()
@@ -215,6 +216,13 @@ def create_cloudflare_web_app(
         require_server_side_sessions=True,
         **kwargs,
     )
+    if missing_bot_service:
+        @app.errorhandler(ServiceUnavailable)
+        def unavailable_worker_service(_error):
+            return jsonify({
+                "status": "unavailable",
+                "error": "BotService is not configured",
+            }), 503
     required_cookie_config = {
         "SESSION_COOKIE_NAME": "__Host-nexus_session",
         "SESSION_COOKIE_DOMAIN": None,
