@@ -242,8 +242,8 @@ def test_on_member_join_posts_the_welcome_when_enabled(env, monkeypatch):
     from config_store import update_config
     posted = []
 
-    async def fake_send_welcome(member, channel, template=None):
-        posted.append((member, channel, template))
+    async def fake_send_welcome(member, channel, template=None, *, include_banner=True):
+        posted.append((member, channel, template, include_banner))
 
     async def no_log(guild, embed):
         pass
@@ -268,9 +268,9 @@ def test_on_member_join_posts_the_welcome_when_enabled(env, monkeypatch):
         await asyncio.sleep(0.05)  # laisse tourner la tâche créée par asyncio.create_task
 
     asyncio.run(run())
-    assert posted == [(member, channel, "Yo {user}")]
-    # désactivée -> rien n'est posté
+    assert posted == [(member, channel, "Yo {user}", True)]
+    # Désactiver la bannière conserve le message texte, sans télécharger l'avatar.
     posted.clear()
     update_config(111, "welcome_banner_enabled", False)
     asyncio.run(run())
-    assert posted == []
+    assert posted == [(member, channel, "Yo {user}", False)]
