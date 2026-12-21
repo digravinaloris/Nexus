@@ -1164,3 +1164,38 @@ def test_cloudflare_factory_rejects_weakened_session_cookie_policy(setting, unsa
             config=_config(**{setting: unsafe_value}),
             session_interface=CompleteSecureSessionInterface(),
         )
+
+
+def test_cloudflare_factory_without_bot_service_returns_503_for_bot_routes():
+    from web.app_factory import create_cloudflare_web_app
+
+    class CompleteSecureSessionInterface:
+        nexus_server_side_sessions = True
+        nexus_opaque_cookie_sessions = True
+        nexus_encrypted_session_payloads = True
+
+        def open_session(self, app, request):
+            return {}
+
+        def save_session(self, app, session, response):
+            return None
+
+        def consume_oauth_state(self, session, expected_state):
+            return True
+
+        def rotate_session(self, session):
+            return None
+
+        def revoke_session(self, session):
+            return None
+
+    app = create_cloudflare_web_app(
+        config=_config(),
+        session_interface=CompleteSecureSessionInterface(),
+    )
+
+    response = app.test_client().get("/")
+
+    assert response.status_code == 503
+    assert response.get_json()["code"] == 503
+    assert "BotService is not configured" in response.get_json()["description"]
