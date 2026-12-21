@@ -177,7 +177,7 @@ class GitHubUpdates(commands.Cog):
                 claim_query = {
                     "_id": STATE_ID,
                     "guild_id": str(guild_id),
-                    "pending_release_id": {"$ne": release_id},
+                    "pending_release_id": {"$in": [None, ""]},
                 }
                 claim = self.state().update_one(
                     claim_query,
@@ -197,7 +197,7 @@ class GitHubUpdates(commands.Cog):
             claim_query = {
                 "_id": STATE_ID,
                 "guild_id": str(guild_id),
-                "pending_release_id": {"$ne": release_id},
+                "pending_release_id": {"$in": [None, ""]},
                 "last_release_id": {"$ne": release_id},
             }
             claim = self.state().update_one(
