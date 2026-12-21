@@ -7,10 +7,25 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from local_only import local_test_route_allowed
+from local_only import is_loopback_test_host, local_test_route_allowed
 
 
 class LocalOnlyRouteTests(unittest.TestCase):
+    def test_loopback_host_accepts_only_valid_authorities_and_ports(self):
+        for host in ("localhost", "localhost:1", "localhost:65535",
+                     "127.0.0.1", "127.0.0.1:8080", "::1", "[::1]", "[::1]:443"):
+            with self.subTest(host=host):
+                self.assertTrue(is_loopback_test_host(host))
+
+    def test_loopback_host_rejects_invalid_or_unbounded_ports(self):
+        for host in ("localhost:", "localhost:0", "localhost:65536",
+                     "localhost:999999", "localhost:" + ("9" * 5000),
+                     "127.0.0.1:１２", "[::1]:999999", "[::1]:",
+                     "localhost.evil", "127.0.0.2", "example.com",
+                     "user@localhost", "localhost/path", None, ""):
+            with self.subTest(host=host):
+                self.assertFalse(is_loopback_test_host(host))
+
     def test_fixture_routes_are_denied_without_explicit_local_flag(self):
         for path in (
             "/__spike",
