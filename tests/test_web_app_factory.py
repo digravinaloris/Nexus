@@ -1167,9 +1167,10 @@ def test_cloudflare_factory_rejects_weakened_session_cookie_policy(setting, unsa
 
 
 def test_cloudflare_factory_without_bot_service_returns_503_for_bot_routes():
+    from flask.sessions import SessionInterface
     from web.app_factory import create_cloudflare_web_app
 
-    class CompleteSecureSessionInterface:
+    class CompleteSecureSessionInterface(SessionInterface):
         nexus_server_side_sessions = True
         nexus_opaque_cookie_sessions = True
         nexus_encrypted_session_payloads = True
