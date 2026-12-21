@@ -81,19 +81,20 @@ def format_welcome_message(template, member):
     return text[:_DISCORD_MESSAGE_LIMIT]
 
 
-async def send_welcome(member, channel, template=None):
+async def send_welcome(member, channel, template=None, *, include_banner=True):
     """Poste le message de bienvenue (+ la bannière si elle a pu être générée). Ne lève jamais :
     une bannière ratée n'empêche pas le message, et rien ne doit empêcher le reste de
     on_member_join de tourner. Seule la mention du nouveau membre peut notifier (jamais
     @everyone ni un rôle, même si le nom du serveur ou le modèle en contient)."""
     text = format_welcome_message(template, member)
     banner = None
-    try:
-        avatar_bytes = await asyncio.to_thread(
-            download_avatar, member.display_avatar.replace(size=256).url)
-        banner = await asyncio.to_thread(compose_welcome_banner, avatar_bytes)
-    except Exception as e:
-        log_json("error", "welcome_banner_failed", user_id=member.id, guild_id=member.guild.id, error=str(e))
+    if include_banner:
+        try:
+            avatar_bytes = await asyncio.to_thread(
+                download_avatar, member.display_avatar.replace(size=256).url)
+            banner = await asyncio.to_thread(compose_welcome_banner, avatar_bytes)
+        except Exception as e:
+            log_json("error", "welcome_banner_failed", user_id=member.id, guild_id=member.guild.id, error=type(e).__name__)
     kwargs = {"content": text,
               "allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[member])}
     if banner is not None:
