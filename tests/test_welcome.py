@@ -181,6 +181,19 @@ def test_send_failure_never_raises(avatar_download, capsys):
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["event"] == "welcome_message_failed"
 
 
+def test_send_failure_log_does_not_expose_exception_details(capsys):
+    class SensitiveFailureChannel:
+        async def send(self, **kwargs):
+            raise RuntimeError("credential=must-not-appear")
+
+    asyncio.run(welcome.send_welcome(FakeMember(), SensitiveFailureChannel(), include_banner=False))
+    output = capsys.readouterr().out
+    payload = json.loads(output.strip().splitlines()[-1])
+    assert payload["event"] == "welcome_message_failed"
+    assert payload["error"] == "RuntimeError"
+    assert "credential=must-not-appear" not in output
+
+
 # ---------------------------------------------------------------- jsonlog
 
 def test_log_json_prints_one_json_line(capsys):
