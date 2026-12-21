@@ -181,10 +181,13 @@ class GitHubUpdates(commands.Cog):
                 }
                 claim = self.state().update_one(
                     claim_query,
-                    {"$set": {
-                        "pending_release_id": release_id,
-                        "pending_claim_token": claim_token,
-                    }},
+                    {
+                        "$set": {
+                            "pending_release_id": release_id,
+                            "pending_claim_token": claim_token,
+                        },
+                        "$unset": {"pending_recovery_token": ""},
+                    },
                 )
                 if getattr(claim, "matched_count", 0) != 1:
                     return "already_pending"
@@ -199,10 +202,13 @@ class GitHubUpdates(commands.Cog):
             }
             claim = self.state().update_one(
                 claim_query,
-                {"$set": {
-                    "pending_release_id": release_id,
-                    "pending_claim_token": claim_token,
-                }},
+                {
+                    "$set": {
+                        "pending_release_id": release_id,
+                        "pending_claim_token": claim_token,
+                    },
+                    "$unset": {"pending_recovery_token": ""},
+                },
             )
             if getattr(claim, "matched_count", 0) != 1:
                 current = self.state().find_one({"_id": STATE_ID, "guild_id": str(guild_id)}) or {}
