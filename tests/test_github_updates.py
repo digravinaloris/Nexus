@@ -208,7 +208,7 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     assert len(collection.updates) == 2
     claim_query, claim_update = collection.updates[0]
     assert claim_query["last_release_id"] == {"$ne": "123"}
-    assert claim_query["pending_release_id"] == {"$ne": "123"}
+    assert claim_query["pending_release_id"] == {"$in": [None, ""]}
     assert claim_update["$set"]["pending_release_id"] == "123"
     assert claim_update["$set"]["pending_claim_token"]
     assert claim_update["$unset"]["pending_recovery_token"] == ""
@@ -248,7 +248,7 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
     class FakeCollection:
         def update_one(self, query, update):
             assert query["last_release_id"] == {"$ne": "123"}
-            assert query["pending_release_id"] == {"$ne": "123"}
+            assert query["pending_release_id"] == {"$in": [None, ""]}
             return type("UpdateResult", (), {"matched_count": 0})()
 
         def find_one(self, query):
