@@ -471,3 +471,56 @@ def test_post_release_force_does_not_steal_an_existing_recovery_claim(monkeypatc
     assert len(collection.queries) == 2
     assert collection.queries[0]["pending_recovery_token"] == {"$exists": False}
     assert collection.queries[1]["pending_release_id"] == {"$ne": "123"}
+
+
+@pytest.mark.parametrize(
+    "confirmation_result",
+    [
+        pytest.param(type("UpdateResult", (), {"matched_count": 0})(), id="zero-matched"),
+        pytest.param(object(), id="missing-matched-count"),
+    ],
+)
+def test_post_release_raises_when_sent_announcement_cannot_be_confirmed(monkeypatch, confirmation_result):
+    class FakeTextChannel:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, **kwargs):
+            self.sent.append(kwargs)
+
+    class FakeCollection:
+        def __init__(self):
+            self.updates = 0
+
+        def update_one(self, query, update):
+            self.updates += 1
+            if self.updates == 1:
+                return type("UpdateResult", (), {"matched_count": 1})()
+            return confirmation_result
+
+    class FakeGuild:
+        def __init__(self, channel):
+            self.channel = channel
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+
+        def get_channel(self, channel_id):
+            return self.channel if channel_id == 2 else None
+
+    class FakeBot:
+        def __init__(self, guild, collection):
+            self.guild = guild
+            self.db = {"bot_state": collection}
+
+        def get_guild(self, guild_id):
+            return self.guild if guild_id == 1 else None
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    collection = FakeCollection()
+    cog = github_updates.GitHubUpdates(FakeBot(FakeGuild(channel), collection))
+
+    with pytest.raises(RuntimeError, match="state could not be confirmed"):
+        asyncio.run(cog.post_release("1", "2", sample_release()))
+
+    assert len(channel.sent) == 1
+    assert collection.updates == 2

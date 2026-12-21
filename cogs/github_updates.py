@@ -236,7 +236,7 @@ class GitHubUpdates(commands.Cog):
             completion_query["pending_recovery_token"] = recovery_token
         else:
             completion_query["pending_claim_token"] = claim_token
-        self.state().update_one(
+        result = self.state().update_one(
             completion_query,
             {
                 "$set": {
@@ -252,6 +252,10 @@ class GitHubUpdates(commands.Cog):
                 },
             },
         )
+        if getattr(result, "matched_count", 0) != 1:
+            # Discord accepted the message, but durable confirmation failed.
+            # Keep the claim so a retry cannot announce the release as new.
+            raise RuntimeError("release announcement state could not be confirmed")
         return "sent"
 
     async def poll_once(self):
