@@ -274,3 +274,17 @@ def test_on_member_join_posts_the_welcome_when_enabled(env, monkeypatch):
     update_config(111, "welcome_banner_enabled", False)
     asyncio.run(run())
     assert posted == [(member, channel, "Yo {user}", False)]
+
+def test_text_only_welcome_skips_avatar_download_and_banner_generation(monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("avatar/banner work must be skipped when include_banner=False")
+
+    monkeypatch.setattr(welcome, "download_avatar", unexpected)
+    monkeypatch.setattr(welcome, "compose_welcome_banner", unexpected)
+    channel = FakeChannel()
+
+    asyncio.run(welcome.send_welcome(FakeMember(), channel, include_banner=False))
+
+    assert len(channel.calls) == 1
+    assert channel.calls[0]["content"] == "<@7> Welcome to Test Guild!"
+    assert "file" not in channel.calls[0]
