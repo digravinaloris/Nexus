@@ -3,6 +3,7 @@ import asyncio
 import os
 import re
 import time
+import uuid
 from urllib.parse import urlsplit
 
 import discord
@@ -152,25 +153,62 @@ class GitHubUpdates(commands.Cog):
         ):
             return "channel_unavailable"
 
-        # Atomically claim this release before sending: webhook and polling can run
-        # concurrently, so a read-then-send-then-write check can double announce.
+        # Normal sends and explicit recovery use separate atomic claims. A recovery
+        # token can be acquired only once for a stuck pending release, preventing
+        # two concurrent /resend calls from publishing duplicates.
         release_id = str(release["id"])
-        claim_query = {
-            "_id": STATE_ID,
-            "guild_id": str(guild_id),
-            "pending_release_id": {"$ne": release_id},
-        }
-        if not force:
-            claim_query["last_release_id"] = {"$ne": release_id}
-        claim = self.state().update_one(
-            claim_query,
-            {"$set": {"pending_release_id": release_id}},
-        )
-        if getattr(claim, "matched_count", 0) != 1:
-            current = self.state().find_one({"_id": STATE_ID, "guild_id": str(guild_id)}) or {}
-            if str(current.get("last_release_id", "")) == release_id:
-                return "already_announced"
-            return "already_pending"
+        claim_token = uuid.uuid4().hex
+        recovery_token = None
+
+        if force:
+            recovery_token = uuid.uuid4().hex
+            recovery = self.state().update_one(
+                {
+                    "_id": STATE_ID,
+                    "guild_id": str(guild_id),
+                    "pending_release_id": release_id,
+                    "pending_recovery_token": {"$exists": False},
+                },
+                {"$set": {"pending_recovery_token": recovery_token}},
+            )
+            if getattr(recovery, "matched_count", 0) != 1:
+                # No matching stuck claim: a force resend may still create a fresh
+                # announcement, but it must never replace a different pending one.
+                claim_query = {
+                    "_id": STATE_ID,
+                    "guild_id": str(guild_id),
+                    "pending_release_id": {"$ne": release_id},
+                }
+                claim = self.state().update_one(
+                    claim_query,
+                    {"$set": {
+                        "pending_release_id": release_id,
+                        "pending_claim_token": claim_token,
+                    }},
+                )
+                if getattr(claim, "matched_count", 0) != 1:
+                    return "already_pending"
+            else:
+                claim_token = None
+        else:
+            claim_query = {
+                "_id": STATE_ID,
+                "guild_id": str(guild_id),
+                "pending_release_id": {"$ne": release_id},
+                "last_release_id": {"$ne": release_id},
+            }
+            claim = self.state().update_one(
+                claim_query,
+                {"$set": {
+                    "pending_release_id": release_id,
+                    "pending_claim_token": claim_token,
+                }},
+            )
+            if getattr(claim, "matched_count", 0) != 1:
+                current = self.state().find_one({"_id": STATE_ID, "guild_id": str(guild_id)}) or {}
+                if str(current.get("last_release_id", "")) == release_id:
+                    return "already_announced"
+                return "already_pending"
 
         try:
             await channel.send(
@@ -179,10 +217,21 @@ class GitHubUpdates(commands.Cog):
             )
         except Exception:
             # Discord may have accepted the message even if its response was lost.
-            # Keep the claim so polling or a retried webhook cannot announce it twice.
+            # Keep the claim. An owner-confirmed recovery is a one-shot operation
+            # because it carries an independent atomic recovery token.
             raise
+
+        completion_query = {
+            "_id": STATE_ID,
+            "guild_id": str(guild_id),
+            "pending_release_id": release_id,
+        }
+        if recovery_token is not None:
+            completion_query["pending_recovery_token"] = recovery_token
+        else:
+            completion_query["pending_claim_token"] = claim_token
         self.state().update_one(
-            {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
+            completion_query,
             {
                 "$set": {
                     "last_release_id": release_id,
@@ -190,7 +239,11 @@ class GitHubUpdates(commands.Cog):
                     "last_release_published_at": release.get("published_at"),
                     "last_announcement_confirmed": True,
                 },
-                "$unset": {"pending_release_id": ""},
+                "$unset": {
+                    "pending_release_id": "",
+                    "pending_claim_token": "",
+                    "pending_recovery_token": "",
+                },
             },
         )
         return "sent"
