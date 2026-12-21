@@ -210,8 +210,10 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     assert claim_query["last_release_id"] == {"$ne": "123"}
     assert claim_query["pending_release_id"] == {"$ne": "123"}
     assert claim_update["$set"]["pending_release_id"] == "123"
+    assert claim_update["$set"]["pending_claim_token"]
     sent_query, sent_update = collection.updates[1]
     assert sent_query["pending_release_id"] == "123"
+    assert sent_query["pending_claim_token"] == claim_update["$set"]["pending_claim_token"]
     assert sent_update["$set"]["last_release_id"] == "123"
     assert sent_update["$set"]["last_release_tag"] == "v2.0.0"
     assert sent_update["$set"]["last_announcement_confirmed"] is True
@@ -321,11 +323,10 @@ def test_post_release_force_bypasses_already_announced_guard(monkeypatch):
 
     class FakeCollection:
         def __init__(self):
-            self.claim_query = None
+            self.updates = []
 
         def update_one(self, query, update):
-            if self.claim_query is None:
-                self.claim_query = query
+            self.updates.append((query, update))
             return type("UpdateResult", (), {"matched_count": 1})()
 
     class FakeGuild:
@@ -353,8 +354,14 @@ def test_post_release_force_bypasses_already_announced_guard(monkeypatch):
 
     assert result == "sent"
     assert len(channel.sent) == 1
-    assert "last_release_id" not in collection.claim_query
-    assert collection.claim_query["pending_release_id"] == {"$ne": "123"}
+    recovery_query, recovery_update = collection.updates[0]
+    assert recovery_query["pending_release_id"] == "123"
+    assert recovery_query["pending_recovery_token"] == {"$exists": False}
+    assert recovery_update["$set"]["pending_recovery_token"]
+    completion_query, completion_update = collection.updates[1]
+    assert completion_query["pending_recovery_token"] == recovery_update["$set"]["pending_recovery_token"]
+    assert completion_update["$unset"]["pending_release_id"] == ""
+    assert completion_update["$unset"]["pending_recovery_token"] == ""
 
 
 def test_updates_status_fetches_channel_when_not_cached(monkeypatch):
