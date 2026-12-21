@@ -82,9 +82,8 @@ from security.verification import (
     verification_url,
 )
 from services.activity_charts import _generate_activity_chart
+from services.guild_lock_state import is_guild_locked
 from services.automod_checks import (
-    RAID_JOIN_COUNT,
-    RAID_WINDOW_SECONDS,
     SPAM_MESSAGE_COUNT,
     SPAM_WINDOW_SECONDS,
     check_channel_burst,
@@ -93,6 +92,7 @@ from services.automod_checks import (
     check_raid,
     check_spam,
     is_automod_exempt,
+    record_join_and_assess_raid,
     record_join_name_and_check_pattern,
 )
 from services.bridge import run_coroutine
@@ -115,6 +115,7 @@ from services.owner_notify import (
 )
 from services.pagination import PaginatedEmbedView
 from services.role_menus import RoleMenuSelect, RoleMenuView
+from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role, is_safe_self_service_role
 from services.server_backups import create_server_backup, restore_server_backup
 from services.setup_wizard import SetupWizardView
 from services.template_ops import _apply_template_base_config, _build_template_snapshot
@@ -139,6 +140,9 @@ from stores.config_store import (
     add_command_role,
     get_config,
     get_global_lock,
+    get_locked_guild_ids,
+    add_locked_guild_id,
+    remove_locked_guild_id,
     remove_command_role,
     set_command_template,
     set_global_lock,
@@ -281,6 +285,7 @@ intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 core.bot = bot  # accès au bot pour les modules extraits (jamais `import main`)
 bot.locked_guilds = set()  # {guild_id, ...} — serveurs actuellement verrouillés (par serveur, pas global)
+bot.guild_lock_state_ready = False  # no protected side effects until the persisted snapshot loads
 bot.start_time = time.time()
 bot.ready_event = None  # set in on_ready, used so Flask waits until bot is ready
 _cached_global_commands = []  # snapshot des commandes, pris avant de vider le bucket global (voir on_ready) ; réutilisé par on_guild_join pour les serveurs qui rejoignent en cours de route
@@ -396,7 +401,7 @@ async def check_access(interaction: discord.Interaction, command_name: str, nati
         embed = discord.Embed(description="❌ This command can only be used in a server.", color=0xff0000)
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return False
-    if interaction.guild_id in bot.locked_guilds and not interaction.user.guild_permissions.administrator:
+    if not bot.guild_lock_state_ready or (interaction.guild_id in bot.locked_guilds and not getattr(getattr(interaction.user, "guild_permissions", None), "administrator", False)):
         embed = discord.Embed(description="🔒 The bot is currently locked on this server.", color=0xff0000)
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return False
@@ -439,6 +444,14 @@ async def setup_hook():
 @bot.event
 async def on_ready():
     init_mongo()
+    bot.guild_lock_state_ready = False
+    try:
+        # Keep session-scoped anti-raid locks, and add every persisted owner lock.
+        bot.locked_guilds.update(get_locked_guild_ids())
+        bot.guild_lock_state_ready = True
+    except Exception:
+        # Protected actions remain blocked until a later reconnect restores the snapshot.
+        print("[SECURITY] Could not restore persisted guild locks; protected guild actions remain blocked", flush=True)
     global _cached_global_commands
     try:
         # On garde une copie des commandes déclarées (via les décorateurs)
@@ -570,8 +583,16 @@ async def dashboard(interaction: discord.Interaction):
 @app_commands.default_permissions(ban_members=True)
 async def ban(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
     if not await check_access(interaction, "ban", "ban_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't ban this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't ban this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
 
@@ -606,8 +627,16 @@ async def ban(interaction: discord.Interaction, member: discord.Member, reason: 
 @app_commands.default_permissions(kick_members=True)
 async def kick(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
     if not await check_access(interaction, "kick", "kick_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't kick this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't kick this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
 
@@ -641,8 +670,16 @@ async def kick(interaction: discord.Interaction, member: discord.Member, reason:
 @app_commands.default_permissions(moderate_members=True)
 async def mute(interaction: discord.Interaction, member: discord.Member, minutes: int = 10, reason: str = "No reason provided"):
     if not await check_access(interaction, "mute", "moderate_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't mute this member, their role is too high.", color=0xff6600)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't mute this member because of their role hierarchy.",
+            color=0xff6600,
+        )
         await interaction.response.send_message(embed=embed)
         return
 
@@ -676,8 +713,16 @@ async def mute(interaction: discord.Interaction, member: discord.Member, minutes
 @app_commands.default_permissions(moderate_members=True)
 async def unmute(interaction: discord.Interaction, member: discord.Member):
     if not await check_access(interaction, "unmute", "moderate_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't unmute this member, their role is too high.", color=0xff6600)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't unmute this member because of their role hierarchy.",
+            color=0xff6600,
+        )
         await interaction.response.send_message(embed=embed)
         return
     await member.timeout(None)
@@ -709,8 +754,16 @@ async def unban(interaction: discord.Interaction, user_id: str):
 @app_commands.default_permissions(manage_messages=True)
 async def warn(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
     if not await check_access(interaction, "warn", "manage_messages"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't warn this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't warn this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
     await interaction.response.defer()
@@ -761,6 +814,18 @@ async def warn(interaction: discord.Interaction, member: discord.Member, reason:
 @app_commands.default_permissions(manage_messages=True)
 async def unwarn(interaction: discord.Interaction, member: discord.Member):
     if not await check_access(interaction, "unwarn", "manage_messages"): return
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't modify warnings for this member because of their role hierarchy.",
+            color=0xff0000,
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        return
     await interaction.response.defer()
     count = get_warns(interaction.guild_id, member.id)
     if count == 0:
@@ -854,8 +919,11 @@ async def mutelist(interaction: discord.Interaction):
 @app_commands.default_permissions(manage_roles=True)
 async def roleadd(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
     if not await check_access(interaction, "roleadd", "manage_roles"): return
-    if role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't give this role, it's too high.", color=0xff0000)
+    if not can_manage_role(interaction.user, role, interaction.guild.me, target_member=member):
+        embed = discord.Embed(
+            description="❌ You or I can't manage this role because of its hierarchy or permissions.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
     if role in member.roles:
@@ -875,8 +943,17 @@ async def roleadd(interaction: discord.Interaction, member: discord.Member, role
 @app_commands.default_permissions(manage_roles=True)
 async def roleremove(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
     if not await check_access(interaction, "roleremove", "manage_roles"): return
-    if role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't remove this role, it's too high.", color=0xff0000)
+    if not can_manage_role(
+        interaction.user,
+        role,
+        interaction.guild.me,
+        allow_privileged=True,
+        target_member=member,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't manage this role because of its hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed)
         return
     if role not in member.roles:
@@ -1012,8 +1089,16 @@ async def slowmode(interaction: discord.Interaction, channel: discord.TextChanne
 @app_commands.default_permissions(manage_nicknames=True)
 async def nickname(interaction: discord.Interaction, member: discord.Member, nickname: str = None):
     if not await check_access(interaction, "nickname", "manage_nicknames"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't rename this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't rename this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     try:
@@ -1041,7 +1126,12 @@ async def groupnickname(interaction: discord.Interaction, role: discord.Role, pr
     await interaction.response.defer()
     updated, skipped = 0, 0
     for member in role.members:
-        if member.top_role >= interaction.guild.me.top_role:
+        if not can_moderate_member(
+            interaction.user,
+            member,
+            interaction.guild.me,
+            guild_owner_id=interaction.guild.owner_id,
+        ):
             skipped += 1
             continue
         current = member.nick or member.name
@@ -1244,8 +1334,16 @@ async def notes(interaction: discord.Interaction, member: discord.Member):
 @app_commands.default_permissions(ban_members=True)
 async def softban(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided", delete_days: int = 1):
     if not await check_access(interaction, "softban", "ban_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't softban this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't softban this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     delete_days = max(0, min(delete_days, 7))
@@ -1388,6 +1486,12 @@ async def config_logs(interaction: discord.Interaction, channel: discord.TextCha
 @app_commands.describe(role="Role given to new members; leave empty to disable")
 @has_admin()
 async def config_autorole(interaction: discord.Interaction, role: discord.Role = None):
+    if role is not None and not is_safe_self_service_role(role, interaction.guild.me):
+        await interaction.response.send_message(
+            "❌ Choose an ordinary role below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "autorole", role.id if role else None)
     description = f"New members will get {role.mention}" if role else "Auto-role disabled."
     embed = discord.Embed(title="✅ Auto-Role Updated", description=description, color=0x00cc00)
@@ -1419,7 +1523,7 @@ async def config_view(interaction: discord.Interaction):
     embed = discord.Embed(title="⚙️ Server Config", color=0x3399ff)
     embed.add_field(name="Logs Channel", value=f"#{cfg.get('logs_channel', 'logs')}", inline=True)
     embed.add_field(name="Auto-Role", value=autorole, inline=True)
-    embed.add_field(name="Locked", value="🔒 Yes" if interaction.guild_id in bot.locked_guilds else "🔓 No", inline=True)
+    embed.add_field(name="Locked", value="🔒 Yes" if is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, interaction.guild_id) else "🔓 No", inline=True)
     embed.add_field(name="Dashboard Language", value=(cfg.get("language") or "auto (browser default)").upper() if cfg.get("language") else "Auto (defaults to English)", inline=True)
     command_roles = cfg.get("command_roles", {})
     if command_roles:
@@ -1576,8 +1680,11 @@ async def config_accountage(interaction: discord.Interaction, days: int):
     spam_count="Messages within the spam window before it's flagged as spam (default 10)",
     spam_window="Spam detection window in seconds (default 5)",
     caps_ratio="Fraction of capital letters that counts as caps spam, 0-1 (default 0.7)",
-    raid_count="Joins within the raid window before it's flagged as a raid (default 5)",
+    raid_count="Unique joins within the raid window before it's flagged as a raid (default 5)",
     raid_window="Raid detection window in seconds (default 10)",
+    raid_require_signal="Only auto-lock when a risk signal is present (new accounts, shared inviter, or similar usernames)",
+    raid_young_account_days="Account age in days considered new for raid scoring (default 7)",
+    raid_signal_ratio="Minimum share of joins needed for a risk signal, from 0.5 to 1.0 (default 0.6)",
 )
 @has_admin()
 async def config_automod(
@@ -1587,6 +1694,9 @@ async def config_automod(
     caps_ratio: float = None,
     raid_count: int = None,
     raid_window: int = None,
+    raid_require_signal: bool = None,
+    raid_young_account_days: int = None,
+    raid_signal_ratio: float = None,
 ):
     changes = []
     if spam_count is not None:
@@ -1603,15 +1713,30 @@ async def config_automod(
         update_config(interaction.guild_id, "automod_raid_count", max(2, raid_count))
         changes.append(f"raid count → {raid_count}")
     if raid_window is not None:
-        update_config(interaction.guild_id, "automod_raid_window", max(2, raid_window))
-        changes.append(f"raid window → {raid_window}s")
+        value = max(2, raid_window)
+        update_config(interaction.guild_id, "automod_raid_window", value)
+        changes.append(f"raid window → {value}s")
+    if raid_require_signal is not None:
+        update_config(interaction.guild_id, "automod_raid_require_signal", raid_require_signal)
+        changes.append(f"raid signal gate → {'on' if raid_require_signal else 'off'}")
+    if raid_young_account_days is not None:
+        value = max(0, min(3650, raid_young_account_days))
+        update_config(interaction.guild_id, "automod_raid_young_account_days", value)
+        changes.append(f"new-account threshold → {value}d")
+    if raid_signal_ratio is not None:
+        value = max(0.5, min(1.0, raid_signal_ratio))
+        update_config(interaction.guild_id, "automod_raid_signal_ratio", value)
+        changes.append(f"risk-signal ratio → {value:.0%}")
 
     if not changes:
         cfg = get_config(interaction.guild_id)
         await interaction.response.send_message(
             f"Current thresholds: spam {cfg.get('automod_spam_count', 10)} msgs/{cfg.get('automod_spam_window', 5)}s, "
             f"caps ratio {cfg.get('automod_caps_ratio', 0.7)}, "
-            f"raid {cfg.get('automod_raid_count', 5)} joins/{cfg.get('automod_raid_window', 10)}s.",
+            f"raid {cfg.get('automod_raid_count', 5)} joins/{cfg.get('automod_raid_window', 10)}s, "
+            f"signal gate {'on' if cfg.get('automod_raid_require_signal', False) else 'off'}, "
+            f"new-account threshold {cfg.get('automod_raid_young_account_days', 7)}d, "
+            f"signal ratio {cfg.get('automod_raid_signal_ratio', 0.6):.0%}.",
             ephemeral=True,
         )
         return
@@ -1807,6 +1932,15 @@ async def verification_setup(interaction: discord.Interaction, verified_role: di
         verified_role = discord.utils.get(guild.roles, name="Verified") or await guild.create_role(name="Verified", reason="Nexus verification setup")
     if unverified_role is None:
         unverified_role = discord.utils.get(guild.roles, name="Unverified") or await guild.create_role(name="Unverified", reason="Nexus verification setup")
+    if not all(
+        is_safe_self_service_role(role, guild.me)
+        for role in (verified_role, unverified_role)
+    ):
+        await interaction.response.send_message(
+            "❌ Verification roles must be ordinary roles below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "verified_role_id", verified_role.id)
     update_config(interaction.guild_id, "unverified_role_id", unverified_role.id)
     await interaction.response.send_message(
@@ -1822,6 +1956,12 @@ async def verification_setup(interaction: discord.Interaction, verified_role: di
 @app_commands.describe(role="Extra role to give after successful verification; leave empty to disable")
 @has_admin()
 async def verification_autorole(interaction: discord.Interaction, role: discord.Role = None):
+    if role is not None and not is_safe_self_service_role(role, interaction.guild.me):
+        await interaction.response.send_message(
+            "❌ Choose an ordinary role below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "verification_autorole_id", role.id if role else None)
     state = f"will be granted after verification: {role.mention}" if role else "disabled"
     await interaction.response.send_message(f"✅ Verification auto-role {state}.", ephemeral=True)
@@ -1911,6 +2051,12 @@ async def config_trapchannel(interaction: discord.Interaction, channel: discord.
 )
 @has_admin()
 async def config_quarantine(interaction: discord.Interaction, role: discord.Role, channel: discord.TextChannel, suspiciondays: int = 7, holdminutes: int = 30):
+    if not is_safe_self_service_role(role, interaction.guild.me):
+        await interaction.response.send_message(
+            "❌ Choose an ordinary quarantine role below Nexus without administrative or moderation permissions.",
+            ephemeral=True,
+        )
+        return
     update_config(interaction.guild_id, "quarantine_role_id", role.id)
     update_config(interaction.guild_id, "quarantine_channel_id", channel.id)
     update_config(interaction.guild_id, "quarantine_suspicion_days", suspiciondays)
@@ -2847,12 +2993,24 @@ bot.tree.add_command(feature_group)
 @has_owner()
 async def botlock(interaction: discord.Interaction):
     bot.locked_guilds.add(interaction.guild_id)
-    embed = discord.Embed(description="🔒 Bot locked on this server. Only the server owner can use commands until `/botunlock`.", color=0xff0000)
+    try:
+        add_locked_guild_id(interaction.guild_id)
+        description = "🔒 Bot locked on this server. The lock will survive restarts; only the server owner can use commands until `/botunlock`."
+    except Exception:
+        print("[SECURITY] Failed to persist a manual guild lock", flush=True)
+        description = "🔒 Bot locked for this session, but persistence failed. Keep the bot online and retry after checking database connectivity."
+    embed = discord.Embed(description=description, color=0xff0000)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="botunlock", description="Unlock the bot on this server (server owner only)")
 @has_owner()
 async def botunlock(interaction: discord.Interaction):
+    try:
+        remove_locked_guild_id(interaction.guild_id)
+    except Exception:
+        print("[SECURITY] Failed to remove a persisted guild lock", flush=True)
+        await interaction.response.send_message("❌ The stored lock could not be cleared. The server remains locked; check database connectivity and retry.", ephemeral=True)
+        return
     bot.locked_guilds.discard(interaction.guild_id)
     embed = discord.Embed(description="🔓 Bot unlocked on this server.", color=0x00cc00)
     await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -3294,8 +3452,16 @@ async def poll(interaction: discord.Interaction, question: str, option1: str = N
 @app_commands.default_permissions(ban_members=True)
 async def tempban(interaction: discord.Interaction, member: discord.Member, duration: str, reason: str = "No reason provided"):
     if not await check_access(interaction, "tempban", "ban_members"): return
-    if member.top_role >= interaction.guild.me.top_role:
-        embed = discord.Embed(description="❌ I can't ban this member, their role is too high.", color=0xff0000)
+    if not can_moderate_member(
+        interaction.user,
+        member,
+        interaction.guild.me,
+        guild_owner_id=interaction.guild.owner_id,
+    ):
+        embed = discord.Embed(
+            description="❌ You or I can't tempban this member because of their role hierarchy.",
+            color=0xff0000,
+        )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     seconds = parse_duration(duration)
@@ -3357,8 +3523,11 @@ async def reactionrole(interaction: discord.Interaction, title: str, channel: di
         if not role:
             await interaction.followup.send(f"❌ Role `{role_name}` not found.", ephemeral=True)
             return
-        if role >= interaction.guild.me.top_role:
-            await interaction.followup.send(f"❌ Role `{role_name}` is too high for me to manage.", ephemeral=True)
+        if not can_use_self_service_role(interaction.user, role, interaction.guild.me):
+            await interaction.followup.send(
+                f"❌ Role `{role_name}` is not safe for public self-service or is outside your authority.",
+                ephemeral=True,
+            )
             return
         parsed.append((emoji_str, role))
 
@@ -3375,7 +3544,7 @@ async def reactionrole(interaction: discord.Interaction, title: str, channel: di
         for emoji_str, role in parsed:
             try:
                 await msg.add_reaction(emoji_str)
-                save_reaction_role(interaction.guild_id, msg.id, channel.id, emoji_str, role.id)
+                save_reaction_role(interaction.guild_id, msg.id, channel.id, emoji_str, role.id, interaction.user.id)
             except discord.HTTPException:
                 await interaction.followup.send(f"⚠️ Couldn't add reaction for `{emoji_str}` — make sure it's a valid emoji.", ephemeral=True)
         await interaction.followup.send(f"✅ Reaction role message created in {channel.mention}!", ephemeral=True)
@@ -3764,6 +3933,19 @@ class VerificationView(discord.ui.View):
 
     @discord.ui.button(label="Verify", style=discord.ButtonStyle.success, emoji="✅", custom_id="nexus_verify")
     async def verify(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if (
+            is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, interaction.guild_id)
+            and not getattr(
+                getattr(interaction.user, "guild_permissions", None),
+                "administrator",
+                False,
+            )
+        ):
+            await interaction.response.send_message(
+                "🔒 Verification is temporarily paused while this server is protected against a raid.",
+                ephemeral=True,
+            )
+            return
         cfg = get_config(interaction.guild_id)
         unverified_id = cfg.get("unverified_role_id")
         verified_id = cfg.get("verified_role_id")
@@ -3775,7 +3957,19 @@ class VerificationView(discord.ui.View):
         # Anti-spam : déjà vérifié -> réponse immédiate, aucun appel à l'API Discord.
         # Protège à la fois contre le spam-click d'un même membre et le risque de
         # rate-limit si plusieurs clics arrivent d'un coup sur un bouton partagé.
-        if verified_role and verified_role in interaction.user.roles:
+        if verified_role is None or not is_safe_self_service_role(verified_role, interaction.guild.me):
+            await interaction.response.send_message(
+                "❌ Verification is temporarily unavailable because the configured Verified role is missing or unsafe. Ask an administrator to reconfigure it.",
+                ephemeral=True,
+            )
+            return
+        if unverified_role is not None and not is_safe_self_service_role(unverified_role, interaction.guild.me):
+            await interaction.response.send_message(
+                "❌ Verification is temporarily unavailable because the configured Unverified role is unsafe. Ask an administrator to reconfigure it.",
+                ephemeral=True,
+            )
+            return
+        if verified_role in interaction.user.roles:
             await interaction.response.send_message("✅ You're already verified.", ephemeral=True)
             return
         # Turnstile doit rester configuré : jamais de fallback silencieux vers un clic simple.
@@ -3852,56 +4046,101 @@ class ApplicationDecisionView(discord.ui.View):
         self.guild_id = guild_id
         self.role_id = role_id
 
+    async def _resolve_application(self, interaction):
+        if interaction.guild_id != self.guild_id:
+            await interaction.response.send_message(
+                "❌ This application belongs to another server.", ephemeral=True
+            )
+            return None, None
+        guild = interaction.client.get_guild(self.guild_id)
+        if guild is None:
+            await interaction.response.send_message("❌ Guild not found.", ephemeral=True)
+            return None, None
+        member = guild.get_member(self.applicant_id)
+        if member is None:
+            try:
+                member = await guild.fetch_member(self.applicant_id)
+            except discord.HTTPException:
+                member = None
+        role = guild.get_role(self.role_id)
+        if member is None or role is None:
+            await interaction.response.send_message(
+                "❌ Applicant or requested role no longer exists.", ephemeral=True
+            )
+            return None, None
+        return member, role
+
+    def _is_application_moderator(self, interaction):
+        permissions = interaction.user.guild_permissions
+        return bool(permissions.administrator or permissions.manage_roles)
+
     @discord.ui.button(label="✅ Accept", style=discord.ButtonStyle.green, custom_id="apply_accept")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
-        guild = interaction.client.get_guild(self.guild_id)
-        if not guild:
-            await interaction.response.send_message("❌ Guild not found.", ephemeral=True)
+        if not self._is_application_moderator(interaction):
+            await interaction.response.send_message(
+                "❌ You need Manage Roles to review applications.", ephemeral=True
+            )
             return
-        member = guild.get_member(self.applicant_id)
-        role = guild.get_role(self.role_id)
-        if member and role:
-            try:
-                await member.add_roles(role, reason="Application accepted")
-                try:
-                    dm_embed = discord.Embed(
-                        title="✅ Application Accepted!",
-                        description=f"Your application for **{role.name}** on **{guild.name}** has been **accepted**. The role has been given to you!",
-                        color=0x00cc00,
-                    )
-                    await member.send(embed=dm_embed)
-                except Exception:
-                    pass
-                await interaction.response.send_message(f"✅ Accepted — {role.name} given to {member}.", ephemeral=True)
-            except Exception as e:
-                await interaction.response.send_message(f"❌ Error: {e}", ephemeral=True)
-        else:
-            await interaction.response.send_message("❌ Member or role not found.", ephemeral=True)
+        member, role = await self._resolve_application(interaction)
+        if member is None or role is None:
+            return
+        if not can_manage_role(
+            interaction.user,
+            role,
+            interaction.guild.me,
+            target_member=member,
+        ):
+            await interaction.response.send_message(
+                "❌ You or I can't grant this role because of role hierarchy or permissions.",
+                ephemeral=True,
+            )
+            return
+        try:
+            await member.add_roles(role, reason="Application accepted")
+        except discord.HTTPException:
+            await interaction.response.send_message(
+                "❌ Discord refused the role assignment.", ephemeral=True
+            )
+            return
+        try:
+            dm_embed = discord.Embed(
+                title="✅ Application Accepted!",
+                description=f"Your application for **{role.name}** on **{interaction.guild.name}** has been **accepted**. The role has been given to you!",
+                color=0x00cc00,
+            )
+            await member.send(embed=dm_embed)
+        except discord.HTTPException:
+            pass
+        await interaction.response.send_message(
+            f"✅ Accepted — {role.name} given to {member}.", ephemeral=True
+        )
         for child in self.children:
             child.disabled = True
         await interaction.message.edit(view=self)
 
     @discord.ui.button(label="❌ Refuse", style=discord.ButtonStyle.red, custom_id="apply_refuse")
     async def refuse(self, interaction: discord.Interaction, button: discord.ui.Button):
-        guild = interaction.client.get_guild(self.guild_id)
-        if guild:
-            member = guild.get_member(self.applicant_id)
-            role = guild.get_role(self.role_id)
-            if member:
-                try:
-                    dm_embed = discord.Embed(
-                        title="❌ Application Refused",
-                        description=f"Your application for **{role.name if role else 'the role'}** on **{guild.name}** has been **refused**.",
-                        color=0xff0000,
-                    )
-                    await member.send(embed=dm_embed)
-                except Exception:
-                    pass
+        if not self._is_application_moderator(interaction):
+            await interaction.response.send_message(
+                "❌ You need Manage Roles to review applications.", ephemeral=True
+            )
+            return
+        member, role = await self._resolve_application(interaction)
+        if member is None or role is None:
+            return
+        try:
+            dm_embed = discord.Embed(
+                title="❌ Application Refused",
+                description=f"Your application for **{role.name}** on **{interaction.guild.name}** has been **refused**.",
+                color=0xff0000,
+            )
+            await member.send(embed=dm_embed)
+        except discord.HTTPException:
+            pass
         await interaction.response.send_message("❌ Application refused.", ephemeral=True)
         for child in self.children:
             child.disabled = True
         await interaction.message.edit(view=self)
-
 
 @bot.tree.command(name="apply", description="Apply for a role")
 @app_commands.describe(role="The role you want to apply for")
@@ -4206,30 +4445,98 @@ async def on_member_join(member):
     except discord.HTTPException:
         pass  # probablement pas la permission Manage Server
 
+    # Détecte les pseudos coordonnés et évalue le raid avant toute attribution de rôle
+    # ou action de bienvenue. Le membre qui franchit le seuil ne reçoit donc aucun
+    # rôle automatique/quarantaine et ne déclenche pas de message de bienvenue.
+    raid_pattern_detected = False
+    if cfg.get("raid_pattern_alert_enabled"):
+        raid_pattern_detected = record_join_name_and_check_pattern(member.guild.id, member.name)
+        if raid_pattern_detected:
+            pattern_alert = discord.Embed(
+                title="⚠️ Suspicious Join Pattern",
+                description=f"Recent joins share a suspicious username pattern (possible coordinated raid). Latest: **{member}**.",
+                color=0xff6600,
+            )
+            await _send_log_embed(member.guild, pattern_alert)
+
+    account_age_days = max(
+        0,
+        (datetime.datetime.now(datetime.timezone.utc) - member.created_at).days,
+    )
+    raid_assessment = record_join_and_assess_raid(
+        guild_id=member.guild.id,
+        member_id=member.id,
+        account_age_days=account_age_days,
+        inviter_id=inviter_id,
+        username_pattern_detected=raid_pattern_detected,
+        cfg=cfg,
+    )
+    if raid_assessment and not is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, member.guild.id):
+        bot.locked_guilds.add(member.guild.id)
+        signals = ", ".join(raid_assessment["signals"]) or "join-rate threshold"
+        alert = discord.Embed(
+            title="🚨 Raid Detected",
+            description=(
+                f"**{raid_assessment['join_count']}** unique members joined "
+                f"**{member.guild.name}** within **{raid_assessment['window_seconds']:g}s**.\n"
+                f"Risk: **{raid_assessment['risk_level'].upper()}** · Signals: `{signals}`.\n"
+                f"New accounts: **{raid_assessment['young_account_count']}** "
+                f"({raid_assessment['young_account_ratio']:.0%}) · "
+                f"Shared inviter: **{raid_assessment['shared_inviter_count']}** "
+                f"({raid_assessment['shared_inviter_ratio']:.0%}).\n\n"
+                "The server has been **automatically locked** — most commands now require Administrator until it's unlocked.\n\n"
+                f"Use `/botunlock` (server owner only) to unlock once it's safe."
+            ),
+            color=0xff0000,
+        )
+        await _send_log_embed(member.guild, alert)
+        try:
+            owner = member.guild.owner or await member.guild.fetch_owner()
+            await owner.send(embed=alert)
+        except Exception:
+            print("Anti-raid owner notification delivery failed", flush=True)
+
     # Quarantine : compte jugé suspect (trop récent) -> rôle de confinement +
     # file d'attente de review, au lieu de l'autorole/vérification normale.
     quarantined = False
-    if cfg.get("quarantine_enabled") and member.guild.id not in bot.locked_guilds:
+    if cfg.get("quarantine_enabled") and not is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, member.guild.id):
         suspicion_days = cfg.get("quarantine_suspicion_days", 7)
         account_age_days = (datetime.datetime.now(datetime.timezone.utc) - member.created_at).days
         quarantine_role_id = cfg.get("quarantine_role_id")
         quarantine_channel_id = cfg.get("quarantine_channel_id")
-        if account_age_days < suspicion_days and quarantine_role_id and quarantine_channel_id:
-            role = member.guild.get_role(int(quarantine_role_id))
-            channel = member.guild.get_channel(int(quarantine_channel_id))
-            if role and channel:
-                quarantined = True
+        if account_age_days < suspicion_days:
+            # Even stale or deleted quarantine configuration must not fall through
+            # to the ordinary autorole/verification grants for a suspicious join.
+            quarantined = True
+            role = member.guild.get_role(int(quarantine_role_id)) if quarantine_role_id else None
+            channel = member.guild.get_channel(int(quarantine_channel_id)) if quarantine_channel_id else None
+            role_assigned = False
+            if role and channel and is_safe_self_service_role(role, member.guild.me):
                 try:
                     await member.add_roles(role, reason="Quarantine: new account held for review")
+                    role_assigned = True
                 except discord.HTTPException as e:
                     log_json("error", "quarantine_role_add_failed", user_id=member.id, guild_id=member.guild.id, error=str(e))
-                create_quarantine_entry(
-                    member.guild.id, member.id, account_age_days,
-                    datetime.datetime.now(datetime.timezone.utc),
+            else:
+                log_json(
+                    "warning",
+                    "quarantine_role_unsafe_or_missing",
+                    user_id=member.id,
+                    guild_id=member.guild.id,
+                    role_id=getattr(role, "id", None),
+                    channel_id=getattr(channel, "id", None),
                 )
+            create_quarantine_entry(
+                member.guild.id, member.id, account_age_days,
+                datetime.datetime.now(datetime.timezone.utc),
+            )
+            if channel:
                 review_embed = discord.Embed(
                     title="🔎 New Account Held for Review",
-                    description=f"**{member}** (<@{member.id}>) joined with an account only **{account_age_days} day(s)** old.",
+                    description=(
+                        f"**{member}** (<@{member.id}>) joined with an account only **{account_age_days} day(s)** old."
+                        + ("" if role_assigned else "\n⚠️ Quarantine role was not assigned; check its configuration and permissions.")
+                    ),
                     color=0xffaa00,
                 )
                 review_embed.add_field(name="Hold duration", value=f"{cfg.get('quarantine_hold_minutes', 30)} min before a reminder ping", inline=False)
@@ -4241,35 +4548,34 @@ async def on_member_join(member):
     # ou si le membre vient d'être placé en quarantine juste au-dessus : pas de
     # vérification anti-alt/anti-raid en amont, donc mieux vaut ne rien
     # distribuer automatiquement tant que la situation n'est pas confirmée saine.
-    if not quarantined and member.guild.id not in bot.locked_guilds:
+    if not quarantined and not is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, member.guild.id):
         if verified_flow:
             role = member.guild.get_role(int(cfg["unverified_role_id"]))
-            if role:
+            if role and is_safe_self_service_role(role, member.guild.me):
                 try:
                     await member.add_roles(role, reason="Awaiting verification")
                 except discord.HTTPException as e:
                     print(f"[VERIFICATION] Failed to add Unverified role to {member.id}: {e}", flush=True)
+            elif role:
+                print("[VERIFICATION] Configured Unverified role is unsafe; skipped automatic assignment", flush=True)
         elif autorole_id:
             role = member.guild.get_role(autorole_id)
-            if role:
-                await member.add_roles(role)
+            if role and is_safe_self_service_role(role, member.guild.me):
+                await member.add_roles(role, reason="Configured safe auto-role")
+            elif role:
+                print("[AUTOROLE] Configured role is missing required safety checks; skipped", flush=True)
 
-    # Message de bienvenue (texte configurable) + bannière avec la seule photo de profil.
-    if cfg.get("welcome_banner_enabled") and cfg.get("welcome_channel_id"):
+    # Le message texte dépend du salon; le toggle ne contrôle que la bannière avatar.
+    if cfg.get("welcome_channel_id") and not is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, member.guild.id):
         welcome_channel = member.guild.get_channel(int(cfg["welcome_channel_id"]))
         if welcome_channel:
-            asyncio.create_task(send_welcome(member, welcome_channel, cfg.get("welcome_message")))
+            asyncio.create_task(send_welcome(
+                member,
+                welcome_channel,
+                cfg.get("welcome_message"),
+                include_banner=bool(cfg.get("welcome_banner_enabled")),
+            ))
 
-    # Détection de pattern de raid par pseudo (indépendante du seuil brut de
-    # check_raid -- peut capter un raid coordonné même sous le seuil de comptage).
-    if cfg.get("raid_pattern_alert_enabled"):
-        if record_join_name_and_check_pattern(member.guild.id, member.name):
-            pattern_alert = discord.Embed(
-                title="⚠️ Suspicious Join Pattern",
-                description=f"Recent joins share a suspicious username pattern (possible coordinated raid). Latest: **{member}**.",
-                color=0xff6600,
-            )
-            await _send_log_embed(member.guild, pattern_alert)
     embed = discord.Embed(title="✅ Member Joined", color=0x00cc00)
     embed.add_field(name="User", value=f"**{member}**", inline=True)
     if inviter_id:
@@ -4277,24 +4583,6 @@ async def on_member_join(member):
     embed.set_thumbnail(url=member.display_avatar.url)
     await _send_log_embed(member.guild, embed)
 
-    # Anti-raid : seuils configurables par serveur (/config automod raidcount/raidwindow).
-    if check_raid(member.guild.id, cfg) and member.guild.id not in bot.locked_guilds:
-        bot.locked_guilds.add(member.guild.id)
-        alert = discord.Embed(
-            title="🚨 Raid Detected",
-            description=(
-                f"{RAID_JOIN_COUNT}+ members joined **{member.guild.name}** in under {RAID_WINDOW_SECONDS} seconds.\n"
-                "The server has been **automatically locked** — most commands now require Administrator until it's unlocked.\n\n"
-                f"Use `/botunlock` (server owner only) to unlock once it's safe."
-            ),
-            color=0xff0000,
-        )
-        await _send_log_embed(member.guild, alert)
-        try:
-            owner = member.guild.owner or await member.guild.fetch_owner()
-            await owner.send(embed=alert)
-        except Exception as e:
-            print(f"Anti-raid owner DM failed: {e}", flush=True)
 
 @bot.event
 async def on_member_remove(member):
@@ -4423,6 +4711,8 @@ async def on_message_edit(before, after):
 async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
     if payload.guild_id is None or payload.member is None or payload.member.bot:
         return
+    if is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, payload.guild_id):
+        return
     emoji_str = str(payload.emoji)
 
     doc = get_reaction_role(payload.guild_id, payload.message_id, emoji_str)
@@ -4431,17 +4721,32 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
     guild = bot.get_guild(payload.guild_id)
     if not guild:
         return
-    role = guild.get_role(int(doc["role_id"]))
-    if role and role < guild.me.top_role:
+    try:
+        role_id = int(doc.get("role_id"))
+        creator_id = doc.get("creator_id")
+        if not isinstance(creator_id, str) or not creator_id.isdecimal():
+            return
+    except (TypeError, ValueError):
+        return
+    role = guild.get_role(role_id)
+    if role is None:
+        return
+    creator = guild.get_member(int(creator_id))
+    if creator is None:
+        try:
+            creator = await guild.fetch_member(int(creator_id))
+        except discord.HTTPException:
+            return
+    if can_use_self_service_role(creator, role, guild.me):
         try:
             await payload.member.add_roles(role, reason="Reaction role")
-        except Exception as e:
-            print(f"Reaction role add error: {e}", flush=True)
+        except discord.HTTPException:
+            print("Reaction role add failed", flush=True)
 
 
 @bot.event
 async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
-    if payload.guild_id is None:
+    if payload.guild_id is None or is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, payload.guild_id):
         return
     emoji_str = str(payload.emoji)
     doc = get_reaction_role(payload.guild_id, payload.message_id, emoji_str)
@@ -4453,12 +4758,28 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
     member = guild.get_member(payload.user_id)
     if not member or member.bot:
         return
-    role = guild.get_role(int(doc["role_id"]))
-    if role and role < guild.me.top_role:
+    try:
+        role_id = int(doc.get("role_id"))
+        creator_id = doc.get("creator_id")
+        if not isinstance(creator_id, str) or not creator_id.isdecimal():
+            return
+    except (TypeError, ValueError):
+        return
+    role = guild.get_role(role_id)
+    if role is None:
+        return
+    creator = guild.get_member(int(creator_id))
+    if creator is None:
         try:
-            await member.remove_roles(role, reason="Reaction role removed")
-        except Exception as e:
-            print(f"Reaction role remove error: {e}", flush=True)
+            creator = await guild.fetch_member(int(creator_id))
+        except discord.HTTPException:
+            return
+    if not can_use_self_service_role(creator, role, guild.me):
+        return
+    try:
+        await member.remove_roles(role, reason="Reaction role removed")
+    except discord.HTTPException:
+        print("Reaction role removal failed", flush=True)
 
 
 # ============================================================

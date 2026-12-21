@@ -2,10 +2,13 @@
 from nexus_runtime.core import col
 
 
-def save_reaction_role(guild_id, message_id, channel_id, emoji, role_id):
+def save_reaction_role(guild_id, message_id, channel_id, emoji, role_id, creator_id=None):
+    values = {"channel_id": str(channel_id), "role_id": str(role_id)}
+    if creator_id is not None:
+        values["creator_id"] = str(creator_id)
     col.reaction_roles.update_one(
         {"guild_id": str(guild_id), "message_id": str(message_id), "emoji": str(emoji)},
-        {"$set": {"channel_id": str(channel_id), "role_id": str(role_id)}},
+        {"$set": values},
         upsert=True,
     )
 
