@@ -12,6 +12,13 @@ def is_local_test_path(path):
     )
 
 
+def _valid_loopback_port(port):
+    """Validate a numeric port without converting unbounded attacker input."""
+    if not port or len(port) > 5 or not port.isascii() or not port.isdecimal():
+        return False
+    return 1 <= int(port) <= 65535
+
+
 def is_loopback_test_host(host):
     """Accept only loopback authorities for test-only Worker routes."""
     if not isinstance(host, str) or not host or any(ch.isspace() for ch in host):
@@ -23,14 +30,12 @@ def is_loopback_test_host(host):
         if authority == name:
             return True
         if authority.startswith(name + ":"):
-            port = authority[len(name) + 1:]
-            return port.isascii() and port.isdecimal() and 1 <= int(port) <= 65535
+            return _valid_loopback_port(authority[len(name) + 1:])
     # urlsplit(...).hostname returns the IPv6 literal without brackets.
     if authority == "::1" or authority == "[::1]":
         return True
     if authority.startswith("[::1]:"):
-        port = authority[len("[::1]:"):]
-        return port.isascii() and port.isdecimal() and 1 <= int(port) <= 65535
+        return _valid_loopback_port(authority[len("[::1]:"):])
     return False
 
 
