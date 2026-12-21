@@ -201,6 +201,19 @@ def test_text_is_still_sent_when_the_banner_fails(monkeypatch, capsys):
     assert log["event"] == "welcome_banner_failed" and log["level"] == "error"
 
 
+def test_send_failure_log_does_not_expose_exception_details(capsys):
+    class SensitiveFailureChannel:
+        async def send(self, **kwargs):
+            raise RuntimeError("credential=must-not-appear")
+
+    asyncio.run(welcome.send_welcome(FakeMember(), SensitiveFailureChannel(), include_banner=False))
+    output = capsys.readouterr().out
+    payload = json.loads(output.strip().splitlines()[-1])
+    assert payload["event"] == "welcome_message_failed"
+    assert payload["error"] == "RuntimeError"
+    assert "credential=must-not-appear" not in output
+
+
 def test_send_failure_never_raises(avatar_download, capsys):
     asyncio.run(welcome.send_welcome(FakeMember(), FakeChannel(fail=True)))  # ne lève pas
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["event"] == "welcome_message_failed"
