@@ -4398,32 +4398,6 @@ async def on_message(message):
 async def on_member_join(member):
     cfg = get_config(member.guild.id)
 
-    # Vérification par âge de compte : kick automatique si le compte est
-    # trop récent (protection contre les raids par comptes fraîchement créés).
-    min_age_days = cfg.get("min_account_age_days", 0)
-    if min_age_days > 0:
-        account_age = datetime.datetime.now(datetime.timezone.utc) - member.created_at
-        if account_age.days < min_age_days:
-            try:
-                await member.send(
-                    f"Your account is too new to join **{member.guild.name}** right now "
-                    f"(minimum account age: {min_age_days} day(s)). Feel free to try again later."
-                )
-            except discord.HTTPException:
-                pass
-            try:
-                await member.kick(reason=f"Account age check: account is younger than {min_age_days} day(s)")
-                log_sanction(member.guild.id, member.id, "kick", f"Account too new (< {min_age_days}d)", "automod")
-                embed = discord.Embed(
-                    title="🛡️ Account Age Check",
-                    description=f"**{member}** was kicked automatically — account created {account_age.days} day(s) ago (minimum: {min_age_days}).",
-                    color=0xff6600,
-                )
-                await _send_log_embed(member.guild, embed)
-            except discord.HTTPException as e:
-                print(f"[ACCOUNTAGE] Failed to kick {member.id}: {e}", flush=True)
-            return  # pas la peine de continuer le reste de on_member_join pour un membre qu'on vient de kick
-
     # Suivi des invitations : compare le cache d'avant à l'état actuel pour
     # repérer quelle invite a vu son compteur augmenter.
     inviter_id = None
@@ -4495,6 +4469,32 @@ async def on_member_join(member):
             await owner.send(embed=alert)
         except Exception:
             print("Anti-raid owner notification delivery failed", flush=True)
+
+    # Vérification par âge de compte : kick automatique si le compte est
+    # trop récent (protection contre les raids par comptes fraîchement créés).
+    min_age_days = cfg.get("min_account_age_days", 0)
+    if min_age_days > 0:
+        account_age = datetime.datetime.now(datetime.timezone.utc) - member.created_at
+        if account_age.days < min_age_days:
+            try:
+                await member.send(
+                    f"Your account is too new to join **{member.guild.name}** right now "
+                    f"(minimum account age: {min_age_days} day(s)). Feel free to try again later."
+                )
+            except discord.HTTPException:
+                pass
+            try:
+                await member.kick(reason=f"Account age check: account is younger than {min_age_days} day(s)")
+                log_sanction(member.guild.id, member.id, "kick", f"Account too new (< {min_age_days}d)", "automod")
+                embed = discord.Embed(
+                    title="🛡️ Account Age Check",
+                    description=f"**{member}** was kicked automatically — account created {account_age.days} day(s) ago (minimum: {min_age_days}).",
+                    color=0xff6600,
+                )
+                await _send_log_embed(member.guild, embed)
+            except discord.HTTPException as e:
+                print(f"[ACCOUNTAGE] Failed to kick {member.id}: {e}", flush=True)
+            return  # pas la peine de continuer le reste de on_member_join pour un membre qu'on vient de kick
 
     # Quarantine : compte jugé suspect (trop récent) -> rôle de confinement +
     # file d'attente de review, au lieu de l'autorole/vérification normale.
