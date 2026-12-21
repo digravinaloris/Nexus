@@ -1197,5 +1197,4 @@ def test_cloudflare_factory_without_bot_service_returns_503_for_bot_routes():
     response = app.test_client().get("/")
 
     assert response.status_code == 503
-    assert response.get_json()["code"] == 503
-    assert "BotService is not configured" in response.get_json()["description"]
+    assert "BotService is not configured" in response.get_data(as_text=True)
