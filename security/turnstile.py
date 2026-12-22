@@ -10,6 +10,7 @@ from nexus_logging.jsonlog import log_json
 
 TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 MAX_ATTEMPTS = 3
+MAX_RESPONSE_TOKEN_LENGTH = 2048
 
 
 def site_key(value=None):
@@ -57,6 +58,12 @@ def check_turnstile(response_token, remote_ip=None, http_client=None, secret_key
     secret = _secret_key(secret_key)
     if not secret:
         return False, "not_configured"
+    if (
+        not isinstance(response_token, str)
+        or not response_token.strip()
+        or len(response_token) > MAX_RESPONSE_TOKEN_LENGTH
+    ):
+        return False, "failed"
     payload = {"secret": secret, "response": response_token}
     if remote_ip:
         payload["remoteip"] = remote_ip
