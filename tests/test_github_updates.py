@@ -355,3 +355,36 @@ def test_post_release_force_bypasses_already_announced_guard(monkeypatch):
     assert len(channel.sent) == 1
     assert "last_release_id" not in collection.claim_query
     assert collection.claim_query["pending_release_id"] == {"$ne": "123"}
+
+
+
+def test_scheduler_does_not_log_raw_poll_exception_details(monkeypatch, capsys):
+    sensitive_details = "https://api.github.com/private?token=do-not-log"
+
+    class FakeBot:
+        def __init__(self):
+            self.closed_checks = 0
+
+        async def wait_until_ready(self):
+            return None
+
+        def is_closed(self):
+            self.closed_checks += 1
+            return self.closed_checks > 1
+
+    async def fail_poll():
+        raise RuntimeError(sensitive_details)
+
+    async def no_sleep(_seconds):
+        return None
+
+    bot = FakeBot()
+    cog = github_updates.GitHubUpdates(bot)
+    monkeypatch.setattr(cog, "poll_once", fail_poll)
+    monkeypatch.setattr(github_updates.asyncio, "sleep", no_sleep)
+
+    asyncio.run(cog.scheduler())
+
+    output = capsys.readouterr().out
+    assert "[GITHUB UPDATES] Poll failed (RuntimeError)" in output
+    assert sensitive_details not in output
