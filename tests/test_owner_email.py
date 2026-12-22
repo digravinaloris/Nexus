@@ -39,20 +39,40 @@ def test_send_email_posts_to_resend(monkeypatch):
     assert calls["timeout"] == 15
 
 
-def test_send_email_reports_http_errors_and_bounds_response_text(monkeypatch):
+def test_send_email_does_not_expose_provider_response_body(monkeypatch, capsys):
     monkeypatch.setenv("RESEND_API_KEY", "test-key")
     monkeypatch.setenv("OWNER_EMAIL", "owner@example.test")
+    sensitive_body = "provider-internal-token=do-not-log"
     monkeypatch.setattr(
         owner_email.requests,
         "post",
-        lambda *a, **k: type("Response", (), {"status_code": 503, "text": "x" * 400})(),
+        lambda *a, **k: type("Response", (), {"status_code": 503, "text": sensitive_body})(),
     )
 
     success, error = owner_email.send_email("Subject", "Message")
 
     assert success is False
-    assert error.startswith("Resend API returned 503: ")
-    assert len(error.split(": ", 1)[1]) == 300
+    assert error == "Resend API returned HTTP 503."
+    assert sensitive_body not in error
+    assert sensitive_body not in capsys.readouterr().out
+
+
+def test_send_email_does_not_expose_request_exception_details(monkeypatch, capsys):
+    monkeypatch.setenv("RESEND_API_KEY", "test-key")
+    monkeypatch.setenv("OWNER_EMAIL", "owner@example.test")
+    sensitive_details = "https://proxy.internal/auth?token=secret"
+    monkeypatch.setattr(
+        owner_email.requests,
+        "post",
+        lambda *a, **k: (_ for _ in ()).throw(owner_email.requests.exceptions.ConnectionError(sensitive_details)),
+    )
+
+    success, error = owner_email.send_email("Subject", "Message")
+
+    assert success is False
+    assert error == "Resend API request failed (ConnectionError)."
+    assert sensitive_details not in error
+    assert sensitive_details not in capsys.readouterr().out
 
 
 def test_send_daily_killswitch_email_requires_public_url(monkeypatch):
