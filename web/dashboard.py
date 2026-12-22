@@ -749,7 +749,14 @@ def dash_appeal_deny(guild_id, case_id):
     if appeal is None or not service.api_claim_appeal_by_case(guild_id, case_id):
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
-    if not service.api_resolve_appeal_by_case(guild_id, case_id, "denied"):
+    try:
+        resolved = service.api_resolve_appeal_by_case(guild_id, case_id, "denied")
+    except Exception as exc:
+        print(f"[APPEAL] Failed to finalize denied dashboard appeal ({type(exc).__name__})", flush=True)
+        _release_dashboard_appeal_claim(service, guild_id, case_id)
+        return jsonify({"error": "Unable to finalize this appeal. Please retry later."}), 503
+    if not resolved:
+        _release_dashboard_appeal_claim(service, guild_id, case_id)
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
     actor_id, actor_name = dash_actor()
@@ -757,4 +764,3 @@ def dash_appeal_deny(guild_id, case_id):
     service.api_notify_appeal_result(guild_id, str(appeal["user_id"]), str(case_id), False, None)
     flash(f"Case #{case_id} denied.")
     return redirect(url_for("dash_appeals_page", guild_id=guild_id))
-
