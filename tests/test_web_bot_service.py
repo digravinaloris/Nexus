@@ -1566,6 +1566,8 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
     import asyncio
     import web.in_process_bot_service as service_module
 
+    from pymongo.errors import DuplicateKeyError
+
     deliveries = []
 
     class DeliveryCollection:
@@ -1573,7 +1575,22 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
             return next((item for item in deliveries if item["_id"] == query["_id"]), None)
 
         def insert_one(self, document):
-            deliveries.append(document)
+            if any(item["_id"] == document["_id"] for item in deliveries):
+                raise DuplicateKeyError("duplicate delivery")
+            deliveries.append(dict(document))
+
+        def delete_one(self, query):
+            deliveries[:] = [
+                item for item in deliveries
+                if not (item["_id"] == query["_id"] and item["status"] == query["status"])
+            ]
+
+        def update_one(self, query, update):
+            for item in deliveries:
+                if item["_id"] == query["_id"] and item["status"] == query["status"]:
+                    item.update(update["$set"])
+                    return type("UpdateResult", (), {"matched_count": 1})()
+            return type("UpdateResult", (), {"matched_count": 0})()
 
     class FakeDB:
         def __getitem__(self, name):
@@ -1604,8 +1621,146 @@ def test_api_handle_github_release_dispatches_and_deduplicates(monkeypatch):
     assert service.api_handle_github_release("delivery-1", release) == "sent"
     assert service.api_handle_github_release("delivery-1", release) == "duplicate"
     assert calls == ["v2.1.0"]
-    assert deliveries == [{"_id": "delivery-1"}]
+    assert len(deliveries) == 1
+    assert deliveries[0]["_id"] == "delivery-1"
+    assert deliveries[0]["status"] == "sent"
+    assert deliveries[0]["claimed_at"].tzinfo is not None
 
+
+def test_api_handle_github_release_reports_zero_match_when_marking_sent(monkeypatch):
+    import asyncio
+    import web.in_process_bot_service as service_module
+
+    deliveries = []
+
+    class DeliveryCollection:
+        def insert_one(self, document):
+            deliveries.append(dict(document))
+
+        def update_one(self, query, update):
+            # Simulate a claim that unexpectedly no longer matches.
+            return type("UpdateResult", (), {"matched_count": 0})()
+
+    class FakeDB:
+        def __getitem__(self, name):
+            assert name == "github_webhook_deliveries"
+            return DeliveryCollection()
+
+    calls = []
+
+    class FakeCog:
+        async def handle_webhook_release(self, release):
+            calls.append(release["tag_name"])
+            return True
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_cog(self, name):
+            assert name == "GitHubUpdates"
+            return FakeCog()
+
+    monkeypatch.setattr(core, "db", FakeDB())
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coroutine: asyncio.run(coroutine))
+
+    result = InProcessBotService().api_handle_github_release(
+        "delivery-zero-match", {"tag_name": "v2.3.0"}
+    )
+
+    assert result == "record_failed"
+    assert calls == ["v2.3.0"]
+    assert deliveries[0]["status"] == "processing"
+
+
+def test_api_handle_github_release_never_steals_processing_claim(monkeypatch):
+    from datetime import datetime, timezone
+    import web.in_process_bot_service as service_module
+
+    deliveries = [{"_id": "delivery-busy", "status": "processing", "claimed_at": datetime.now(timezone.utc)}]
+    calls = []
+
+    class DeliveryCollection:
+        def find_one(self, query):
+            return next((item for item in deliveries if item["_id"] == query["_id"]), None)
+
+        def insert_one(self, document):
+            from pymongo.errors import DuplicateKeyError
+            if any(item["_id"] == document["_id"] for item in deliveries):
+                raise DuplicateKeyError("duplicate delivery")
+            deliveries.append(dict(document))
+
+    class FakeDB:
+        def __getitem__(self, name):
+            assert name == "github_webhook_deliveries"
+            return DeliveryCollection()
+
+    class FakeCog:
+        async def handle_webhook_release(self, release):
+            calls.append(release)
+            return True
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_cog(self, name):
+            return FakeCog()
+
+    monkeypatch.setattr(core, "db", FakeDB())
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    service = InProcessBotService()
+
+    assert service.api_handle_github_release("delivery-busy", {"tag_name": "v2.2.0"}) == "delivery_failed"
+    assert calls == []
+    assert deliveries[0]["status"] == "processing"
+
+
+def test_api_handle_github_release_keeps_claim_after_ambiguous_handler_failure(monkeypatch):
+    import asyncio
+    import web.in_process_bot_service as service_module
+
+    deliveries = []
+    sends = []
+
+    class DeliveryCollection:
+        def insert_one(self, document):
+            deliveries.append(dict(document))
+
+    class FakeDB:
+        def __getitem__(self, name):
+            assert name == "github_webhook_deliveries"
+            return DeliveryCollection()
+
+    class FakeCog:
+        async def handle_webhook_release(self, release):
+            sends.append(release["tag_name"])
+            # Simulate the message being sent before a later state write fails.
+            raise RuntimeError("post-send persistence failed")
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_cog(self, name):
+            assert name == "GitHubUpdates"
+            return FakeCog()
+
+    monkeypatch.setattr(core, "db", FakeDB())
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coroutine: asyncio.run(coroutine))
+
+    result = InProcessBotService().api_handle_github_release(
+        "delivery-ambiguous", {"tag_name": "v2.4.0"}
+    )
+
+    assert result == "delivery_failed"
+    assert sends == ["v2.4.0"]
+    assert len(deliveries) == 1
+    assert deliveries[0]["_id"] == "delivery-ambiguous"
+    assert deliveries[0]["status"] == "processing"
+    assert deliveries[0]["claimed_at"].tzinfo is not None
 
 def test_api_handle_github_release_reports_runtime_and_handler_failures(monkeypatch):
     import web.in_process_bot_service as service_module
@@ -1625,7 +1780,15 @@ def test_api_handle_github_release_reports_runtime_and_handler_failures(monkeypa
     class EmptyDB:
         def __getitem__(self, name):
             assert name == "github_webhook_deliveries"
-            return type("EmptyCollection", (), {"find_one": lambda self, query: None})()
+            return type(
+                "EmptyCollection",
+                (),
+                {
+                    "insert_one": lambda self, document: None,
+                    "delete_one": lambda self, query: None,
+                    "update_one": lambda self, query, update: None,
+                },
+            )()
 
     monkeypatch.setattr(core, "db", EmptyDB())
     monkeypatch.setattr(core, "bot", ReadyBot())

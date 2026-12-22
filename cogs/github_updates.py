@@ -3,6 +3,7 @@ import asyncio
 import os
 import re
 import time
+import uuid
 from urllib.parse import urlsplit
 
 import discord
@@ -152,25 +153,68 @@ class GitHubUpdates(commands.Cog):
         ):
             return "channel_unavailable"
 
-        # Atomically claim this release before sending: webhook and polling can run
-        # concurrently, so a read-then-send-then-write check can double announce.
+        # Normal sends and explicit recovery use separate atomic claims. A recovery
+        # token can be acquired only once for a stuck pending release, preventing
+        # two concurrent /resend calls from publishing duplicates.
         release_id = str(release["id"])
-        claim_query = {
-            "_id": STATE_ID,
-            "guild_id": str(guild_id),
-            "pending_release_id": {"$ne": release_id},
-        }
-        if not force:
-            claim_query["last_release_id"] = {"$ne": release_id}
-        claim = self.state().update_one(
-            claim_query,
-            {"$set": {"pending_release_id": release_id}},
-        )
-        if getattr(claim, "matched_count", 0) != 1:
-            current = self.state().find_one({"_id": STATE_ID, "guild_id": str(guild_id)}) or {}
-            if str(current.get("last_release_id", "")) == release_id:
-                return "already_announced"
-            return "already_pending"
+        claim_token = uuid.uuid4().hex
+        recovery_token = None
+
+        if force:
+            recovery_token = uuid.uuid4().hex
+            recovery = self.state().update_one(
+                {
+                    "_id": STATE_ID,
+                    "guild_id": str(guild_id),
+                    "pending_release_id": release_id,
+                    "pending_recovery_token": {"$exists": False},
+                },
+                {"$set": {"pending_recovery_token": recovery_token}},
+            )
+            if getattr(recovery, "matched_count", 0) != 1:
+                # No matching stuck claim: a force resend may still create a fresh
+                # announcement, but it must never replace a different pending one.
+                claim_query = {
+                    "_id": STATE_ID,
+                    "guild_id": str(guild_id),
+                    "pending_release_id": {"$in": [None, ""]},
+                }
+                claim = self.state().update_one(
+                    claim_query,
+                    {
+                        "$set": {
+                            "pending_release_id": release_id,
+                            "pending_claim_token": claim_token,
+                        },
+                        "$unset": {"pending_recovery_token": ""},
+                    },
+                )
+                if getattr(claim, "matched_count", 0) != 1:
+                    return "already_pending"
+            else:
+                claim_token = None
+        else:
+            claim_query = {
+                "_id": STATE_ID,
+                "guild_id": str(guild_id),
+                "pending_release_id": {"$in": [None, ""]},
+                "last_release_id": {"$ne": release_id},
+            }
+            claim = self.state().update_one(
+                claim_query,
+                {
+                    "$set": {
+                        "pending_release_id": release_id,
+                        "pending_claim_token": claim_token,
+                    },
+                    "$unset": {"pending_recovery_token": ""},
+                },
+            )
+            if getattr(claim, "matched_count", 0) != 1:
+                current = self.state().find_one({"_id": STATE_ID, "guild_id": str(guild_id)}) or {}
+                if str(current.get("last_release_id", "")) == release_id:
+                    return "already_announced"
+                return "already_pending"
 
         try:
             await channel.send(
@@ -178,14 +222,22 @@ class GitHubUpdates(commands.Cog):
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except Exception:
-            # Release the claim only if it still belongs to this failed send.
-            self.state().update_one(
-                {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
-                {"$unset": {"pending_release_id": ""}},
-            )
+            # Discord may have accepted the message even if its response was lost.
+            # Keep the claim. An owner-confirmed recovery is a one-shot operation
+            # because it carries an independent atomic recovery token.
             raise
-        self.state().update_one(
-            {"_id": STATE_ID, "guild_id": str(guild_id), "pending_release_id": release_id},
+
+        completion_query = {
+            "_id": STATE_ID,
+            "guild_id": str(guild_id),
+            "pending_release_id": release_id,
+        }
+        if recovery_token is not None:
+            completion_query["pending_recovery_token"] = recovery_token
+        else:
+            completion_query["pending_claim_token"] = claim_token
+        result = self.state().update_one(
+            completion_query,
             {
                 "$set": {
                     "last_release_id": release_id,
@@ -193,9 +245,17 @@ class GitHubUpdates(commands.Cog):
                     "last_release_published_at": release.get("published_at"),
                     "last_announcement_confirmed": True,
                 },
-                "$unset": {"pending_release_id": ""},
+                "$unset": {
+                    "pending_release_id": "",
+                    "pending_claim_token": "",
+                    "pending_recovery_token": "",
+                },
             },
         )
+        if getattr(result, "matched_count", 0) != 1:
+            # Discord accepted the message, but durable confirmation failed.
+            # Keep the claim so retries cannot announce the release as new.
+            raise RuntimeError("release announcement state could not be confirmed")
         return "sent"
 
     async def poll_once(self):
@@ -319,14 +379,14 @@ class GitHubUpdates(commands.Cog):
         }
         await interaction.followup.send(messages.get(result, "❌ The announcement could not be completed."), ephemeral=True)
 
-    @updates.command(name="resend", description="Force-resend the latest GitHub release announcement")
+    @app_commands.command(name="resend", description="Force-resend the latest GitHub release announcement")
     async def resend_latest(self, interaction: discord.Interaction, confirm: bool = False):
         if not await self.owner_and_home_server(interaction):
             return
         if not confirm:
             await interaction.response.send_message(
                 "⚠️ This will post the latest release again, even if it was already announced. "
-                "Run /updates resend with confirm: True to continue.",
+                "Run /resend with confirm: True to continue.",
                 ephemeral=True,
             )
             return
@@ -378,8 +438,20 @@ class GitHubUpdates(commands.Cog):
             await interaction.response.send_message("GitHub release announcements are not configured.", ephemeral=True)
             return
         channel = interaction.guild.get_channel(int(state["channel_id"]))
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(int(state["channel_id"]))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
+        if (
+            not isinstance(channel, discord.TextChannel)
+            or channel.guild.id != int(state["guild_id"])
+        ):
+            channel_label = "configured channel is missing or inaccessible"
+        else:
+            channel_label = channel.mention
         await interaction.response.send_message(
-            f"📡 GitHub announcements: {channel.mention if channel else 'configured channel is missing'}\n"
+            f"📡 GitHub announcements: {channel_label}\n"
             f"Last announced release: **{state.get('last_release_tag', 'Not yet recorded')}**",
             ephemeral=True,
         )
