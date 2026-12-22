@@ -142,6 +142,13 @@ def test_expired_challenges_are_cleaned_up(env):
 
 # --------------------------------------------------------------- Cloudflare
 
+def test_check_turnstile_rejects_empty_or_oversized_tokens_without_provider_call(keys, monkeypatch):
+    calls = fake_cloudflare(monkeypatch, {"success": True})
+    assert verification.check_turnstile("") == (False, "failed")
+    assert verification.check_turnstile("   ") == (False, "failed")
+    assert verification.check_turnstile("x" * 2049) == (False, "failed")
+    assert calls == []
+
 def test_check_turnstile_success_sends_secret_response_and_ip(keys, monkeypatch):
     calls = fake_cloudflare(monkeypatch, {"success": True})
     assert verification.check_turnstile("tok", "1.2.3.4") == (True, None)
