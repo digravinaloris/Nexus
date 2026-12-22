@@ -1798,3 +1798,23 @@ def test_dashboard_config_snapshot_drops_invalid_nested_values(monkeypatch):
     })
     snapshot = InProcessBotService().dashboard_config_snapshot("123")
     assert snapshot == {"guild_id": "123"}
+
+
+def test_appeal_dm_failure_does_not_log_raw_exception(monkeypatch, capsys):
+    import web.in_process_bot_service as service_module
+
+    sensitive_details = "https://discord.example/private?token=do-not-log"
+
+    def fail_run_coroutine(_coro):
+        raise RuntimeError(sensitive_details)
+
+    monkeypatch.setattr(service_module, "run_coroutine", fail_run_coroutine)
+
+    result = InProcessBotService().api_notify_appeal_result(
+        "123", "456", "case-1", True, "private result"
+    )
+
+    output = capsys.readouterr().out
+    assert result == (True, None)
+    assert "[APPEAL] Failed to DM user (RuntimeError)" in output
+    assert sensitive_details not in output
