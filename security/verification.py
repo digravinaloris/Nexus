@@ -99,16 +99,34 @@ def get_valid_challenge(token, now=None):
     return doc
 
 
-def record_failed_attempt(token):
+def record_failed_attempt(token, now=None):
+    """Count a failed attempt only while the challenge is still live."""
+    now = now or _now()
     doc = col.verification_challenges.find_one_and_update(
-        {"token": token}, {"$inc": {"attempts": 1}}, return_document=ReturnDocument.AFTER)
-    return doc["attempts"] if doc else MAX_ATTEMPTS
+        {"token": token, "expires_at": {"$gt": now}},
+        {"$inc": {"attempts": 1}},
+        return_document=ReturnDocument.AFTER,
+    )
+    return doc["attempts"] if doc else SETTINGS_LIMITS["verification_max_attempts"][1]
 
 
 def mark_used(token, now=None):
-    """Usage unique et atomique : True pour UN SEUL appel, même si deux requêtes arrivent ensemble."""
-    res = col.verification_challenges.update_one({"token": token, "used": False},
-                                                 {"$set": {"used": True, "used_at": now or _now()}})
+    """Atomically consume only a live challenge that has attempts remaining."""
+    now = now or _now()
+    res = col.verification_challenges.update_one(
+        {
+            "token": token,
+            "used": False,
+            "expires_at": {"$gt": now},
+            "$expr": {
+                "$lt": [
+                    {"$ifNull": ["$attempts", 0]},
+                    {"$ifNull": ["$max_attempts", MAX_ATTEMPTS]},
+                ]
+            },
+        },
+        {"$set": {"used": True, "used_at": now}},
+    )
     return res.modified_count == 1
 
 
