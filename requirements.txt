@@ -8,7 +8,7 @@ requests
 pyyaml
 pyotp
 pytest
-Pillow
+Pillow>=13.0.0
 matplotlib
 reportlab
 sentry-sdk[flask]
