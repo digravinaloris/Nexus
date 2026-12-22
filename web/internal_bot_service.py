@@ -21,6 +21,16 @@ from web.bot_service_signing import (
 )
 
 
+def _reject_duplicate_json_keys(pairs):
+    """Reject ambiguous JSON objects instead of silently keeping the last value."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate internal BotService JSON key")
+        result[key] = value
+    return result
+
+
 class NonceStore(Protocol):
     def consume(self, key_id: str, nonce: str, expires_at: int) -> bool:
         """Atomically claim a nonce; return False when it was already used."""
@@ -113,8 +123,8 @@ def create_internal_bot_service_blueprint(
             return jsonify({"error": "unauthorized"}), 401
 
         try:
-            payload = json.loads(body)
-        except (UnicodeDecodeError, json.JSONDecodeError):
+            payload = json.loads(body, object_pairs_hook=_reject_duplicate_json_keys)
+        except (UnicodeDecodeError, ValueError):
             return jsonify({"error": "invalid internal request"}), 400
 
         if (

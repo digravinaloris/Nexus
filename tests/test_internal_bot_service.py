@@ -1371,3 +1371,19 @@ def test_signed_dispatch_fails_closed_for_invalid_public_appeal_form_snapshot(re
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 503
     assert response.get_json() == {"error": "internal service unavailable"}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"method":"health_snapshot","method":"public_status_snapshot","args":[],"kwargs":{}}',
+        b'{"method":"health_snapshot","args":[],"kwargs":{"x":1,"x":2}}',
+    ],
+)
+def test_signed_dispatch_rejects_duplicate_json_object_keys(body):
+    client, service = _client()
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "invalid internal request"}
+    assert service.calls == []
