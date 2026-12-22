@@ -34,3 +34,9 @@ def test_dashboard_shell_has_mobile_navigation_and_accessibility_hooks():
     assert "toggleNexusSidebar" in template
     assert "@media (max-width: 760px)" in layout
     assert "prefers-reduced-motion" in layout
+
+
+def test_dashboard_ticket_links_isolate_new_tabs():
+    template = (ROOT / "templates" / "dashboard_guild.html").read_text(encoding="utf-8")
+    ticket_link = 'target="_blank" rel="noopener noreferrer"'
+    assert ticket_link in template
