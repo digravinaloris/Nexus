@@ -353,7 +353,7 @@ async def daily_killswitch_email_loop():
             if not success:
                 print(f"[KILLSWITCH] Daily email failed: {error}", flush=True)
         except Exception as e:
-            print(f"[KILLSWITCH] Daily email loop error: {e}", flush=True)
+            print(f"[KILLSWITCH] Daily email loop error: ({type(e).__name__})", flush=True)
         await asyncio.sleep(24 * 60 * 60)
 
 
@@ -434,7 +434,7 @@ async def setup_hook():
             await bot.load_extension(extension)
             print(f"[COGS] Loaded {extension}", flush=True)
         except Exception as e:
-            print(f"[COGS] Failed to load {extension}: {e}", flush=True)
+            print(f"[COGS] Failed to load {extension}: ({type(e).__name__})", flush=True)
 
 @bot.event
 async def on_ready():
@@ -457,7 +457,7 @@ async def on_ready():
                 await bot.tree.sync(guild=guild)
                 instant_count += 1
             except Exception as e:
-                print(f"[SYNC] Failed to instantly sync guild {guild.id}: {e}", flush=True)
+                print(f"[SYNC] Failed to instantly sync guild {guild.id}: ({type(e).__name__})", flush=True)
         print(f"Instantly synced commands to {instant_count}/{len(bot.guilds)} server(s)", flush=True)
 
         # On ne garde JAMAIS de commandes globales en parallèle : ça créait
@@ -468,7 +468,7 @@ async def on_ready():
         await bot.tree.sync()
         print("Cleared global commands — running per-server only from now on", flush=True)
     except Exception as e:
-        print(f"Sync error: {e}", flush=True)
+        print(f"Sync error: ({type(e).__name__})", flush=True)
     print(f"{bot.user} is online!", flush=True)
     log_json("info", "bot_ready", user=str(bot.user), guild_count=len(bot.guilds))
     if not getattr(bot, "_nexus_persistent_views_added", False):
@@ -514,7 +514,7 @@ async def on_guild_join(guild: discord.Guild):
             bot.tree.add_command(cmd, guild=guild, override=True)
         await bot.tree.sync(guild=guild)
     except Exception as e:
-        print(f"[SYNC] Failed to instantly sync new guild {guild.id}: {e}", flush=True)
+        print(f"[SYNC] Failed to instantly sync new guild {guild.id}: ({type(e).__name__})", flush=True)
     try:
         owner = guild.owner or await guild.fetch_owner()
         embed = discord.Embed(
@@ -532,7 +532,7 @@ async def on_guild_join(guild: discord.Guild):
         )
         await owner.send(embed=embed)
     except Exception as e:
-        print(f"on_guild_join welcome DM failed: {e}", flush=True)
+        print(f"on_guild_join welcome DM failed: ({type(e).__name__})", flush=True)
 
 @bot.event
 async def on_guild_remove(guild: discord.Guild):
@@ -542,7 +542,7 @@ async def on_guild_remove(guild: discord.Guild):
         cleanup_guild_data(guild_id)
         print(f"Cleaned up data for removed guild {guild_id}", flush=True)
     except Exception as e:
-        print(f"on_guild_remove cleanup failed: {e}", flush=True)
+        print(f"on_guild_remove cleanup failed: ({type(e).__name__})", flush=True)
 
 # /dashboard
 @bot.tree.command(name="dashboard", description="Open the Nexus web dashboard")
@@ -937,7 +937,7 @@ async def vlock(interaction: discord.Interaction, channel: discord.VoiceChannel 
             await member.move_to(None)
             disconnected.append(member)
         except Exception as e:
-            print(f"Failed to disconnect {member} from voice channel: {e}", flush=True)
+            print(f"Failed to disconnect {member} from voice channel: ({type(e).__name__})", flush=True)
 
     embed = discord.Embed(title="🔒 Voice Channel Locked", color=0xff0000)
     embed.add_field(name="Channel", value=channel.mention, inline=True)
@@ -2879,10 +2879,10 @@ async def tempban_check_loop():
                             embed.add_field(name="User", value=f"**{user}**", inline=True)
                             await _send_log_embed(guild, embed)
                         except Exception as e:
-                            print(f"Tempban unban error: {e}", flush=True)
+                            print(f"Tempban unban error: ({type(e).__name__})", flush=True)
                             remove_tempban(doc["guild_id"], doc["user_id"])
         except Exception as e:
-            print(f"Tempban loop error: {e}", flush=True)
+            print(f"Tempban loop error: ({type(e).__name__})", flush=True)
         await asyncio.sleep(60)
 
 
@@ -2906,9 +2906,9 @@ async def member_count_loop():
                     try:
                         await channel.edit(name=new_name)
                     except discord.HTTPException as e:
-                        print(f"[MEMBERCOUNT] Failed to rename channel in guild {guild.id}: {e}", flush=True)
+                        print(f"[MEMBERCOUNT] Failed to rename channel in guild {guild.id}: ({type(e).__name__})", flush=True)
         except Exception as e:
-            print(f"[MEMBERCOUNT] loop error: {e}", flush=True)
+            print(f"[MEMBERCOUNT] loop error: ({type(e).__name__})", flush=True)
         await asyncio.sleep(600)
 
 
@@ -2953,7 +2953,7 @@ async def weekly_digest_loop():
                 await owner.send(digest_text)
                 update_config(guild.id, "last_digest_sent_at", now)
             except Exception as e:
-                print(f"[DIGEST] Failed for guild {guild.id}: {e}", flush=True)
+                print(f"[DIGEST] Failed for guild {guild.id}: ({type(e).__name__})", flush=True)
         await asyncio.sleep(6 * 60 * 60)
 
 
@@ -2976,10 +2976,10 @@ async def scheduled_announcements_loop():
                     try:
                         await channel.send(doc["content"])
                     except discord.HTTPException as e:
-                        print(f"[SCHEDULE] Failed to send scheduled announcement: {e}", flush=True)
+                        print(f"[SCHEDULE] Failed to send scheduled announcement: ({type(e).__name__})", flush=True)
                 mark_announcement_sent(doc["_id"])
         except Exception as e:
-            print(f"[SCHEDULE] loop error: {e}", flush=True)
+            print(f"[SCHEDULE] loop error: ({type(e).__name__})", flush=True)
         await asyncio.sleep(60)
 
 
@@ -3019,7 +3019,7 @@ async def mongo_backup_loop():
                 hint="Owner has DMs closed from the bot. Enable 'Allow direct messages from server members' on a shared server to receive backups.",
             )
         except Exception as e:
-            log_json("error", "mongo_backup_loop_error", error=str(e))
+            log_json("error", "mongo_backup_loop_error", error=type(e).__name__)
         await asyncio.sleep(86400)  # 24h
 
 
@@ -3038,10 +3038,10 @@ async def reminders_loop():
                     embed = discord.Embed(title="⏰ Reminder", description=doc["text"], color=0x3399ff)
                     await user.send(embed=embed)
                 except discord.HTTPException as e:
-                    log_json("error", "remindme_dm_failed", user_id=doc["user_id"], error=str(e))
+                    log_json("error", "remindme_dm_failed", user_id=doc["user_id"], error=type(e).__name__)
                 mark_reminder_sent(doc["_id"])
         except Exception as e:
-            log_json("error", "remindme_loop_error", error=str(e))
+            log_json("error", "remindme_loop_error", error=type(e).__name__)
         await asyncio.sleep(30)
 
 
@@ -3061,10 +3061,10 @@ async def auto_slowmode_revert_loop():
                     try:
                         await channel.edit(slowmode_delay=0, reason="Auto-slowmode window expired")
                     except discord.HTTPException as e:
-                        log_json("error", "auto_slowmode_revert_failed", channel_id=channel_id, error=str(e))
+                        log_json("error", "auto_slowmode_revert_failed", channel_id=channel_id, error=type(e).__name__)
                 del _auto_slowmode_active[channel_id]
         except Exception as e:
-            log_json("error", "auto_slowmode_revert_loop_error", error=str(e))
+            log_json("error", "auto_slowmode_revert_loop_error", error=type(e).__name__)
         await asyncio.sleep(30)
 
 
@@ -3077,7 +3077,7 @@ async def unverified_kick_loop():
             for guild in list(bot.guilds):
                 await kick_pass(guild)
         except Exception as e:
-            log_json("error", "unverified_kick_loop_error", error=str(e))
+            log_json("error", "unverified_kick_loop_error", error=type(e).__name__)
         await asyncio.sleep(900)
 
 
@@ -3107,10 +3107,10 @@ async def quarantine_review_loop():
                     try:
                         await channel.send(f"⏳ Reminder: <@{doc['user_id']}> is still waiting for quarantine review (joined {hold_minutes}+ min ago).")
                     except discord.HTTPException as e:
-                        log_json("error", "quarantine_reminder_failed", error=str(e))
+                        log_json("error", "quarantine_reminder_failed", error=type(e).__name__)
                 mark_quarantine_reminded(doc["_id"])
         except Exception as e:
-            log_json("error", "quarantine_review_loop_error", error=str(e))
+            log_json("error", "quarantine_review_loop_error", error=type(e).__name__)
         await asyncio.sleep(300)
 
 
@@ -3194,7 +3194,7 @@ async def serverinfo(interaction: discord.Interaction):
             embed.set_image(url="attachment://activity.png")
             await interaction.followup.send(embed=embed, file=file)
         except Exception as e:
-            log_json("error", "serverinfo_chart_failed", error=str(e))
+            log_json("error", "serverinfo_chart_failed", error=type(e).__name__)
             await interaction.followup.send(embed=embed)
         return
 
@@ -3433,7 +3433,7 @@ class ApplicationModal(discord.ui.Modal):
         try:
             await owner.send(embed=embed, view=view)
         except Exception as e:
-            print(f"Apply DM error: {e}", flush=True)
+            print(f"Apply DM error: ({type(e).__name__})", flush=True)
 
 
 class AppealModal(discord.ui.Modal, title="Submit your appeal"):
@@ -3579,7 +3579,7 @@ class TicketCloseView(discord.ui.View):
                 except discord.HTTPException:
                     pass
         except Exception as e:
-            log_json("error", "ticket_transcript_failed", channel_id=channel.id, guild_id=interaction.guild_id, error=str(e))
+            log_json("error", "ticket_transcript_failed", channel_id=channel.id, guild_id=interaction.guild_id, error=type(e).__name__)
 
         archive_category = None
         if panel is not None:
@@ -3618,7 +3618,7 @@ class TicketCloseView(discord.ui.View):
         try:
             await channel.delete(reason=f"Ticket closed by {interaction.user}")
         except discord.HTTPException as e:
-            print(f"[TICKET] Failed to delete channel: {e}", flush=True)
+            print(f"[TICKET] Failed to delete channel: ({type(e).__name__})", flush=True)
 
 
 class TicketOpenModal(discord.ui.Modal, title="Open a Ticket"):
@@ -3970,7 +3970,7 @@ async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
                 await member.remove_roles(*removable_roles, reason="Anti-nuke: abnormal spike of destructive actions")
                 quarantined = True
         except discord.HTTPException as e:
-            print(f"[ANTINUKE] Failed to strip roles: {e}", flush=True)
+            print(f"[ANTINUKE] Failed to strip roles: ({type(e).__name__})", flush=True)
 
     bot.locked_guilds.add(guild.id)
     record_audit(
@@ -4007,7 +4007,7 @@ async def apply_automod_action(message, violation_type, reason):
     try:
         await message.delete()
     except Exception as e:
-        print(f"AutoMod: failed to delete message: {e}", flush=True)
+        print(f"AutoMod: failed to delete message: ({type(e).__name__})", flush=True)
 
     count = get_warns(message.guild.id, message.author.id) + 1
     set_warns(message.guild.id, message.author.id, count)
@@ -4022,7 +4022,7 @@ async def apply_automod_action(message, violation_type, reason):
         await asyncio.sleep(5)
         await warning_msg.delete()
     except Exception as e:
-        print(f"AutoMod: failed to send/delete warning message: {e}", flush=True)
+        print(f"AutoMod: failed to send/delete warning message: ({type(e).__name__})", flush=True)
 
     cfg = get_config(message.guild.id)
     icon = SANCTION_ICONS.get(violation_type, "🤖")
@@ -4124,7 +4124,7 @@ async def on_message(message):
                 )
                 await _send_log_embed(message.guild, alert)
             except discord.HTTPException as e:
-                log_json("error", "auto_slowmode_apply_failed", channel_id=message.channel.id, guild_id=message.guild.id, error=str(e))
+                log_json("error", "auto_slowmode_apply_failed", channel_id=message.channel.id, guild_id=message.guild.id, error=type(e).__name__)
 
     # Message épinglé (sticky) : republié en bas du salon après le passage
     # d'un cooldown, pour rester visible sans spammer à chaque message.
@@ -4147,7 +4147,7 @@ async def on_message(message):
                 new_msg = await message.channel.send(sticky["content"])
                 mark_sticky_message_posted(message.channel.id, new_msg.id, now)
             except discord.HTTPException as e:
-                print(f"[STICKY] Failed to repost in channel {message.channel.id}: {e}", flush=True)
+                print(f"[STICKY] Failed to repost in channel {message.channel.id}: ({type(e).__name__})", flush=True)
 
     # Nécessaire pour que les éventuelles commandes à préfixe continuent de fonctionner
     # (aucune n'est définie actuellement, mais ça évite un piège classique si on en ajoute plus tard)
@@ -4182,7 +4182,7 @@ async def on_member_join(member):
                 )
                 await _send_log_embed(member.guild, embed)
             except discord.HTTPException as e:
-                print(f"[ACCOUNTAGE] Failed to kick {member.id}: {e}", flush=True)
+                print(f"[ACCOUNTAGE] Failed to kick {member.id}: ({type(e).__name__})", flush=True)
             return  # pas la peine de continuer le reste de on_member_join pour un membre qu'on vient de kick
 
     # Suivi des invitations : compare le cache d'avant à l'état actuel pour
@@ -4222,7 +4222,7 @@ async def on_member_join(member):
                 try:
                     await member.add_roles(role, reason="Quarantine: new account held for review")
                 except discord.HTTPException as e:
-                    log_json("error", "quarantine_role_add_failed", user_id=member.id, guild_id=member.guild.id, error=str(e))
+                    log_json("error", "quarantine_role_add_failed", user_id=member.id, guild_id=member.guild.id, error=type(e).__name__)
                 create_quarantine_entry(
                     member.guild.id, member.id, account_age_days,
                     datetime.datetime.now(datetime.timezone.utc),
@@ -4248,7 +4248,7 @@ async def on_member_join(member):
                 try:
                     await member.add_roles(role, reason="Awaiting verification")
                 except discord.HTTPException as e:
-                    print(f"[VERIFICATION] Failed to add Unverified role to {member.id}: {e}", flush=True)
+                    print(f"[VERIFICATION] Failed to add Unverified role to {member.id}: ({type(e).__name__})", flush=True)
         elif autorole_id:
             role = member.guild.get_role(autorole_id)
             if role:
@@ -4294,7 +4294,7 @@ async def on_member_join(member):
             owner = member.guild.owner or await member.guild.fetch_owner()
             await owner.send(embed=alert)
         except Exception as e:
-            print(f"Anti-raid owner DM failed: {e}", flush=True)
+            print(f"Anti-raid owner DM failed: ({type(e).__name__})", flush=True)
 
 @bot.event
 async def on_member_remove(member):
@@ -4370,7 +4370,7 @@ async def on_voice_state_update(member, before, after):
             await member.move_to(new_channel, reason="Join-to-Create")
             _temp_voice_channels[new_channel.id] = member.guild.id
         except discord.HTTPException as e:
-            print(f"[JTC] Failed to create temp channel for {member.id}: {e}", flush=True)
+            print(f"[JTC] Failed to create temp channel for {member.id}: ({type(e).__name__})", flush=True)
 
     # Suppression auto d'un salon temporaire une fois vide.
     if before.channel and before.channel.id in _temp_voice_channels:
@@ -4436,7 +4436,7 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
         try:
             await payload.member.add_roles(role, reason="Reaction role")
         except Exception as e:
-            print(f"Reaction role add error: {e}", flush=True)
+            print(f"Reaction role add error: ({type(e).__name__})", flush=True)
 
 
 @bot.event
@@ -4458,7 +4458,7 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
         try:
             await member.remove_roles(role, reason="Reaction role removed")
         except Exception as e:
-            print(f"Reaction role remove error: {e}", flush=True)
+            print(f"Reaction role remove error: ({type(e).__name__})", flush=True)
 
 
 # ============================================================
