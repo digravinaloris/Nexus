@@ -93,7 +93,8 @@ async def send_welcome(member, channel, template=None):
             download_avatar, member.display_avatar.replace(size=256).url)
         banner = await asyncio.to_thread(compose_welcome_banner, avatar_bytes)
     except Exception as e:
-        log_json("error", "welcome_banner_failed", user_id=member.id, guild_id=member.guild.id, error=str(e))
+        log_json("error", "welcome_banner_failed", user_id=member.id, guild_id=member.guild.id,
+                 error=type(e).__name__)
     kwargs = {"content": text,
               "allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[member])}
     if banner is not None:
@@ -101,4 +102,5 @@ async def send_welcome(member, channel, template=None):
     try:
         await channel.send(**kwargs)
     except Exception as e:
-        log_json("error", "welcome_message_failed", user_id=member.id, guild_id=member.guild.id, error=str(e))
+        log_json("error", "welcome_message_failed", user_id=member.id, guild_id=member.guild.id,
+                 error=type(e).__name__)

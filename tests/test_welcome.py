@@ -274,3 +274,32 @@ def test_on_member_join_posts_the_welcome_when_enabled(env, monkeypatch):
     update_config(111, "welcome_banner_enabled", False)
     asyncio.run(run())
     assert posted == []
+
+
+@pytest.mark.parametrize("failure_point", ["avatar", "message"])
+def test_welcome_failure_logs_redact_sensitive_provider_details(
+    monkeypatch, capsys, avatar_download, failure_point
+):
+    sensitive = "https://cdn.example/private?token=do-not-log"
+
+    if failure_point == "avatar":
+        def fail_download(*_args, **_kwargs):
+            raise RuntimeError(sensitive)
+
+        monkeypatch.setattr(welcome.requests, "get", fail_download)
+        channel = FakeChannel()
+        expected_event = "welcome_banner_failed"
+    else:
+        class FailingChannel:
+            async def send(self, **_kwargs):
+                raise RuntimeError(sensitive)
+
+        channel = FailingChannel()
+        expected_event = "welcome_message_failed"
+
+    asyncio.run(welcome.send_welcome(FakeMember(), channel))
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert payload["event"] == expected_event
+    assert payload["error"] == "RuntimeError"
+    assert "private" not in json.dumps(payload)
+    assert "do-not-log" not in json.dumps(payload)
