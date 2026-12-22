@@ -91,8 +91,10 @@ def verify_submit(token):
 
     try:
         granted, error = get_bot_service().api_grant_verified(doc["guild_id"], doc["user_id"])
-    except Exception as e:
-        print(f"[VERIFY] grant_verified failed: {e}", flush=True)
+    except Exception as exc:
+        # Exception messages may contain request, provider, or credential data.
+        # Keep the diagnostic useful without writing the exception payload to logs.
+        print(f"[VERIFY] grant_verified failed ({type(exc).__name__})", flush=True)
         granted, error = False, "Something went wrong while giving you access. Please contact a moderator."
     if not granted:
         return _message("Verification failed", error, 500)
