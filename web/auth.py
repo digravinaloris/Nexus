@@ -12,6 +12,7 @@ import secrets
 import time
 from urllib.parse import urlencode
 import importlib
+import os
 
 from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
@@ -253,6 +254,15 @@ def dash_login():
         guilds=guilds,
         server_error=server_error,
         login_history=login_history,
+        google_login_enabled=all(
+            current_app.config.get(key) or os.environ.get(key)
+            for key in (
+                "GOOGLE_CLIENT_ID",
+                "GOOGLE_CLIENT_SECRET",
+                "GOOGLE_REDIRECT_URI",
+                "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY",
+            )
+        ),
     )
 
 
@@ -344,8 +354,10 @@ def dash_callback():
         session.clear()
         return jsonify({"error": "Discord OAuth is not configured"}), 503
 
-    # Discard any remaining pre-authentication data before the token exchange.
-    # A fresh session is created only after Discord has authenticated the user.
+    # Preserve only the explicit, session-bound account-link intent across the
+    # authorization-code exchange. All other pre-authentication state is cleared.
+    oauth_intent = session.get("oauth_intent")
+    link_discord_user_id = session.get("link_discord_user_id")
     session.clear()
 
     try:
@@ -361,6 +373,7 @@ def dash_callback():
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             timeout=10,
+            allow_redirects=False,
         )
         if token_r.status_code != 200:
             return jsonify({"error": "Token exchange failed"}), 400
@@ -376,7 +389,9 @@ def dash_callback():
         ):
             return jsonify({"error": "Invalid token response"}), 502
 
-        # Refresh tokens are not used by the dashboard; never persist them in the browser session.
+        # Refresh tokens never enter the browser session; the link flow encrypts
+        # them immediately in MongoDB after Discord identity is revalidated.
+        refresh_token = token_data.get("refresh_token")
 
         expires_in = token_data.get("expires_in")
         if (
@@ -391,6 +406,7 @@ def dash_callback():
             f"{DISCORD_API_BASE}/users/@me",
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=10,
+            allow_redirects=False,
         )
         if user_r.status_code != 200:
             return jsonify({"error": "Discord user lookup failed"}), 502
@@ -402,9 +418,56 @@ def dash_callback():
     except (OAuthTransportError, ValueError):
         return jsonify({"error": "Discord authentication is temporarily unavailable"}), 502
 
+    if oauth_intent in {"google_link", "google_unlink"}:
+        if (
+            not isinstance(link_discord_user_id, str)
+            or not secrets.compare_digest(link_discord_user_id, user_id)
+        ):
+            session.clear()
+            return jsonify({"error": "Discord account reauthorization failed"}), 403
+
+    if oauth_intent == "google_link":
+        if (
+            not isinstance(refresh_token, str)
+            or not 1 <= len(refresh_token) <= 4096
+            or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", refresh_token) is None
+        ):
+            session.clear()
+            return jsonify({"error": "Discord account reauthorization failed"}), 403
+
     # Rotate any pre-authentication identifier only after both OAuth exchange
     # and identity lookup succeed. Server-side backends must invalidate the old
     # opaque ID before persisting the authenticated session.
+    if oauth_intent == "google_unlink":
+        try:
+            _session_backend_action("rotate_session")
+            get_bot_service().account_unlink_google_for_discord_user(user_id)
+        except Exception:
+            session.clear()
+            return jsonify({"error": "Unable to unlink Google account safely"}), 503
+        session["access_token"] = access_token
+        session["token_expires_at"] = time.time() + min(expires_in, 60 * 60 * 24)
+        session["dash_user"] = user_data
+        session["csrf_token"] = secrets.token_urlsafe(32)
+        return redirect(url_for("account_settings"))
+
+    if oauth_intent == "google_link":
+        try:
+            _session_backend_action("rotate_session")
+        except Exception:
+            session.clear()
+            return jsonify({"error": "OAuth session storage unavailable"}), 503
+        session["access_token"] = access_token
+        session["token_expires_at"] = time.time() + min(expires_in, 60 * 60 * 24)
+        session["dash_user"] = user_data
+        session["csrf_token"] = secrets.token_urlsafe(32)
+        try:
+            from web.account import start_google_authorization
+            return start_google_authorization(user_id, refresh_token)
+        except Exception:
+            session.clear()
+            return jsonify({"error": "Unable to start Google account linking"}), 503
+
     try:
         _session_backend_action("rotate_session")
     except Exception:

@@ -63,15 +63,27 @@ def test_channel_selection_rejects_unknown_and_non_numeric():
 
 
 def test_role_selection_dict_rejects_unknown_and_accepts_real_role():
-    guild = {"roles": [{"id": "10"}, {"id": "20"}]}
+    guild = {"id": "10", "roles": [{"id": "10", "name": "@everyone"}, {"id": "20", "name": "Mods"}]}
     assert validate_role_selection("20", guild) == 20
     assert validate_role_selection("", guild) is None
+    for raw in ("10", "99"):
+        try:
+            validate_role_selection(raw, guild)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Expected invalid role to be rejected: {raw}")
+
+
+def test_role_selection_dict_rejects_everyone_by_name_without_guild_id():
+    guild = {"roles": [{"id": "10", "name": "@everyone"}, {"id": "20", "name": "Mods"}]}
+    assert validate_role_selection("20", guild) == 20
     try:
-        validate_role_selection("99", guild)
+        validate_role_selection("10", guild)
     except ValueError:
         pass
     else:
-        raise AssertionError("Expected unknown role to be rejected")
+        raise AssertionError("@everyone must not be selectable from dictionary snapshots")
 
 
 class FakeRole:

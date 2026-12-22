@@ -17,11 +17,13 @@ class OAuthClient:
     def __init__(self):
         self.calls = []
 
-    def post(self, url, *, data, headers, timeout):
+    def post(self, url, *, data, headers, timeout, allow_redirects):
+        assert allow_redirects is False
         self.calls.append(("post", url, data, headers, timeout))
         return Response(200, {"access_token": "safe-token_123", "expires_in": 3600})
 
-    def get(self, url, *, headers, timeout):
+    def get(self, url, *, headers, timeout, allow_redirects):
+        assert allow_redirects is False
         self.calls.append(("get", url, headers, timeout))
         return Response(200, {"id": "123456789012345678", "username": "oauth-user"})
 

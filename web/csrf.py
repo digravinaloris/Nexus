@@ -20,8 +20,12 @@ def generate_csrf_token():
 
 
 def validate_csrf_request():
-    """Reject cross-site dashboard mutations without a matching session token."""
-    if not request.path.startswith("/dashboard/") or request.method not in _UNSAFE_METHODS:
+    """Reject cross-site dashboard and sensitive public-form mutations."""
+    if request.method not in _UNSAFE_METHODS or not (
+        request.path.startswith("/dashboard/")
+        or request.path.startswith("/appeal/")
+        or request.path.startswith("/admin/kill-switch/")
+    ):
         return None
 
     expected = session.get("csrf_token")
@@ -38,7 +42,7 @@ def validate_csrf_request():
 
 
 def register_csrf(app):
-    """Install CSRF validation and expose a token to dashboard templates."""
+    """Install CSRF validation and expose a token to protected form templates."""
     app.before_request(validate_csrf_request)
 
     @app.context_processor

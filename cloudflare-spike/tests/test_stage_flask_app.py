@@ -18,7 +18,11 @@ class StageFlaskSourceTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("# staged fixture\n", encoding="utf-8")
         for directory in ASSET_DIRECTORIES:
-            path = root / directory / ("fr_fr.yml" if directory == "locales" else "index.html")
+            filename = {
+                "locales": "fr_fr.yml",
+                "static": "nexus.css",
+            }.get(directory, "index.html")
+            path = root / directory / filename
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture: true\n", encoding="utf-8")
         for name in ASSET_FILES:
@@ -40,6 +44,8 @@ class StageFlaskSourceTests(unittest.TestCase):
             self.assertTrue((worker / "web" / "app_factory.py").is_file())
             self.assertTrue((worker / "templates" / "index.html").is_file())
             self.assertTrue((worker / "locales" / "fr_fr.yml").is_file())
+            self.assertTrue((worker / "static" / "nexus.css").is_file())
+            self.assertTrue((worker.parent / "public" / "static" / "nexus.css").is_file())
             self.assertTrue((worker / "Nexus.png").is_file())
             self.assertFalse((worker / "main.py").exists())
             self.assertFalse((worker / "web" / "in_process_bot_service.py").exists())
@@ -58,6 +64,22 @@ class StageFlaskSourceTests(unittest.TestCase):
             stage_flask_source(root, worker)
 
             self.assertFalse(stale.exists())
+
+    def test_replaces_stale_public_static_assets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "repo"
+            worker = Path(temporary) / "worker" / "src"
+            root.mkdir()
+            self.make_repository(root)
+            public_static = worker.parent / "public" / "static"
+            public_static.mkdir(parents=True)
+            stale = public_static / "stale.css"
+            stale.write_text("must not survive staging", encoding="utf-8")
+
+            stage_flask_source(root, worker)
+
+            self.assertFalse(stale.exists())
+            self.assertTrue((public_static / "nexus.css").is_file())
 
     def test_fails_closed_when_required_source_is_missing(self):
         with tempfile.TemporaryDirectory() as temporary:

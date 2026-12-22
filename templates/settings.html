@@ -189,4 +189,42 @@
   </div>
   {% endif %}
 </div>
+<style>
+  .settings-page .settings-fields > .field { min-width:0; }
+  .settings-page .field input:not([type="checkbox"]),
+  .settings-page .field select,
+  .settings-page form > select,
+  .settings-page .field textarea {
+    box-sizing:border-box;
+    width:100%;
+    min-width:0;
+    min-height:44px;
+  }
+  .settings-page .field textarea { min-height:120px; resize:vertical; }
+  .settings-page form > button { min-height:44px; }
+  .settings-page .cmd-check { min-height:44px; align-items:center; }
+  .settings-page input[type="checkbox"] { width:20px; height:20px; flex:0 0 20px; }
+  .settings-page .settings-jump-nav a {
+    min-height:44px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+  }
+  @media(max-width:640px) {
+    .settings-page .settings-jump-nav {
+      display:flex;
+      flex-wrap:nowrap;
+      overflow-x:auto;
+      overscroll-behavior-x:contain;
+      -webkit-overflow-scrolling:touch;
+      scrollbar-width:thin;
+      padding-bottom:6px;
+      scroll-snap-type:x proximity;
+    }
+    .settings-page .settings-jump-nav a { flex:0 0 auto; scroll-snap-align:start; }
+    .settings-page .settings-panel { min-width:0; }
+    .settings-page .settings-fields { grid-template-columns:minmax(0,1fr); }
+    .settings-page form > button { width:100%; }
+  }
+</style>
 {% endblock %}

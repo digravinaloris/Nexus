@@ -80,7 +80,7 @@ class StagedFlaskApplicationSmokeTests(unittest.TestCase):
         registered = self.app.view_functions
         self.assertTrue(WORKER_ENABLED_FLASK_ENDPOINTS.issubset(registered))
         self.assertTrue(WORKER_OPTIONAL_PUBLIC_ENDPOINTS.issubset(registered))
-        self.assertEqual(WORKER_ENABLED_FLASK_ENDPOINTS, {"home", "favicon"})
+        self.assertEqual(WORKER_ENABLED_FLASK_ENDPOINTS, {"home", "favicon", "static_nexus_css"})
         self.assertEqual(WORKER_OPTIONAL_PUBLIC_ENDPOINTS, {"public_status_page"})
         for endpoint in WORKER_ENABLED_FLASK_ENDPOINTS | WORKER_OPTIONAL_PUBLIC_ENDPOINTS:
             with self.subTest(endpoint=endpoint):
@@ -107,6 +107,18 @@ class StagedFlaskApplicationSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.mimetype.startswith("image/"))
         self.assertTrue(response.data)
+
+    def test_staged_stylesheet_is_served_with_versioned_cache_policy(self):
+        version = self.app.config["STATIC_ASSET_VERSION"]
+        response = self.client.get(f"/static/nexus.css?v={version}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "text/css")
+        self.assertIn(b":root", response.data)
+        self.assertEqual(
+            response.headers["Cache-Control"],
+            "public, max-age=31536000, immutable",
+        )
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
 
     def test_security_headers_cover_success_and_error_responses(self):
         expected = {

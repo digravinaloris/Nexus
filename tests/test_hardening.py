@@ -49,31 +49,32 @@ def test_run_api_serves_with_waitress(nexus, monkeypatch):
     monkeypatch.setattr(nexus.api, "run", lambda **kw: calls.update(dev_server=True))
     monkeypatch.setenv("PORT", "9123")
     nexus.run_api()
-    assert calls == {"app": nexus.api, "host": "0.0.0.0", "port": 9123, "threads": 16}
+    assert calls == {
+        "app": nexus.api,
+        "host": "0.0.0.0",
+        "port": 9123,
+        "threads": 16,
+        "max_request_body_size": 2 * 1024 * 1024,
+    }
 
 
-def test_run_api_falls_back_to_flask_dev_server(nexus, monkeypatch, capsys):
-    calls = {}
-    monkeypatch.setitem(sys.modules, "waitress", None)  # import impossible
-    monkeypatch.setattr(nexus.api, "run", lambda **kw: calls.update(kw))
+def test_run_api_fails_closed_when_waitress_is_unavailable(nexus, monkeypatch):
+    monkeypatch.setitem(sys.modules, "waitress", None)
     monkeypatch.setenv("PORT", "9124")
-    nexus.run_api()
-    assert calls == {"host": "0.0.0.0", "port": 9124}
-    assert "repli sur le serveur de développement" in capsys.readouterr().out
+    with pytest.raises(RuntimeError, match="Waitress is required"):
+        nexus.run_api()
 
 
-def test_run_api_falls_back_when_waitress_crashes_at_startup(nexus, monkeypatch):
+def test_run_api_fails_closed_when_waitress_crashes_at_startup(nexus, monkeypatch):
     waitress = pytest.importorskip("waitress")
-    calls = {}
 
     def boom(app, **kw):
-        raise RuntimeError("incompatible")
+        raise RuntimeError("sensitive startup detail")
 
     monkeypatch.setattr(waitress, "serve", boom)
-    monkeypatch.setattr(nexus.api, "run", lambda **kw: calls.update(kw))
     monkeypatch.setenv("PORT", "9125")
-    nexus.run_api()
-    assert calls == {"host": "0.0.0.0", "port": 9125}
+    with pytest.raises(RuntimeError, match="Waitress failed to start"):
+        nexus.run_api()
 
 
 def test_baseline_security_headers_are_present(nexus):

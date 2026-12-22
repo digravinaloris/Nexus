@@ -27,6 +27,13 @@ WORKER_ROUTE_CONTRACTS = {
         "operations": frozenset(),
         "data_classification": "public-static-asset",
     },
+    "static_nexus_css": {
+        "enabled_by_default": True,
+        "methods": _PUBLIC_METHODS,
+        "auth": "public",
+        "operations": frozenset(),
+        "data_classification": "public-static-asset",
+    },
     "public_status_page": {
         "enabled_by_default": False,
         "methods": _PUBLIC_METHODS,
