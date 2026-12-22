@@ -150,7 +150,11 @@ def _fetch_api(url, *, method, headers, body=None, timeout=10):
 class CloudflareFetchOAuthTransport:
     """Worker Fetch transport with a requests-like get/post API."""
 
-    def post(self, url, *, data, headers=None, timeout=10):
+    def post(self, url, *, data, headers=None, timeout=10, allow_redirects=False):
+        # Match the requests-style interface used by web.auth while keeping
+        # redirects unconditionally disabled in the underlying Fetch request.
+        if allow_redirects is not False:
+            raise OAuthFetchTransportError("OAuth redirects are not allowed")
         if url != _ALLOWED_POST:
             raise OAuthFetchTransportError("OAuth POST endpoint is not allowed")
         form = _encode_form(data)
@@ -159,7 +163,9 @@ class CloudflareFetchOAuthTransport:
             raise OAuthFetchTransportError("Unsupported OAuth request headers")
         return _fetch_api(url, method="POST", headers=request_headers, body=form, timeout=timeout)
 
-    def get(self, url, *, headers=None, timeout=10):
+    def get(self, url, *, headers=None, timeout=10, allow_redirects=False):
+        if allow_redirects is not False:
+            raise OAuthFetchTransportError("OAuth redirects are not allowed")
         if url not in _ALLOWED_GET:
             raise OAuthFetchTransportError("OAuth GET endpoint is not allowed")
         if not isinstance(headers, dict) or set(headers) != {"Authorization"}:

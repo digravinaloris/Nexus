@@ -9,17 +9,26 @@ on:
       - "v[0-9]*.[0-9]*.[0-9]*"
       - "[0-9]*.[0-9]*.[0-9]*"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      # checkout@v4 may fetch the peeled commit directly into refs/tags/<tag>.
+      # checkout may fetch the peeled commit directly into refs/tags/<tag>.
       # Re-fetch the exact remote tag ref so the annotated tag object is restored.
       - name: Restore annotated tag ref after checkout
         shell: bash
@@ -49,7 +58,7 @@ jobs:
           cat release_notes.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           body_path: release_notes.md
           generate_release_notes: false
