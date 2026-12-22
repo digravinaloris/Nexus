@@ -292,7 +292,7 @@
       {% for ch in open_tickets %}
       <div class="open-ticket-row">
         <span>#{{ ch.name }}</span>
-        <a href="https://discord.com/channels/{{ guild.id }}/{{ ch.id }}" target="_blank">{{ t('btn_open_link') }} →</a>
+        <a href="https://discord.com/channels/{{ guild.id }}/{{ ch.id }}" target="_blank" rel="noopener noreferrer">{{ t('btn_open_link') }} →</a>
       </div>
       {% endfor %}
     </div>
