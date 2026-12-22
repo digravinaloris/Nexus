@@ -700,6 +700,14 @@ def dash_appeals_page(guild_id):
         appeals=appeals, user=session.get("dash_user"))
 
 
+def _release_dashboard_appeal_claim(service, guild_id, case_id):
+    """Best-effort release after an appeal finalization failure."""
+    try:
+        service.api_release_appeal_claim_by_case(guild_id, case_id)
+    except Exception as exc:
+        print(f"[APPEAL] Failed to release dashboard claim ({type(exc).__name__})", flush=True)
+
+
 @routes.route("/dashboard/<guild_id>/appeals/<int:case_id>/accept", methods=["POST"])
 @dash_login_required
 @dash_guild_admin_required
@@ -713,9 +721,16 @@ def dash_appeal_accept(guild_id, case_id):
     sanction_type = appeal.get("sanction_type", "ban")
     success, result = service.api_accept_appeal(guild_id, str(appeal["user_id"]), sanction_type)
     if not success:
-        service.api_release_appeal_claim_by_case(guild_id, case_id)
+        _release_dashboard_appeal_claim(service, guild_id, case_id)
         raise RuntimeError(result or "Unable to resolve appeal")
-    if not service.api_resolve_appeal_by_case(guild_id, case_id, "accepted"):
+    try:
+        resolved = service.api_resolve_appeal_by_case(guild_id, case_id, "accepted")
+    except Exception as exc:
+        print(f"[APPEAL] Failed to finalize accepted dashboard appeal ({type(exc).__name__})", flush=True)
+        _release_dashboard_appeal_claim(service, guild_id, case_id)
+        return jsonify({"error": "Unable to finalize this appeal. Please retry later."}), 503
+    if not resolved:
+        _release_dashboard_appeal_claim(service, guild_id, case_id)
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
     actor_id, actor_name = dash_actor()
@@ -734,7 +749,14 @@ def dash_appeal_deny(guild_id, case_id):
     if appeal is None or not service.api_claim_appeal_by_case(guild_id, case_id):
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
-    if not service.api_resolve_appeal_by_case(guild_id, case_id, "denied"):
+    try:
+        resolved = service.api_resolve_appeal_by_case(guild_id, case_id, "denied")
+    except Exception as exc:
+        print(f"[APPEAL] Failed to finalize denied dashboard appeal ({type(exc).__name__})", flush=True)
+        _release_dashboard_appeal_claim(service, guild_id, case_id)
+        return jsonify({"error": "Unable to finalize this appeal. Please retry later."}), 503
+    if not resolved:
+        _release_dashboard_appeal_claim(service, guild_id, case_id)
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
     actor_id, actor_name = dash_actor()
