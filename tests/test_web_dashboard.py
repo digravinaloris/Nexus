@@ -755,3 +755,104 @@ def test_dashboard_discord_log_failures_redact_sensitive_details(dash, monkeypat
         assert "(provider error)" in output
     else:
         assert "(RuntimeError)" in output
+
+
+@pytest.mark.parametrize("decision", ["accepted", "denied"])
+def test_failed_appeal_finalization_releases_processing_claim(dash, monkeypatch, decision):
+    import web.dashboard as dashboard_module
+
+    calls = []
+    appeal = {
+        "case_id": 17,
+        "user_id": "987654321098765432",
+        "sanction_type": "ban",
+    }
+
+    real_service = dashboard_module.get_bot_service()
+
+    class AppealService:
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+        def dashboard_submitted_appeals_snapshot(self, guild_id, limit):
+            assert guild_id == GID and limit == 100
+            return [appeal]
+
+        def api_claim_appeal_by_case(self, guild_id, case_id):
+            calls.append(("claim", guild_id, case_id))
+            return True
+
+        def api_accept_appeal(self, guild_id, user_id, sanction_type):
+            return True, "Unbanned"
+
+        def api_resolve_appeal_by_case(self, guild_id, case_id, status):
+            calls.append(("resolve", status))
+            return False
+
+        def api_release_appeal_claim_by_case(self, guild_id, case_id):
+            calls.append(("release", guild_id, case_id))
+            return True
+
+    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: AppealService())
+    response = dash.client.post(
+        dash.url("/appeals/17/" + ("accept" if decision == "accepted" else "deny")),
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 302
+    assert ("claim", GID, 17) in calls
+    assert ("resolve", decision) in calls
+    assert ("release", GID, 17) in calls
+
+
+@pytest.mark.parametrize("decision", ["accepted", "denied"])
+def test_appeal_finalization_exception_releases_claim_and_returns_generic_503(
+    dash, monkeypatch, capsys, decision
+):
+    import web.dashboard as dashboard_module
+
+    calls = []
+    appeal = {
+        "case_id": 18,
+        "user_id": "987654321098765432",
+        "sanction_type": "ban",
+    }
+    real_service = dashboard_module.get_bot_service()
+
+    class AppealService:
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+        def dashboard_submitted_appeals_snapshot(self, guild_id, limit):
+            return [appeal]
+
+        def api_claim_appeal_by_case(self, guild_id, case_id):
+            calls.append(("claim", guild_id, case_id))
+            return True
+
+        def api_accept_appeal(self, guild_id, user_id, sanction_type):
+            return True, "Unbanned"
+
+        def api_resolve_appeal_by_case(self, guild_id, case_id, status):
+            raise RuntimeError("mongodb://private-user:private-password@db.internal")
+
+        def api_release_appeal_claim_by_case(self, guild_id, case_id):
+            calls.append(("release", guild_id, case_id))
+            return True
+
+    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: AppealService())
+    response = dash.client.post(
+        dash.url("/appeals/18/" + ("accept" if decision == "accepted" else "deny")),
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 503
+    assert response.get_json() == {
+        "error": "Unable to finalize this appeal. Please retry later."
+    }
+    assert ("claim", GID, 18) in calls
+    assert ("release", GID, 18) in calls
+    output = capsys.readouterr().out
+    assert "RuntimeError" in output
+    assert "mongodb://" not in output
+    assert "private-password" not in output
