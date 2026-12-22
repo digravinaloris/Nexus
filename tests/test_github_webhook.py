@@ -41,6 +41,9 @@ def test_signature_valid_and_tampering_rejected():
     assert github_webhook.verify_signature(body, sig, SECRET)
     assert not github_webhook.verify_signature(body + b"x", sig, SECRET)
     assert not github_webhook.verify_signature(body, "bad", SECRET)
+    assert not github_webhook.verify_signature(body, "sha256=" + "A" * 64, SECRET)
+    assert not github_webhook.verify_signature(body, sig, None)
+    assert not github_webhook.verify_signature(body, sig, "")
 
 
 def test_payload_validation_only_accepts_own_published_release():
@@ -56,6 +59,8 @@ def test_payload_validation_only_accepts_own_published_release():
     assert github_webhook.validate_release(payload(html_url="https://user@github.com/digravinaloris/Nexus/releases/tag/v2.1.0")) is None
     assert github_webhook.validate_release(payload(html_url="https://github.com/digravinaloris/Nexus/releases/tag/v2.1.0?redirect=evil")) is None
     assert github_webhook.validate_release(payload(html_url="https://github.com/digravinaloris/Nexus/releases/../../other")) is None
+    assert github_webhook.validate_release(payload(html_url="https://github.com:444/digravinaloris/Nexus/releases/tag/v2.1.0")) is None
+    assert github_webhook.validate_release(payload(html_url="https://github.com:not-a-port/digravinaloris/Nexus/releases/tag/v2.1.0")) is None
     assert github_webhook.validate_release(payload(tag_name="")) is None
     assert github_webhook.validate_release(payload(tag_name="x" * 256)) is None
     assert github_webhook.validate_release(payload(id=True)) is None
