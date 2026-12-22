@@ -32,13 +32,13 @@ def send_email(subject, body):
             timeout=15,
         )
         if response.status_code >= 400:
-            error = f"Resend API returned {response.status_code}: {response.text[:300]}"
+            error = f"Resend API returned HTTP {response.status_code}."
             print(f"[EMAIL] {error}", flush=True)
             return False, error
         return True, None
     except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"
-        print(f"[EMAIL] Failed to send: {error}", flush=True)
+        error = f"Resend API request failed ({type(exc).__name__})."
+        print(f"[EMAIL] {error}", flush=True)
         return False, error
 
 
