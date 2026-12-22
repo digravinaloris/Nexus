@@ -19,6 +19,8 @@ Nexus keeps its Discord bot entrypoint at the repository root while implementati
 | `helpers/` | Dependency-light shared utilities |
 | `localization/` | Translation loading and language/theme helpers |
 | `nexus_logging/` | Structured JSON logging |
+| `nexus_utils/` | Standalone authenticated transcript archive service; independent of the bot process and main Flask app |
+| `fallback/` | Minimal emergency bot/web runtime; intentionally isolated from the full Nexus application |
 | `locales/` | English and French YAML translations |
 | `templates/` | Flask/Jinja templates |
 | `assets/` | Static images and other application assets |
@@ -39,3 +41,11 @@ from helpers.utils import parse_duration
 ```
 
 Do not add new implementation logic to compatibility aliases. Keep `main.py` as the root entrypoint unless the deployment/startup contract is deliberately changed and covered by tests.
+
+## Runtime boundaries
+
+- **Full Nexus runtime:** `main.py` starts the Discord bot and the primary Flask application. The `web/` package owns Flask construction and route registration; bot-dependent web operations must use the `BotService` boundary rather than importing `main.py` from web modules.
+- **Nexus Utils:** `nexus_utils/` is a separate service with its own MongoDB configuration and API key. It must not import `main.py`, reuse the bot's MongoDB client, or become a required dependency for ticket closure. Its `/healthz` endpoint is process liveness; `/readyz` checks transcript-storage readiness.
+- **Emergency fallback:** `fallback/main.py` is an independent recovery entrypoint. It uses only environment configuration and the existing Python dependencies; it must not import the full Nexus runtime, web dashboard, stores, or MongoDB. It intentionally provides only essential moderation and join/leave behavior.
+
+Keep these processes independently startable. A failure or missing configuration in Nexus Utils or the fallback runtime must not prevent the primary Nexus process from starting.
