@@ -491,14 +491,15 @@ def main():
     preauth_cookie_header = f"{preauth_morsel.key}={preauth_morsel.value}"
     state = authorize_query["state"][0]
 
-    callback_status, callback_headers, _ = call(
+    callback_status, callback_headers, callback_body = call(
         f"/callback?{urlencode({'code': 'local-spike-authorization-code', 'state': state})}",
         headers={"Cookie": preauth_cookie_header},
     )
     require(
         callback_status == 302
         and callback_headers.get("Location", "").endswith("/login"),
-        f"Real D1-backed OAuth callback did not authenticate successfully: {callback_status}",
+        "Real D1-backed OAuth callback did not authenticate successfully: "
+        f"{callback_status}; response={callback_body[:512].decode('utf-8', errors='replace')!r}",
     )
     authenticated_cookie = SimpleCookie()
     authenticated_cookie.load(callback_headers.get("Set-Cookie", ""))

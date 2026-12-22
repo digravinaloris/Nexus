@@ -31,6 +31,23 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
             require_worker_route("public_status_page")
         self.assertIsNone(require_worker_route("public_status_page", public_status_enabled=True))
 
+    def test_local_test_routes_require_a_loopback_request_host(self):
+        app = Flask(__name__)
+
+        @app.get("/__spike/probe")
+        def runtime_import_boundary_probe():
+            return jsonify({"test": True})
+
+        install_worker_route_gate(app, local_test_mode=True)
+        client = app.test_client()
+        self.assertEqual(
+            client.get("/__spike/probe", base_url="http://localhost").status_code,
+            200,
+        )
+        response = client.get("/__spike/probe", base_url="https://example.com")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json(), {"error": "route_not_available"})
+
     def test_local_test_routes_are_separate_from_default_allowlist(self):
         self.assertTrue(WORKER_LOCAL_TEST_ENDPOINTS)
         self.assertTrue(WORKER_LOCAL_TEST_ENDPOINTS.isdisjoint(WORKER_ENABLED_FLASK_ENDPOINTS))

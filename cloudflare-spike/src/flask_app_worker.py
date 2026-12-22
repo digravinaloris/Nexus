@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import sys
 import time
+import traceback
 
 from flask import Response, g, jsonify, request, session
+from werkzeug.exceptions import HTTPException
 from pyodide.ffi import run_sync
 from workers import wsgi
 
@@ -17,6 +19,7 @@ from oauth_fetch_transport import CloudflareFetchOAuthTransport
 from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
 from worker_routes import install_worker_route_gate
+from local_only import is_loopback_test_host
 from web.app_factory import create_cloudflare_web_app
 from web.auth import get_user_admin_guilds
 
@@ -167,6 +170,30 @@ class _LazyFlaskWSGI:
         )
         # Worker OAuth routes use the Fetch API rather than socket-backed requests.
         local_test_mode = _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true"
+        if local_test_mode:
+            @app.errorhandler(Exception)
+            def local_test_exception_details(exc):
+                # Diagnostic-only response for the loopback-gated local smoke.
+                # Never expose exception messages, locals, or tracebacks in a
+                # normal Worker runtime.
+                if isinstance(exc, HTTPException):
+                    return exc
+                if not is_loopback_test_host(request.environ.get("SERVER_NAME")):
+                    raise exc
+                frames = traceback.extract_tb(exc.__traceback__)[-8:]
+                return jsonify({
+                    "error": type(exc).__name__,
+                    "message": str(exc)[:256],
+                    "frames": [
+                        {
+                            "file": frame.filename.rsplit("/", 1)[-1],
+                            "line": frame.lineno,
+                            "function": frame.name,
+                        }
+                        for frame in frames
+                    ],
+                }), 500
+
         app.config["DISCORD_HTTP_CLIENT"] = (
             _LocalOAuthTestTransport()
             if local_test_mode
