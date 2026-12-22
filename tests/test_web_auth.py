@@ -279,6 +279,7 @@ def test_dashboard_permissions_are_refetched_instead_of_using_cached_access(env,
         assert auth.get_user_admin_guilds() == []
 
     assert len(calls) == 1
+    assert calls[0][1]["allow_redirects"] is False
 
 
 def test_dashboard_permissions_fail_closed_when_discord_is_unavailable(env, monkeypatch):

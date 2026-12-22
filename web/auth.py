@@ -123,6 +123,7 @@ def get_user_admin_guilds():
             f"{DISCORD_API_BASE}/users/@me/guilds",
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=10,
+            allow_redirects=False,
         )
     except OAuthTransportError:
         return None
