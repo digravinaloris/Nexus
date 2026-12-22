@@ -208,10 +208,13 @@ def test_post_release_sends_plain_text_without_embed_and_records_state(monkeypat
     assert len(collection.updates) == 2
     claim_query, claim_update = collection.updates[0]
     assert claim_query["last_release_id"] == {"$ne": "123"}
-    assert claim_query["pending_release_id"] == {"$ne": "123"}
+    assert claim_query["pending_release_id"] == {"$in": [None, ""]}
     assert claim_update["$set"]["pending_release_id"] == "123"
+    assert claim_update["$set"]["pending_claim_token"]
+    assert claim_update["$unset"]["pending_recovery_token"] == ""
     sent_query, sent_update = collection.updates[1]
     assert sent_query["pending_release_id"] == "123"
+    assert sent_query["pending_claim_token"] == claim_update["$set"]["pending_claim_token"]
     assert sent_update["$set"]["last_release_id"] == "123"
     assert sent_update["$set"]["last_release_tag"] == "v2.0.0"
     assert sent_update["$set"]["last_announcement_confirmed"] is True
@@ -245,7 +248,7 @@ def test_post_release_skips_when_atomic_release_claim_was_already_taken(monkeypa
     class FakeCollection:
         def update_one(self, query, update):
             assert query["last_release_id"] == {"$ne": "123"}
-            assert query["pending_release_id"] == {"$ne": "123"}
+            assert query["pending_release_id"] == {"$in": [None, ""]}
             return type("UpdateResult", (), {"matched_count": 0})()
 
         def find_one(self, query):
@@ -321,11 +324,10 @@ def test_post_release_force_bypasses_already_announced_guard(monkeypatch):
 
     class FakeCollection:
         def __init__(self):
-            self.claim_query = None
+            self.updates = []
 
         def update_one(self, query, update):
-            if self.claim_query is None:
-                self.claim_query = query
+            self.updates.append((query, update))
             return type("UpdateResult", (), {"matched_count": 1})()
 
     class FakeGuild:
@@ -353,8 +355,216 @@ def test_post_release_force_bypasses_already_announced_guard(monkeypatch):
 
     assert result == "sent"
     assert len(channel.sent) == 1
-    assert "last_release_id" not in collection.claim_query
-    assert collection.claim_query["pending_release_id"] == {"$ne": "123"}
+    recovery_query, recovery_update = collection.updates[0]
+    assert recovery_query["pending_release_id"] == "123"
+    assert recovery_query["pending_recovery_token"] == {"$exists": False}
+    assert recovery_update["$set"]["pending_recovery_token"]
+    completion_query, completion_update = collection.updates[1]
+    assert completion_query["pending_recovery_token"] == recovery_update["$set"]["pending_recovery_token"]
+    assert completion_update["$unset"]["pending_release_id"] == ""
+    assert completion_update["$unset"]["pending_recovery_token"] == ""
+
+
+def test_updates_status_fetches_channel_when_not_cached(monkeypatch):
+    class FakeTextChannel:
+        mention = "<#2>"
+
+        def __init__(self):
+            self.guild = type("FakeGuildRef", (), {"id": 1})()
+
+    class FakeCollection:
+        def find_one(self, query):
+            return {
+                "_id": github_updates.STATE_ID,
+                "guild_id": "1",
+                "channel_id": "2",
+                "last_release_tag": "v2.0.0",
+            }
+
+    class FakeResponse:
+        def __init__(self):
+            self.message = None
+
+        async def send_message(self, message, **kwargs):
+            self.message = message
+            assert kwargs["ephemeral"] is True
+
+    class FakeGuild:
+        id = 1
+        owner_id = 10
+
+        def get_channel(self, channel_id):
+            return None
+
+    class FakeBot:
+        db = {"bot_state": FakeCollection()}
+
+        async def is_owner(self, user):
+            return True
+
+        async def fetch_channel(self, channel_id):
+            assert channel_id == 2
+            return FakeTextChannel()
+
+    class FakeInteraction:
+        guild = FakeGuild()
+        guild_id = 1
+        user = type("FakeUser", (), {"id": 10})()
+
+        def __init__(self):
+            self.response = FakeResponse()
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    interaction = FakeInteraction()
+    cog = github_updates.GitHubUpdates(FakeBot())
+
+    asyncio.run(cog.status.callback(cog, interaction))
+
+    assert "GitHub announcements: <#2>" in interaction.response.message
+    assert "v2.0.0" in interaction.response.message
+
+def test_resend_is_a_top_level_slash_command():
+    command = github_updates.GitHubUpdates.resend_latest
+    assert command.name == "resend"
+    assert command.parent is None
+
+
+
+def test_post_release_force_does_not_steal_an_existing_recovery_claim(monkeypatch):
+    class FakeTextChannel:
+        async def send(self, **kwargs):
+            pytest.fail("A concurrent recovery claim must not send a duplicate.")
+
+    class FakeCollection:
+        def __init__(self):
+            self.queries = []
+
+        def update_one(self, query, update):
+            self.queries.append(query)
+            return type("UpdateResult", (), {"matched_count": 0})()
+
+        def find_one(self, query):
+            return {"pending_release_id": "123", "pending_recovery_token": "held"}
+
+    class FakeGuild:
+        def get_channel(self, channel_id):
+            channel = FakeTextChannel()
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+            return channel
+
+    class FakeBot:
+        db = {"bot_state": None}
+
+        def __init__(self, collection):
+            self.db = {"bot_state": collection}
+
+        def get_guild(self, guild_id):
+            return FakeGuild()
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    collection = FakeCollection()
+    cog = github_updates.GitHubUpdates(FakeBot(collection))
+
+    result = asyncio.run(cog.post_release("1", "2", sample_release(), force=True))
+
+    assert result == "already_pending"
+    assert len(collection.queries) == 2
+    assert collection.queries[0]["pending_recovery_token"] == {"$exists": False}
+    assert collection.queries[1]["pending_release_id"] == {"$in": [None, ""]}
+
+ 
+@pytest.mark.parametrize("force", [False, True])
+def test_post_release_does_not_replace_a_different_pending_release(monkeypatch, force):
+    class FakeTextChannel:
+        async def send(self, **kwargs):
+            pytest.fail("A different pending release must never be overwritten.")
+
+    class FakeCollection:
+        def __init__(self):
+            self.queries = []
+
+        def update_one(self, query, update):
+            self.queries.append(query)
+            pending_filter = query.get("pending_release_id")
+            if isinstance(pending_filter, dict) and "$in" in pending_filter:
+                assert "456" not in pending_filter["$in"]
+                return type("UpdateResult", (), {"matched_count": 0})()
+            return type("UpdateResult", (), {"matched_count": 0})()
+
+        def find_one(self, query):
+            return {"pending_release_id": "456"}
+
+    class FakeGuild:
+        def get_channel(self, channel_id):
+            channel = FakeTextChannel()
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+            return channel
+
+    class FakeBot:
+        def __init__(self, collection):
+            self.db = {"bot_state": collection}
+
+        def get_guild(self, guild_id):
+            return FakeGuild()
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    collection = FakeCollection()
+    cog = github_updates.GitHubUpdates(FakeBot(collection))
+    result = asyncio.run(cog.post_release("1", "2", sample_release(), force=force))
+    assert result == "already_pending"
+    assert collection.queries
+    assert collection.queries[-1]["pending_release_id"] == {"$in": [None, ""]}
+
+
+@pytest.mark.parametrize(
+    "confirmation_result",
+    [
+        pytest.param(type("UpdateResult", (), {"matched_count": 0})(), id="zero-matched"),
+        pytest.param(object(), id="missing-matched-count"),
+    ],
+)
+def test_post_release_raises_when_sent_announcement_cannot_be_confirmed(monkeypatch, confirmation_result):
+    class FakeTextChannel:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, **kwargs):
+            self.sent.append(kwargs)
+
+    class FakeCollection:
+        def __init__(self):
+            self.updates = 0
+
+        def update_one(self, query, update):
+            self.updates += 1
+            if self.updates == 1:
+                return type("UpdateResult", (), {"matched_count": 1})()
+            return confirmation_result
+
+    class FakeGuild:
+        def __init__(self, channel):
+            self.channel = channel
+            channel.guild = type("FakeGuildRef", (), {"id": 1})()
+
+        def get_channel(self, channel_id):
+            return self.channel if channel_id == 2 else None
+
+    class FakeBot:
+        def __init__(self, guild, collection):
+            self.guild = guild
+            self.db = {"bot_state": collection}
+
+        def get_guild(self, guild_id):
+            return self.guild if guild_id == 1 else None
+
+    monkeypatch.setattr(github_updates.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    collection = FakeCollection()
+    cog = github_updates.GitHubUpdates(FakeBot(FakeGuild(channel), collection))
+    with pytest.raises(RuntimeError, match="state could not be confirmed"):
+        asyncio.run(cog.post_release("1", "2", sample_release()))
+    assert len(channel.sent) == 1
+    assert collection.updates == 2
 
 
 
