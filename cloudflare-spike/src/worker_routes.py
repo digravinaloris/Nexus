@@ -9,6 +9,8 @@ behavioral or transitive-helper parity.
 from flask import jsonify, request
 from werkzeug.exceptions import MethodNotAllowed, ServiceUnavailable
 
+from local_only import is_loopback_test_host
+
 
 _PUBLIC_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -115,7 +117,10 @@ def install_worker_route_gate(
         try:
             require_worker_route(
                 request.endpoint,
-                local_test_mode=local_test_mode,
+                local_test_mode=(
+                    local_test_mode
+                    and is_loopback_test_host(request.environ.get("SERVER_NAME"))
+                ),
                 public_status_enabled=public_status_enabled,
             )
             contract = WORKER_ROUTE_CONTRACTS.get(request.endpoint)
