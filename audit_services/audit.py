@@ -24,8 +24,9 @@ def record_audit(guild_id, actor_id, actor_name, action, details=""):
             "details": details[:500] if details else "",
             "timestamp": datetime.datetime.now(datetime.timezone.utc),
         })
-    except Exception as e:
-        print(f"[AUDIT] Failed to record audit entry: {e}", flush=True)
+    except Exception as exc:
+        # Database exceptions can include connection strings or server details.
+        print(f"[AUDIT] Failed to record audit entry ({type(exc).__name__})", flush=True)
 
 
 from audit_helpers.visuals import build_sparkline_svg
@@ -39,8 +40,8 @@ def get_audit_log(guild_id, limit=20):
     entries = []
     try:
         entries.extend(col.audit.find({"guild_id": str(guild_id)}).sort("timestamp", -1).limit(limit))
-    except Exception as e:
-        print(f"[AUDIT] Failed to fetch audit log: {e}", flush=True)
+    except Exception as exc:
+        print(f"[AUDIT] Failed to fetch audit log ({type(exc).__name__})", flush=True)
 
     try:
         for doc in col.sanctions.find({"guild_id": str(guild_id)}).sort("timestamp", -1).limit(limit):
@@ -61,8 +62,8 @@ def get_audit_log(guild_id, limit=20):
                 "details": doc.get("reason", ""),
                 "timestamp": doc["timestamp"],
             })
-    except Exception as e:
-        print(f"[AUDIT] Failed to fetch sanctions for activity feed: {e}", flush=True)
+    except Exception as exc:
+        print(f"[AUDIT] Failed to fetch sanctions for activity feed ({type(exc).__name__})", flush=True)
 
     def _sort_key(entry):
         ts = entry["timestamp"]
