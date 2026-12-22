@@ -82,3 +82,30 @@ def test_transcript_rejects_credentials_and_invalid_ports_in_urls():
     assert "avatar-fallback" in html
     assert "report.pdf" in html
     assert 'href="https://cdn.example:444/report.pdf"' not in html
+
+def test_transcript_does_not_inline_svg_or_unknown_image_formats():
+    svg_html = _render_ticket_transcript(
+        "support",
+        [_message(attachment_url="https://cdn.example/files/diagram.svg", content_type="image/svg+xml", filename="diagram.svg")],
+    )
+    unknown_html = _render_ticket_transcript(
+        "support",
+        [_message(attachment_url="https://cdn.example/files/unknown.bin", content_type="image/x-custom", filename="unknown.bin")],
+    )
+
+    assert 'class="attachment file-attachment"' in svg_html
+    assert "<img src=" not in svg_html
+    assert "diagram.svg" in svg_html
+    assert 'class="attachment file-attachment"' in unknown_html
+    assert "<img src=" not in unknown_html
+    assert "unknown.bin" in unknown_html
+
+
+def test_transcript_still_inlines_supported_raster_images():
+    html = _render_ticket_transcript(
+        "support",
+        [_message(attachment_url="https://cdn.example/files/photo.webp", content_type="image/webp; charset=binary", filename="photo.webp")],
+    )
+
+    assert "image-attachment" in html
+    assert '<img src="https://cdn.example/files/photo.webp"' in html

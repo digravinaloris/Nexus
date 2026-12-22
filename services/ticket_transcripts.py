@@ -54,12 +54,20 @@ def _render_ticket_transcript(channel_name, messages):
             raw_url = str(getattr(attachment, "url", "") or "")
             safe_url = _html.escape(_safe_https_url(raw_url), quote=True)
             content_type = str(getattr(attachment, "content_type", "") or "")
+            normalized_content_type = content_type.split(";", 1)[0].strip().lower()
+            inline_image = normalized_content_type in {
+                "image/avif",
+                "image/gif",
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+            }
             if not safe_url:
                 attachment_html.append(
                     f'<span class="attachment file-attachment"><span class="file-icon">📎</span>'
                     f'<span>{filename}</span></span>'
                 )
-            elif content_type.startswith("image/"):
+            elif inline_image:
                 attachment_html.append(
                     f'<a class="attachment image-attachment" href="{safe_url}" target="_blank" rel="noopener noreferrer">'
                     f'<img src="{safe_url}" alt="{filename}" loading="lazy"><span>{filename}</span></a>'
