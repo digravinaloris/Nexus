@@ -972,7 +972,7 @@ class InProcessBotService(BotService):
         try:
             run_coroutine(_dm_user_appeal_result(int(user_id), guild_name, case_id, accepted, result))
         except Exception as exc:
-            print(f"[APPEAL] Failed to DM user: {exc}", flush=True)
+            print(f"[APPEAL] Failed to DM user ({type(exc).__name__})", flush=True)
         return True, None
 
     def api_grant_verified(self, guild_id: str, user_id: str):
