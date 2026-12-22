@@ -107,7 +107,7 @@ def record_failed_attempt(token, now=None):
         {"$inc": {"attempts": 1}},
         return_document=ReturnDocument.AFTER,
     )
-    return doc["attempts"] if doc else MAX_ATTEMPTS
+    return doc["attempts"] if doc else SETTINGS_LIMITS["verification_max_attempts"][1]
 
 
 def mark_used(token, now=None):
