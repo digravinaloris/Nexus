@@ -716,3 +716,42 @@ def test_feature_and_template_marketplace_pages_use_guild_name_service(dash, mon
     marketplace = dash.client.get(dash.url("/templates"))
     assert features.status_code == 200 and "Service Guild Name" in features.get_data(as_text=True)
     assert marketplace.status_code == 200 and "Service Guild Name" in marketplace.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("failure_mode", ["provider_error", "exception"])
+def test_dashboard_discord_log_failures_redact_sensitive_details(dash, monkeypatch, capsys, failure_mode):
+    import web.dashboard as dashboard_module
+    from flask import session
+
+    sensitive = "https://discord.com/api/webhooks/123/private-secret"
+
+    class FakeService:
+        def api_record_audit(self, *_args):
+            return None
+
+        def api_log_dashboard_action(self, *_args):
+            if failure_mode == "exception":
+                raise RuntimeError(sensitive)
+            return False, sensitive
+
+    class ImmediateThread:
+        def __init__(self, *, target, **_kwargs):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: FakeService())
+    monkeypatch.setattr(dashboard_module.threading, "Thread", ImmediateThread)
+
+    with dash.nexus.api.test_request_context("/dashboard/123456789012345678"):
+        session["dash_user"] = {"id": OWNER_ID, "username": "bob"}
+        dashboard_module.dash_log_action(GID, "Test action")
+
+    output = capsys.readouterr().out
+    assert sensitive not in output
+    assert "private-secret" not in output
+    if failure_mode == "provider_error":
+        assert "(provider error)" in output
+    else:
+        assert "(RuntimeError)" in output
