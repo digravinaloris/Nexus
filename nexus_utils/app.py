@@ -147,8 +147,10 @@ def create_app(*, config=None, collection=None) -> Flask:
         }
         try:
             transcripts.insert_one(document)
-        except Exception:
-            app.logger.warning("Nexus Utils transcript persistence failed")
+        except Exception as exc:
+            app.logger.error(
+                "Nexus Utils transcript persistence failed (%s)", type(exc).__name__
+            )
             return jsonify({"error": "transcript storage failed"}), 503
         return jsonify({
             "transcript_id": transcript_id,
@@ -169,8 +171,10 @@ def create_app(*, config=None, collection=None) -> Flask:
                  "channel_id": True, "ticket_name": True, "html": True,
                  "created_at": True},
             )
-        except Exception:
-            app.logger.warning("Nexus Utils transcript retrieval failed")
+        except Exception as exc:
+            app.logger.error(
+                "Nexus Utils transcript retrieval failed (%s)", type(exc).__name__
+            )
             return jsonify({"error": "transcript storage failed"}), 503
         if document is None:
             return jsonify({"error": "transcript not found"}), 404

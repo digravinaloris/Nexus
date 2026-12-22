@@ -234,3 +234,39 @@ def test_render_blueprint_is_manual_free_and_uses_bounded_waitress():
     env = {item["key"]: item for item in service["envVars"]}
     assert env["NEXUS_UTILS_API_KEY"]["generateValue"] is True
     assert env["NEXUS_UTILS_MONGODB_URI"]["sync"] is False
+
+class FailingCollection:
+    def __init__(self, error):
+        self.error = error
+
+    def insert_one(self, document):
+        raise self.error
+
+    def find_one(self, query, projection=None):
+        raise self.error
+
+
+def test_transcript_storage_failure_logs_only_exception_type(caplog):
+    sensitive_details = "mongodb://private-user:private-password@db.internal"
+    client = _client(FailingCollection(RuntimeError(sensitive_details)))
+
+    response = client.post(
+        "/api/v1/transcripts", json=_payload(), headers=_headers()
+    )
+
+    assert response.status_code == 503
+    assert "Nexus Utils transcript persistence failed (RuntimeError)" in caplog.text
+    assert sensitive_details not in caplog.text
+
+
+def test_transcript_retrieval_failure_logs_only_exception_type(caplog):
+    sensitive_details = "mongodb://private-user:private-password@db.internal"
+    client = _client(FailingCollection(RuntimeError(sensitive_details)))
+
+    response = client.get(
+        "/api/v1/transcripts/" + "a" * 32, headers=_headers()
+    )
+
+    assert response.status_code == 503
+    assert "Nexus Utils transcript retrieval failed (RuntimeError)" in caplog.text
+    assert sensitive_details not in caplog.text
