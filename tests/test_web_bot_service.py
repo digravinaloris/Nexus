@@ -601,13 +601,18 @@ def test_api_members_snapshot_returns_none_when_bot_unavailable(monkeypatch):
     assert InProcessBotService().api_members_snapshot("123") is None
 
 
-def test_set_guild_locked_adds_and_removes_ids(monkeypatch):
+def test_set_guild_locked_persists_dashboard_changes(monkeypatch):
+    import web.in_process_bot_service as service_module
+
     class LockBot:
         def is_ready(self):
             return True
 
         locked_guilds = set()
 
+    calls = []
+    monkeypatch.setattr(service_module, "add_locked_guild_id", lambda guild_id: calls.append(("add", guild_id)))
+    monkeypatch.setattr(service_module, "remove_locked_guild_id", lambda guild_id: calls.append(("remove", guild_id)))
     bot = LockBot()
     monkeypatch.setattr(core, "bot", bot)
     service = InProcessBotService()
@@ -616,6 +621,7 @@ def test_set_guild_locked_adds_and_removes_ids(monkeypatch):
     assert service.set_guild_locked("123", False) is True
     assert bot.locked_guilds == set()
     assert service.set_guild_locked("456", False) is True
+    assert calls == [("add", 123), ("remove", 123), ("remove", 456)]
 
 
 def test_set_guild_locked_fails_when_bot_unavailable(monkeypatch):
@@ -1317,6 +1323,12 @@ def test_api_guild_id_candidates_fails_closed_when_unavailable(monkeypatch):
     assert InProcessBotService().api_guild_id_candidates() == []
 
 def test_set_guild_locked_updates_runtime_state(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    # This test isolates runtime behavior; persistence has dedicated tests below.
+    monkeypatch.setattr(service_module, "add_locked_guild_id", lambda _guild_id: None)
+    monkeypatch.setattr(service_module, "remove_locked_guild_id", lambda _guild_id: None)
+
     class LockingBot(FakeBot):
         def __init__(self, ready=True):
             super().__init__(ready=ready)
@@ -1366,6 +1378,34 @@ def test_api_grant_verified_applies_verification_through_service(monkeypatch):
     monkeypatch.setattr(verification, "grant_verified", fake_grant)
     assert InProcessBotService().api_grant_verified("123", "456") == (True, None)
     assert calls == [(guild, "456")]
+
+
+def test_api_grant_verified_refuses_to_grant_roles_during_raid_lock(monkeypatch):
+    import web.in_process_bot_service as service_module
+    import verification
+
+    class Guild:
+        id = 123
+
+    class ReadyBot:
+        locked_guilds = {123}
+
+        def is_ready(self):
+            return True
+
+        def get_guild(self, guild_id):
+            return Guild() if guild_id == 123 else None
+
+    def unexpected_grant(*args, **kwargs):
+        raise AssertionError("verification roles must not be granted during a raid lock")
+
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(verification, "grant_verified", unexpected_grant)
+    result = InProcessBotService().api_grant_verified("123", "456")
+    assert result == (
+        False,
+        "Verification is temporarily paused while this server is protected against a raid.",
+    )
 
 
 def test_api_grant_verified_fails_closed_when_runtime_or_guild_is_missing(monkeypatch):
@@ -1468,6 +1508,11 @@ def test_dashboard_settings_snapshot_serializes_guild_data(monkeypatch):
         def __init__(self, role_id, name, default=False):
             super().__init__(role_id, name)
             self.default = default
+            self.position = role_id
+            self.managed = False
+
+        def __ge__(self, other):
+            return self.position >= other.position
 
         def is_default(self):
             return self.default
@@ -1511,6 +1556,11 @@ def test_dashboard_overview_snapshot_serializes_main_dashboard_data(monkeypatch)
                 kick_members=False, manage_roles=False,
             )
             self.default = default
+            self.position = role_id
+            self.managed = False
+
+        def __ge__(self, other):
+            return self.position >= other.position
 
         def is_default(self):
             return self.default
@@ -1525,7 +1575,12 @@ def test_dashboard_overview_snapshot_serializes_main_dashboard_data(monkeypatch)
         name = "Test server"
         owner_id = 456
         text_channels = [Channel(10, "logs")]
-        roles = [Role(1, "@everyone", default=True), Role(2, "Admins", administrator=True)]
+        roles = [
+            Role(1, "@everyone", default=True),
+            Role(2, "Admins", administrator=True),
+            Role(3, "Members"),
+        ]
+        me = SimpleNamespace(top_role=Role(99, "Nexus"))
 
         def get_channel(self, channel_id):
             return None
@@ -1549,8 +1604,16 @@ def test_dashboard_overview_snapshot_serializes_main_dashboard_data(monkeypatch)
                 "administrator": True, "manage_guild": False, "ban_members": False,
                 "kick_members": False, "manage_roles": False,
             },
+            "safe_for_autorole": False,
+        }, {
+            "id": "3", "name": "Members",
+            "permissions": {
+                "administrator": False, "manage_guild": False, "ban_members": False,
+                "kick_members": False, "manage_roles": False,
+            },
+            "safe_for_autorole": True,
         }],
-        "role_names": {"1": "@everyone", "2": "Admins"},
+        "role_names": {"1": "@everyone", "2": "Admins", "3": "Members"},
         "open_tickets": [],
     }
 
@@ -1981,3 +2044,36 @@ def test_appeal_dm_failure_does_not_log_raw_exception(monkeypatch, capsys):
     assert result == (True, None)
     assert "[APPEAL] Failed to DM user (RuntimeError)" in output
     assert sensitive_details not in output
+
+
+
+def test_dashboard_unlock_fails_closed_when_persistence_fails(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    class LockBot:
+        def is_ready(self):
+            return True
+
+        locked_guilds = {123}
+
+    monkeypatch.setattr(service_module, "remove_locked_guild_id", lambda _guild_id: (_ for _ in ()).throw(RuntimeError("database unavailable")))
+    bot = LockBot()
+    monkeypatch.setattr(core, "bot", bot)
+    assert InProcessBotService().set_guild_locked("123", False) is False
+    assert bot.locked_guilds == {123}
+
+
+def test_dashboard_lock_remains_active_in_memory_when_persistence_fails(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    class LockBot:
+        def is_ready(self):
+            return True
+
+        locked_guilds = set()
+
+    monkeypatch.setattr(service_module, "add_locked_guild_id", lambda _guild_id: (_ for _ in ()).throw(RuntimeError("database unavailable")))
+    bot = LockBot()
+    monkeypatch.setattr(core, "bot", bot)
+    assert InProcessBotService().set_guild_locked("123", True) is False
+    assert bot.locked_guilds == {123}

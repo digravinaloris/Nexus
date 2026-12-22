@@ -449,10 +449,11 @@ def test_sticky_store_lifecycle(mongo_db):
 def test_reaction_role_store_lifecycle(mongo_db):
     from stores import reaction_roles_store
 
-    reaction_roles_store.save_reaction_role(1, 200, 300, "⭐", 400)
+    reaction_roles_store.save_reaction_role(1, 200, 300, "⭐", 400, 500)
     mapping = reaction_roles_store.get_reaction_role(1, 200, "⭐")
     assert mapping["channel_id"] == "300"
     assert mapping["role_id"] == "400"
+    assert mapping["creator_id"] == "500"
     assert reaction_roles_store.get_reaction_role(2, 200, "⭐") is None
 
     reaction_roles_store.delete_reaction_roles(1, 200)
@@ -699,3 +700,31 @@ def test_sanctions_store_submits_and_resolves_appeal(mongo_db):
 
     with pytest.raises(ValueError):
         sanctions_store.resolve_submitted_sanction_appeal("appeal-token", "processing")
+
+
+# ------------------------------------------------ per-guild bot lock persistence
+
+def test_per_guild_locks_persist_and_restore_independently(mongo_db):
+    config_store.add_locked_guild_id(101)
+    config_store.add_locked_guild_id("202")
+    config_store.add_locked_guild_id(101)  # $addToSet prevents duplicates
+
+    assert config_store.get_locked_guild_ids() == {101, 202}
+    config_store.remove_locked_guild_id(101)
+    assert config_store.get_locked_guild_ids() == {202}
+    assert mongo_db["bot_state"].find_one({"_id": "guild_locks"})["locked_guild_ids"] == ["202"]
+
+
+def test_per_guild_lock_store_ignores_corrupt_ids(mongo_db):
+    mongo_db["bot_state"].insert_one({
+        "_id": "guild_locks",
+        "locked_guild_ids": ["303", "not-a-guild", None, -1, "0"],
+    })
+    assert config_store.get_locked_guild_ids() == {303}
+
+
+def test_per_guild_lock_store_rejects_non_positive_ids():
+    with pytest.raises(ValueError):
+        config_store.add_locked_guild_id(0)
+    with pytest.raises(ValueError):
+        config_store.remove_locked_guild_id(-1)
