@@ -13,6 +13,8 @@ from pathlib import Path
 # Bot-host adapters (Discord, MongoDB, Waitress) are intentionally excluded.
 SOURCE_FILES = (
     "web/__init__.py",
+    "web/account.py",
+    "web/google_oauth.py",
     "web/app_factory.py",
     "web/auth.py",
     "web/bot_service.py",

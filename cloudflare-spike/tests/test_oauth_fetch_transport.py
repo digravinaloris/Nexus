@@ -380,3 +380,39 @@ def test_response_reader_rejects_extremely_large_integer_status_without_overflow
             pass
         else:
             raise AssertionError("out-of-range integer HTTP status accepted")
+
+
+
+def test_transport_accepts_only_explicitly_disabled_redirects():
+    client = CloudflareFetchOAuthTransport()
+    with patch("oauth_fetch_transport._fetch_api") as call:
+        call.return_value = OAuthFetchResponse(200, {"ok": True})
+        client.post(
+            "https://discord.com/api/oauth2/token",
+            data={"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code",
+                  "code": "abc", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43},
+            allow_redirects=False,
+        )
+        client.get(
+            "https://discord.com/api/users/@me",
+            headers={"Authorization": "Bearer token"},
+            allow_redirects=False,
+        )
+        assert call.call_count == 2
+
+    for method, url, kwargs in (
+        ("post", "https://discord.com/api/oauth2/token", {
+            "data": {"client_id": "id", "client_secret": "secret", "grant_type": "authorization_code",
+                     "code": "abc", "redirect_uri": "https://site/callback", "code_verifier": "v" * 43},
+            "allow_redirects": True,
+        }),
+        ("get", "https://discord.com/api/users/@me", {
+            "headers": {"Authorization": "Bearer token"}, "allow_redirects": True,
+        }),
+    ):
+        try:
+            getattr(client, method)(url, **kwargs)
+        except OAuthFetchTransportError:
+            pass
+        else:
+            raise AssertionError("OAuth transport accepted enabled redirects")

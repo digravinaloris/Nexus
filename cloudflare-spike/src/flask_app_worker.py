@@ -72,7 +72,9 @@ class _LocalOAuthTestTransport:
         def json(self):
             return self._payload
 
-    def post(self, url, *, data, headers=None, timeout=10):
+    def post(self, url, *, data, headers=None, timeout=10, allow_redirects=False):
+        if allow_redirects is not False:
+            raise RuntimeError("OAuth redirects are not allowed in the local test transport")
         if url != "https://discord.com/api/oauth2/token":
             raise RuntimeError("Unexpected local OAuth POST endpoint")
         if (
@@ -87,7 +89,9 @@ class _LocalOAuthTestTransport:
             {"access_token": "local-spike-access-token", "expires_in": 3600},
         )
 
-    def get(self, url, *, headers=None, timeout=10):
+    def get(self, url, *, headers=None, timeout=10, allow_redirects=False):
+        if allow_redirects is not False:
+            raise RuntimeError("OAuth redirects are not allowed in the local test transport")
         if headers != {"Authorization": "Bearer local-spike-access-token"}:
             return self._Response(401, {"error": "invalid_token"})
         if url == "https://discord.com/api/users/@me":
