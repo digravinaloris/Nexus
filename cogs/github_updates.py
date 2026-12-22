@@ -228,8 +228,7 @@ class GitHubUpdates(commands.Cog):
             try:
                 await self.poll_once()
             except Exception as exc:
-                # HTTP/client exceptions can include request URLs and response details.
-                print(f"[GITHUB UPDATES] Poll failed ({type(exc).__name__})", flush=True)
+                print(f"[GITHUB UPDATES] Poll failed: {exc}", flush=True)
             await asyncio.sleep(POLL_SECONDS)
 
     @updates.command(name="channel", description="Set the channel for automatic Nexus release announcements")
