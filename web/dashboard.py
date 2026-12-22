@@ -444,17 +444,23 @@ def dash_guild_page(guild_id):
                 changes.append(f"logs channel → #{channel['name']}")
 
         autorole_id = request.form.get("autorole", "none")
-        risky_perms = ("administrator", "manage_guild", "ban_members", "kick_members", "manage_roles")
         if autorole_id == "none":
             updates["autorole"] = None
             changes.append("autorole → none")
         elif autorole_id.isdigit():
             role = roles_by_id.get(int(autorole_id))
             if role is not None:
-                updates["autorole"] = int(role["id"])
-                changes.append(f"autorole → @{role['name']}")
-                if any(role["permissions"].get(permission, False) for permission in risky_perms):
-                    flash(f"⚠️ {role['name']}: " + ("sensitive permissions, given to every new member." if current_lang() == "en" else "permissions sensibles, donné à tout nouveau membre."))
+                if role.get("safe_for_autorole") is True:
+                    updates["autorole"] = int(role["id"])
+                    changes.append(f"autorole → @{role['name']}")
+                else:
+                    flash(
+                        f"❌ {role['name']}: " + (
+                            "this role is managed, above Nexus, or has permissions that are unsafe for automatic assignment."
+                            if current_lang() == "en"
+                            else "ce rôle est géré, au-dessus de Nexus ou possède des permissions incompatibles avec une attribution automatique."
+                        )
+                    )
 
         log_toggle = request.form.get("log_dashboard_actions") == "on"
         if log_toggle != bool(cfg.get("log_dashboard_actions")):

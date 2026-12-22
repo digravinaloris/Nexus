@@ -15,11 +15,12 @@ import time
 from nexus_runtime import core
 import discord
 from services.template_ops import _apply_template_base_config
+from services.role_permissions import is_safe_self_service_role
 from stores.template_store import get_public_template_by_code, list_public_templates
 from stores.killswitch_store import get_killswitch_token, increment_killswitch_attempts, mark_killswitch_token_used
 from security.verification import get_valid_challenge, mark_used, record_failed_attempt
 from security.turnstile import MAX_ATTEMPTS
-from stores.config_store import add_command_role, get_config, get_global_lock, remove_command_role, set_global_lock, update_config, update_config_fields
+from stores.config_store import add_command_role, add_locked_guild_id, get_config, get_global_lock, remove_command_role, remove_locked_guild_id, set_global_lock, update_config, update_config_fields
 from stores.faq_store import add_faq_entry, get_faq, remove_faq_entry, set_faq_enabled
 from audit_services.audit import get_audit_log, record_audit
 from audit_services.export import _get_audit_records
@@ -444,6 +445,7 @@ class InProcessBotService(BotService):
                 name: bool(getattr(role.permissions, name, False))
                 for name in permission_names
             },
+            "safe_for_autorole": is_safe_self_service_role(role, guild.me),
         } for role in guild.roles if not role.is_default()]
         open_tickets = []
         if ticket_category_id and str(ticket_category_id).isdigit():
@@ -488,10 +490,21 @@ class InProcessBotService(BotService):
         locked_guilds = getattr(bot, "locked_guilds", None)
         if locked_guilds is None:
             return False
-        if locked:
-            locked_guilds.add(int(guild_id))
-        else:
-            locked_guilds.discard(int(guild_id))
+        try:
+            normalized_guild_id = int(guild_id)
+            if normalized_guild_id <= 0:
+                return False
+            if locked:
+                # Apply the runtime guard immediately; a storage failure must not
+                # silently undo a dashboard lock for the current process.
+                locked_guilds.add(normalized_guild_id)
+                add_locked_guild_id(normalized_guild_id)
+            else:
+                # Do not release the runtime guard unless durable state is cleared.
+                remove_locked_guild_id(normalized_guild_id)
+                locked_guilds.discard(normalized_guild_id)
+        except Exception:
+            return False
         return True
 
     def api_config_snapshot(self, guild_id: str) -> Dict[str, object]:
@@ -1027,6 +1040,8 @@ class InProcessBotService(BotService):
         guild = bot.get_guild(int(guild_id))
         if guild is None:
             return False, "Guild not found"
+        if int(guild_id) in getattr(bot, "locked_guilds", set()):
+            return False, "Verification is temporarily paused while this server is protected against a raid."
         from security.verification import grant_verified
         return run_coroutine(grant_verified(guild, user_id))
 
