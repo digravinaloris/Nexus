@@ -108,6 +108,31 @@ def test_challenge_validity_rules(env):
     assert verification.get_valid_challenge(other, now=now) is None
 
 
+def test_challenge_cannot_be_consumed_after_expiry_or_attempt_limit(env):
+    now = datetime.datetime.now(UTC)
+    expired = verification.create_challenge(GID, 10, now=now)
+    assert verification.mark_used(
+        expired, now=now + datetime.timedelta(minutes=10)
+    ) is False
+    assert env.col.verification_challenges.find_one({"token": expired})["used"] is False
+
+    exhausted = verification.create_challenge(GID, 11, now=now)
+    for _ in range(verification.MAX_ATTEMPTS):
+        verification.record_failed_attempt(exhausted, now=now)
+    assert verification.mark_used(exhausted, now=now) is False
+    assert env.col.verification_challenges.find_one({"token": exhausted})["used"] is False
+
+
+def test_expired_challenge_does_not_accumulate_failed_attempts(env):
+    now = datetime.datetime.now(UTC)
+    token = verification.create_challenge(GID, 12, now=now)
+    result = verification.record_failed_attempt(
+        token, now=now + datetime.timedelta(minutes=10)
+    )
+    assert result == verification.SETTINGS_LIMITS["verification_max_attempts"][1]
+    assert env.col.verification_challenges.find_one({"token": token})["attempts"] == 0
+
+
 def test_expired_challenges_are_cleaned_up(env):
     old = datetime.datetime.now(UTC) - datetime.timedelta(hours=5)
     verification.create_challenge(GID, 1, now=old)
