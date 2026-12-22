@@ -12,6 +12,6 @@ Pillow>=13.0.0
 matplotlib
 reportlab
 sentry-sdk[flask]
-certifi>=2026.10.19
+certifi>=2026.11.20
 mongomock
 waitress
