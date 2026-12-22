@@ -388,7 +388,7 @@ def test_sanctions_store_submits_only_pending_appeals(mongo_db):
 def test_killswitch_store_token_lifecycle(mongo_db):
     import stores.killswitch_store as killswitch_store
 
-    mongo_db["killswitch_tokens"].insert_one({"token": "one-time", "used": False, "attempts": 0})
+    mongo_db["killswitch_tokens"].insert_one({"token": "one-time", "used": False, "attempts": 0, "expires_at": datetime.datetime.now(UTC) + datetime.timedelta(minutes=5)})
     assert killswitch_store.get_killswitch_token("one-time")["attempts"] == 0
     assert killswitch_store.increment_killswitch_attempts("one-time") == 1
     assert killswitch_store.mark_killswitch_token_used("one-time") is True
@@ -401,10 +401,28 @@ def test_killswitch_store_token_lifecycle(mongo_db):
 def test_killswitch_store_stops_attempts_at_limit(mongo_db):
     import stores.killswitch_store as killswitch_store
 
-    mongo_db["killswitch_tokens"].insert_one({"token": "limited", "used": False, "attempts": 4})
+    mongo_db["killswitch_tokens"].insert_one({"token": "limited", "used": False, "attempts": 4, "expires_at": datetime.datetime.now(UTC) + datetime.timedelta(minutes=5)})
     assert killswitch_store.increment_killswitch_attempts("limited") == 5
     assert killswitch_store.increment_killswitch_attempts("limited") is None
     assert killswitch_store.mark_killswitch_token_used("limited") is False
+
+ 
+ 
+def test_killswitch_store_rejects_expired_tokens_atomically(mongo_db):
+    import stores.killswitch_store as killswitch_store
+
+    mongo_db["killswitch_tokens"].insert_one({
+        "token": "expired",
+        "used": False,
+        "attempts": 0,
+        "expires_at": datetime.datetime.now(UTC) - datetime.timedelta(seconds=1),
+    })
+
+    assert killswitch_store.increment_killswitch_attempts("expired") is None
+    assert killswitch_store.mark_killswitch_token_used("expired") is False
+    record = killswitch_store.get_killswitch_token("expired")
+    assert record["attempts"] == 0
+    assert record["used"] is False
 
 
 # ------------------------------------------------ persistence helpers extracted from main.py
