@@ -30,7 +30,7 @@ def _load_locale_file(filename):
         print(f"[I18N] Locale file not found: {path}", flush=True)
         return {}
     except yaml.YAMLError as e:
-        print(f"[I18N] Failed to parse {path}: {e}", flush=True)
+        print(f"[I18N] Failed to parse locale file ({type(e).__name__})", flush=True)
         return {}
 
 

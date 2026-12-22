@@ -177,7 +177,7 @@ def get_sanction_stats(guild_id, days=30):
             key = ts.strftime("%Y-%m-%d")
             counts[key] = counts.get(key, 0) + 1
     except Exception as e:
-        print(f"[STATS] Failed to aggregate sanctions: {e}", flush=True)
+        print(f"[STATS] Failed to aggregate sanctions ({type(e).__name__})", flush=True)
         return []
 
     today = datetime.datetime.now(datetime.timezone.utc).date()
