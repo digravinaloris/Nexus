@@ -593,3 +593,185 @@ button.stop { background: var(--surface-3); color: var(--raspberry); border: 1px
   .template-role-arrow{display:none}
   .template-import-actions,.template-import-actions>*{width:100%}
 }
+
+/* Liquid Glass refresh: restrained glass surfaces with solid fallbacks. */
+:root {
+  --glass-bg: rgba(10, 14, 23, .76);
+  --glass-panel: rgba(17, 24, 39, .72);
+  --glass-line: rgba(148, 163, 184, .16);
+  --glass-highlight: rgba(255, 255, 255, .055);
+  --focus-ring: color-mix(in srgb, var(--raspberry) 42%, transparent);
+}
+html[data-theme="light"] {
+  --ink: #f3f6fb;
+  --surface: #ffffff;
+  --surface-2: #f5f7fb;
+  --surface-3: #e9eef6;
+  --line: #d7dfeb;
+  --text: #172033;
+  --muted: #59677d;
+  --raspberry: #245bd6;
+  --raspberry-dim: #e8efff;
+  --lime: #087b70;
+  --lime-dim: #e4f6f2;
+  --amber: #925b0a;
+  --amber-dim: #fff4dc;
+  --glass-bg: rgba(248, 250, 255, .82);
+  --glass-panel: rgba(255, 255, 255, .78);
+  --glass-line: rgba(71, 85, 105, .17);
+  --glass-highlight: rgba(255, 255, 255, .72);
+  --focus-ring: rgba(36, 91, 214, .24);
+}
+body {
+  background-color: var(--ink);
+  text-rendering: optimizeLegibility;
+}
+.topbar,
+.dashboard-main > .topbar {
+  background: var(--glass-bg);
+  border-bottom-color: var(--glass-line);
+  -webkit-backdrop-filter: saturate(145%) blur(16px);
+  backdrop-filter: saturate(145%) blur(16px);
+}
+.dashboard-sidebar {
+  background: var(--glass-bg);
+  border-right-color: var(--glass-line);
+  -webkit-backdrop-filter: saturate(135%) blur(18px);
+  backdrop-filter: saturate(135%) blur(18px);
+}
+.card,
+.panel,
+.server-picker-card,
+.settings-jump-nav,
+.feature-overview {
+  border-color: var(--glass-line);
+  background: var(--glass-panel);
+}
+.card,
+.panel {
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.dashboard-nav-link,
+.settings-jump-nav a,
+button,
+.btn,
+.logout,
+.server-picker-card {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: .16s;
+  transition-timing-function: ease;
+}
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline-color: var(--raspberry);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+html[data-theme="light"] .topbar,
+html[data-theme="light"] .dashboard-main > .topbar {
+  color: var(--text);
+}
+html[data-theme="light"] .dashboard-sidebar {
+  box-shadow: 8px 0 28px rgba(30, 45, 75, .07);
+}
+html[data-theme="light"] .card,
+html[data-theme="light"] .panel,
+html[data-theme="light"] .server-picker-card {
+  box-shadow: 0 8px 24px rgba(30, 45, 75, .045), inset 0 1px 0 var(--glass-highlight);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar,
+  .dashboard-main > .topbar,
+  .dashboard-sidebar { background: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .topbar,
+  .dashboard-main > .topbar,
+  .dashboard-sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); }
+}
+@media (max-width: 760px) {
+  .dashboard-sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-nav-link,
+  .settings-jump-nav a,
+  button,
+  .btn,
+  .logout,
+  .server-picker-card { transition: none; }
+}
+/* Skip off-screen rendering work in potentially long activity and ticket lists. */
+.audit-entry,
+.open-ticket-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+
+/* Follow-up performance and light-theme refinements. */
+.server-picker-card,
+.feature-row,
+.open-ticket-row {
+  contain: layout style;
+}
+.server-picker-card {
+  min-height: 88px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card,
+  .panel,
+  .server-picker-card {
+    transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
+  }
+}
+html[data-theme="light"] :is(.topbar, .dashboard-main > .topbar, .dashboard-sidebar) {
+  background-color: var(--glass-bg);
+}
+html[data-theme="light"] :is(.dashboard-nav-link:hover, .settings-jump-nav a:hover) {
+  background: #eaf0fb;
+}
+html[data-theme="light"] :is(input, select, textarea, .cmd-grid, .chart-wrap, .key-box) {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.82);
+}
+html[data-theme="light"] button.ghost,
+html[data-theme="light"] a.ghost.btn {
+  background: rgba(255,255,255,.72);
+  border-color: var(--line);
+  color: var(--text);
+}
+html[data-theme="light"] .badge.admin,
+html[data-theme="light"] .pill {
+  background: #eef2f8;
+  color: #48566c;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .card,
+  .panel,
+  .server-picker-card { background: var(--surface); }
+}
+
+/* Keep every newly introduced hover transition disabled for reduced-motion users. */
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .panel,
+  .server-picker-card,
+  .dashboard-nav-link,
+  .settings-jump-nav a,
+  button,
+  .btn,
+  .logout {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Respect reduced-motion preferences for loading indicators and action feedback too. */
+@media (prefers-reduced-motion: reduce) {
+  button.is-loading::after,
+  body.nexus-navigating::before,
+  .nexus-action-toast {
+    animation: none !important;
+    transition: none !important;
+  }
+}
