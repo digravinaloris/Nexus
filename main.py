@@ -1019,7 +1019,8 @@ async def nickname(interaction: discord.Interaction, member: discord.Member, nic
     try:
         await member.edit(nick=nickname)
     except Exception as e:
-        embed = discord.Embed(description=f"❌ Error: {e}", color=0xff0000)
+        print(f"[NICKNAME] Update failed ({type(e).__name__})", flush=True)
+        embed = discord.Embed(description="❌ Could not update this nickname. Please try again.", color=0xff0000)
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     if nickname:
@@ -1269,7 +1270,8 @@ async def softban(interaction: discord.Interaction, member: discord.Member, reas
         embed.set_thumbnail(url=member.display_avatar.url)
         await interaction.response.send_message(embed=embed)
     except Exception as e:
-        embed = discord.Embed(description=f"❌ I can't softban this member: {e}", color=0xff0000)
+        print(f"[SOFTBAN] Action failed ({type(e).__name__})", flush=True)
+        embed = discord.Embed(description="❌ Could not complete the softban. Check my permissions and try again.", color=0xff0000)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
@@ -1738,7 +1740,8 @@ async def config_rolemenu_post(interaction: discord.Interaction, channel: discor
     try:
         message = await channel.send(embed=embed, view=view)
     except discord.HTTPException as e:
-        await interaction.response.send_message(f"❌ Couldn't post the menu: {e}", ephemeral=True)
+        print(f"[ROLEMENU] Failed to post menu ({type(e).__name__})", flush=True)
+        await interaction.response.send_message("❌ Could not post the menu. Check my permissions and try again.", ephemeral=True)
         return
 
     save_role_menu(interaction.guild_id, message.id, channel.id, items)
@@ -2056,7 +2059,8 @@ async def config_badwords_import(interaction: discord.Interaction, language: app
         r.raise_for_status()
         imported = {w.strip().lower() for w in r.text.splitlines() if w.strip()}
     except Exception as e:
-        await interaction.followup.send(f"❌ Couldn't fetch the template list: {e}", ephemeral=True)
+        print(f"[BADWORDS] Template fetch failed ({type(e).__name__})", flush=True)
+        await interaction.followup.send("❌ Could not fetch the template list. Please try again later.", ephemeral=True)
         return
     cfg = get_config(interaction.guild_id)
     banned = set(cfg.get("banned_words", []))
@@ -2171,7 +2175,8 @@ async def config_ticket_panel_create(
         await panel_channel.send(embed=embed, view=TicketPanelView())
     except discord.HTTPException as e:
         update_config(interaction.guild_id, "ticket_panels", [p for p in panels if p.get("id") != panel_id])
-        await interaction.response.send_message(f"Couldn't post the panel: {e}", ephemeral=True)
+        print(f"[TICKETS] Failed to post panel ({type(e).__name__})", flush=True)
+        await interaction.response.send_message("Could not post the panel. Check my permissions and try again.", ephemeral=True)
         return
     await interaction.response.send_message(
         f"Panel {clean_name} created in {panel_channel.mention}. Tickets route to {category.name} and {support_role.mention}.",
@@ -2295,7 +2300,8 @@ async def config_ticket_reopen(interaction: discord.Interaction):
             reason=f"Ticket reopened by {interaction.user}",
         )
     except discord.HTTPException as exc:
-        await interaction.response.send_message(f"Couldn't reopen this ticket: {exc}", ephemeral=True)
+        print(f"[TICKETS] Failed to reopen ticket ({type(exc).__name__})", flush=True)
+        await interaction.response.send_message("Could not reopen this ticket. Check my permissions and try again.", ephemeral=True)
         return
     await interaction.response.send_message(f"🔓 Ticket reopened by {interaction.user.mention}.", allowed_mentions=discord.AllowedMentions(users=True))
 
@@ -2336,7 +2342,8 @@ async def config_ticket_assign(interaction: discord.Interaction, member: discord
         )
         await channel.edit(topic=_ticket_topic_update(channel.topic, "assignee", str(member.id)))
     except discord.HTTPException as exc:
-        await interaction.response.send_message(f"Couldn't assign this ticket: {exc}", ephemeral=True)
+        print(f"[TICKETS] Failed to assign ticket ({type(exc).__name__})", flush=True)
+        await interaction.response.send_message("Could not assign this ticket. Check my permissions and try again.", ephemeral=True)
         return
     embed = discord.Embed(
         title="Ticket assigned",
@@ -2378,7 +2385,8 @@ async def config_ticket_unassign(interaction: discord.Interaction):
             )
         await channel.edit(topic=_ticket_topic_update(channel.topic, "assignee", ""))
     except discord.HTTPException as exc:
-        await interaction.response.send_message(f"Couldn't unassign this ticket: {exc}", ephemeral=True)
+        print(f"[TICKETS] Failed to unassign ticket ({type(exc).__name__})", flush=True)
+        await interaction.response.send_message("Could not unassign this ticket. Please try again.", ephemeral=True)
         return
     await interaction.response.send_message("Ticket assignment removed.")
 
@@ -2412,7 +2420,8 @@ async def config_ticket_priority(interaction: discord.Interaction, priority: app
     try:
         await channel.edit(topic=new_topic, reason=f"Ticket priority changed to {priority.value} by {interaction.user}")
     except discord.HTTPException as exc:
-        await interaction.response.send_message(f"Couldn't update the ticket priority: {exc}", ephemeral=True)
+        print(f"[TICKETS] Failed to update priority ({type(exc).__name__})", flush=True)
+        await interaction.response.send_message("Could not update the ticket priority. Please try again.", ephemeral=True)
         return
     labels = {"low": "🟢 Low", "normal": "🔵 Normal", "high": "🟠 High", "urgent": "🔴 Urgent"}
     embed = discord.Embed(
@@ -3326,7 +3335,8 @@ async def tempban(interaction: discord.Interaction, member: discord.Member, dura
         embed.set_thumbnail(url=member.display_avatar.url)
         await interaction.response.send_message(embed=embed)
     except Exception as e:
-        embed = discord.Embed(description=f"❌ Couldn't ban this member: {e}", color=0xff0000)
+        print(f"[TEMPBAN] Action failed ({type(e).__name__})", flush=True)
+        embed = discord.Embed(description="❌ Could not complete the ban. Check my permissions and try again.", color=0xff0000)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
@@ -3380,7 +3390,8 @@ async def reactionrole(interaction: discord.Interaction, title: str, channel: di
                 await interaction.followup.send(f"⚠️ Couldn't add reaction for `{emoji_str}` — make sure it's a valid emoji.", ephemeral=True)
         await interaction.followup.send(f"✅ Reaction role message created in {channel.mention}!", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Failed to create message: {e}", ephemeral=True)
+        print(f"[REACTIONROLE] Failed to create message ({type(e).__name__})", flush=True)
+        await interaction.followup.send("❌ Could not create the reaction-role message. Check my permissions and try again.", ephemeral=True)
 
 # ============================================================
 # ====================  APPLY SYSTEM  =======================
@@ -3611,7 +3622,8 @@ class TicketCloseView(discord.ui.View):
                     f"🔒 Ticket archived by {interaction.user.mention} — moved to **{archive_category.name}**, now following that category's permissions."
                 )
             except discord.HTTPException as e:
-                await interaction.followup.send(f"Couldn't archive the ticket: {e}", ephemeral=True)
+                print(f"[TICKETS] Failed to archive ticket ({type(e).__name__})", flush=True)
+                await interaction.followup.send("Could not archive the ticket. Check my permissions and try again.", ephemeral=True)
             return
 
         # Pas de catégorie d'archive configurée -> suppression immédiate, en un seul tap.
@@ -3694,7 +3706,8 @@ class TicketOpenModal(discord.ui.Modal, title="Open a Ticket"):
                 reason=f"Ticket opened by {interaction.user}",
             )
         except discord.HTTPException as e:
-            await interaction.response.send_message(f"Couldn't create the ticket channel: {e}", ephemeral=True)
+            print(f"[TICKETS] Failed to create ticket channel ({type(e).__name__})", flush=True)
+            await interaction.response.send_message("Could not create the ticket channel. Check my permissions and try again.", ephemeral=True)
             return
 
         opening_message = (panel or {}).get("opening_message") or "The support team will be with you shortly."
@@ -3802,7 +3815,8 @@ class VerificationView(discord.ui.View):
                 await interaction.user.add_roles(verified_role, reason="Verified")
             await interaction.response.send_message("✅ You're verified! Welcome in.", ephemeral=True)
         except discord.HTTPException as e:
-            await interaction.response.send_message(f"❌ Couldn't update your roles: {e}", ephemeral=True)
+            print(f"[ROLEMENU] Failed to update member roles ({type(e).__name__})", flush=True)
+            await interaction.response.send_message("❌ Could not update your roles. Check my permissions and try again.", ephemeral=True)
 
 
 class TicketPanelView(discord.ui.View):
@@ -3874,7 +3888,8 @@ class ApplicationDecisionView(discord.ui.View):
                     pass
                 await interaction.response.send_message(f"✅ Accepted — {role.name} given to {member}.", ephemeral=True)
             except Exception as e:
-                await interaction.response.send_message(f"❌ Error: {e}", ephemeral=True)
+                print(f"[MODERATION] Action failed ({type(e).__name__})", flush=True)
+                await interaction.response.send_message("❌ The action failed. Check my permissions and try again.", ephemeral=True)
         else:
             await interaction.response.send_message("❌ Member or role not found.", ephemeral=True)
         for child in self.children:
