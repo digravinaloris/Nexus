@@ -29,7 +29,7 @@ async def get_or_create_log_webhook(guild, channel):
         update_config(guild.id, "log_webhook_channel_id", str(channel.id))
         return webhook
     except discord.HTTPException as e:
-        print(f"[WEBHOOK] Failed to create log webhook in guild {guild.id}: {e}", flush=True)
+        print(f"[WEBHOOK] Failed to create log webhook in guild {guild.id} ({type(e).__name__})", flush=True)
         return None
 
 
@@ -48,7 +48,7 @@ async def _send_log_embed(guild, embed):
             await webhook.send(embed=embed, username="Nexus Logs")
             return
         except discord.HTTPException as e:
-            print(f"[WEBHOOK] Failed to send via webhook, falling back to normal send: {e}", flush=True)
+            print(f"[WEBHOOK] Webhook delivery failed; falling back to normal send ({type(e).__name__})", flush=True)
     try:
         await channel.send(embed=embed)
     except discord.HTTPException:
