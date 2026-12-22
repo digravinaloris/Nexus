@@ -143,3 +143,21 @@ No Cloudflare deployment, production secrets, DNS, OAuth redirect changes or tra
 ## Route-inventory refresh (2026-12-16)
 
 The 2026-11-28 operation counts above are superseded by [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md), audited against `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`. The current app factory registers five route modules with 49 unique BotService operations; the isolated Worker Fetch adapter and capability allowlist cover 23 of those method names. The current repository does not contain or register the older `web/rest_api.py` mobile API module. Recheck that route surface before using the historical migration plan for cutover planning. The mobile REST API was deliberately removed by PR #624 and is excluded from current migration parity work; the surviving transport methods are legacy capabilities, not active routes.
+
+
+## Security checkpoint (2026-12-22 — after PR #736)
+
+The security and CI hardening sequence has advanced on `main` through PR #736 (merge commit `732ac3c20aa93c49c64534ec4eeb5e1f746ae903`). Relevant merged work includes:
+
+- PR #703 consolidates least-privilege workflow permissions, bounded timeouts, concurrency cancellation, immutable third-party action pins, and Worker smoke-test dependency/import fixes.
+- PR #704 makes the Cloudflare Worker BotService boundary fail closed when no remote service is configured, without changing the existing Render/non-Worker app path.
+- PR #706 makes GitHub release webhook claims and explicit `/resend` recovery concurrency-safe while preserving plain-text announcements.
+- PRs #707–#736 continue targeted security and reliability hardening across dashboard links, transcript attachments, verification, logs, OAuth-adjacent state transitions, and Semgrep CI baselining. PR #736 makes main-push Semgrep compare against the previous commit while retaining non-blocking scheduled/manual full scans for the known historical finding backlog.
+
+Post-merge validation for PR #736 completed successfully on the exact merge commit: **Tests** and **Security and Code Quality** both concluded `success`.
+
+### Remaining production authentication blocker
+
+The production session gap described above is still open and remains the next security priority. `main.py` continues to call `create_web_app()` without an injected server-side `session_interface`; the default Flask signed-cookie session therefore still exposes the Discord access token to anyone who obtains the cookie. Secure/HttpOnly/SameSite cookie flags do not encrypt its contents. The D1 session implementation remains isolated proof code and is not a production adapter.
+
+Do not treat PR #736, the Worker spike, or the successful CI runs as resolving this issue. The next implementation must provide opaque high-entropy browser identifiers, hashed lookup keys, authenticated encryption for server-side payloads, atomic OAuth-state consumption, session rotation/revocation, expiry, bounded payloads, and fail-closed storage behavior. It must include deterministic concurrency and cookie-content tests. Keep the existing Render startup path operational during preparation; no Cloudflare resources, secrets, DNS, OAuth redirect changes, deployment, or traffic cutover are authorized by this audit update.
