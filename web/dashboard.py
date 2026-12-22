@@ -384,9 +384,10 @@ def dash_log_action(guild_id, action, details=""):
                 guild_id, actor_name, action, details
             )
             if not posted:
-                print(f"[DASHLOG] Failed to send Discord log: {error}", flush=True)
+                # Provider errors may contain webhook URLs, tokens, or request details.
+                print("[DASHLOG] Failed to send Discord log (provider error)", flush=True)
         except Exception as exc:
-            print(f"[DASHLOG] Failed to send Discord log: {exc}", flush=True)
+            print(f"[DASHLOG] Failed to send Discord log ({type(exc).__name__})", flush=True)
 
     # Discord webhook creation/delivery can take several seconds. It is best-effort
     # and must not hold the dashboard response open after the audit record is saved.
