@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 from flask import Flask, get_flashed_messages, jsonify, request
+from werkzeug.exceptions import ServiceUnavailable
 
 from localization.i18n import current_lang, current_theme, t
 from web import auth as web_auth
@@ -16,6 +17,16 @@ from web import github_webhook
 from web import public as web_public
 from web import verify as web_verify
 from web.csrf import register_csrf
+
+
+class _UnavailableWorkerBotService:
+    """Fail closed when a Worker app has no remote BotService configured."""
+
+    def __getattr__(self, _method_name):
+        def unavailable(*_args, **_kwargs):
+            raise ServiceUnavailable("Worker BotService is not configured")
+
+        return unavailable
 
 
 def create_web_app(
@@ -202,22 +213,38 @@ def create_web_app(
 
 
 
-def create_cloudflare_web_app(*, session_interface, **kwargs) -> Flask:
-    """Build the web app for a Worker only with the approved server-side session backend.
+def create_cloudflare_web_app(
+    *,
+    session_interface,
+    bot_service=None,
+    **kwargs,
+) -> Flask:
+    """Build a Worker app with secure sessions and fail-closed bot access.
 
-    This explicit entry point prevents a future Cloudflare runtime from silently
-    inheriting Flask's readable client-side cookie session implementation.
-    It does not provision bindings or make the isolated Worker spike production-ready.
+    A Worker must inject its remote BotService. If absent, bot-dependent
+    routes return 503 instead of falling back to an in-process bot adapter.
+    This does not provision bindings or make the spike production-ready.
     """
     if "require_server_side_sessions" in kwargs:
         raise TypeError(
             "create_cloudflare_web_app always requires server-side sessions"
         )
+    missing_bot_service = bot_service is None
+    if missing_bot_service:
+        bot_service = _UnavailableWorkerBotService()
     app = create_web_app(
         session_interface=session_interface,
+        bot_service=bot_service,
         require_server_side_sessions=True,
         **kwargs,
     )
+    if missing_bot_service:
+        @app.errorhandler(ServiceUnavailable)
+        def unavailable_worker_service(_error):
+            return jsonify({
+                "status": "unavailable",
+                "error": "BotService is not configured",
+            }), 503
     required_cookie_config = {
         "SESSION_COOKIE_NAME": "__Host-nexus_session",
         "SESSION_COOKIE_DOMAIN": None,
