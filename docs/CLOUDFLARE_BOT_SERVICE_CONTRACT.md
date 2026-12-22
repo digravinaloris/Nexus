@@ -90,7 +90,7 @@ The endpoint remains disabled by default. Enabling it requires the explicit envi
 | Moderation | Ban, kick, mute/unmute, warn/unwarn, lock/unlock, broadcast | Strong authorization, reason bounds, idempotency key, audit record and Discord result mapping. |
 | Cases and appeals | List cases, inspect appeal, accept/deny appeal | Preserve existing atomic appeal-claim behavior; never weaken race protection. |
 | Verification | Validate challenge and grant configured role | Single-use challenge, expiry, guild/member binding and role hierarchy checks. |
-| Dashboard support data | Templates, FAQ, calendar, audit exports and statistics | Separate read/write scopes; bounded exports and pagination. |
+| Dashboard support data | Templates, FAQ, audit exports and statistics | Separate read/write scopes; bounded exports and pagination. Calendar was removed by PR #624 and is outside the current migration scope. |
 | Webhook dispatch | Validated GitHub release event notification | Verify GitHub signature at ingress; use idempotent event delivery to bot service. |
 
 The examples are conceptual. Final operation names and payloads must be derived from current handler behavior and existing tests before implementation.
@@ -161,7 +161,7 @@ Do not assume Cloudflare Worker memory is durable or shared across isolates. Ses
 - Discord timeout, rate limit, missing permissions, role hierarchy, bot offline and service unavailable.
 - Mutation idempotency after client retry and ambiguous timeout.
 - Appeal accept/deny races and rollback behavior.
-- Response schema and status-code parity with the existing dashboard and mobile API.
+- Response schema and status-code parity with the currently supported dashboard and web routes. The removed mobile API is excluded by PR #624.
 - Secret/token redaction in logs and error responses.
 
 ## Rollout constraints
@@ -174,7 +174,7 @@ Do not assume Cloudflare Worker memory is durable or shared across isolates. Ses
 
 ## Guild configuration snapshot security gate (PRs #328-#329)
 
-The raw `api_config_snapshot(guild_id)` method remains an in-process integration detail and must not be forwarded to the Worker. PR #328 introduced the dedicated `api_rest_config_snapshot(guild_id)` projection and switched the mobile REST config, feature-list and guild-stats routes to it.
+The raw `api_config_snapshot(guild_id)` method remains an in-process integration detail and must not be forwarded to the Worker. PR #328 introduced the dedicated `api_rest_config_snapshot(guild_id)` projection for the historical mobile REST config, feature-list, and guild-stats routes. Those routes are not registered in the current `main` baseline; current route coverage is recorded in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md).
 
 ### Implemented boundary
 
@@ -195,9 +195,9 @@ The new REST DTO and signed transport are implemented, but this does not establi
 
 ## Per-guild API-key authentication boundary (2026-11-28)
 
-PR #452 adds a narrowly scoped `api_authenticate_key(provided_key, guild_id=None)` operation to both the Cloudflare Worker Fetch client and the signed internal dispatch allowlist. This is transport support only: the production Flask REST route has not been switched to the Worker adapter, and the internal endpoint remains disabled by default.
+PR #452 adds a narrowly scoped `api_authenticate_key(provided_key, guild_id=None)` operation to both the Cloudflare Worker Fetch client and the signed internal dispatch allowlist. This is transport support only: no mobile REST route is registered in the current baseline, and the internal endpoint remains disabled by default.
 
-The existing route contract in `web/rest_api.py` checks the optional master API key in the trusted server-side web process before delegating per-guild key verification to the BotService. The BotService compares the caller-supplied key against the configured guild key using `secrets.compare_digest` and returns only the matching guild ID; the configured key itself is never returned.
+The historical route contract in `web/rest_api.py` checked the optional master API key in the trusted server-side web process before delegating per-guild key verification to the BotService. That source module is absent and no mobile REST routes are registered on baseline `782ef67a117ba14a3f37a57d805833dced5ea11c`; current route coverage is listed in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md). PR [#624](https://github.com/digravinaloris/Nexus/pull/624) records the product decision to remove Nexus-side mobile REST support; do not implement this historical route contract as part of the current migration. The historical BotService behavior compared caller-supplied keys with configured guild keys using `secrets.compare_digest` and returned only the matching guild ID.
 
 The reviewed transport contract preserves these boundaries:
 
