@@ -23,7 +23,7 @@ def test_main_discord_error_responses_do_not_expose_raw_exceptions():
     )
     unsafe = []
     for number, line in enumerate(source.splitlines(), start=1):
-        if not re.search(r"\\{(?:e|exc)\\}", line):
+        if not re.search(r"\{(?:e|exc)\}", line):
             continue
         if any(token in line for token in (
             ".send_message(", ".followup.send(", "discord.Embed("
