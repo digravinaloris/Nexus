@@ -26,7 +26,7 @@ This is a solo-maintained hobby project, not a company with a security team, so 
 
 **In scope:**
 - The bot's Discord commands and event handlers (`main.py`)
-- The Flask REST API used by the companion Android app
+- Historical companion Android REST API contracts and their security implications; no mobile REST route module is registered in the current `main` baseline (see `docs/CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`)
 - The web dashboard (OAuth2 login, server configuration, permissions, tickets, audit log)
 - Data stored in MongoDB (config, warnings, sanctions, notes, audit log)
 
@@ -53,8 +53,8 @@ This isn't a claim of being bulletproof — it's a list of what's actually imple
 - A server only appears on a user's dashboard if the bot is actually present there and the user is genuinely an Administrator of that server
 
 **Input validation**
-- Mobile REST routes reject malformed guild and user snowflake IDs before database lookups or Discord operations; moderation reasons, broadcast messages/channel IDs, mute durations, FAQ payloads, feature toggles, and pagination limits are validated server-side.
-- Sanction appeals are atomically claimed before acceptance or denial across the dashboard and mobile API, preventing concurrent reviewers from applying duplicate resolutions.
+- The historical mobile REST routes validated guild and user snowflake IDs before database lookups or Discord operations; moderation reasons, broadcast messages/channel IDs, mute durations, FAQ payloads, feature toggles, and pagination limits were validated server-side. Those routes are not registered in current `main`.
+- Dashboard sanction appeals are atomically claimed before acceptance or denial, preventing concurrent reviewers from applying duplicate resolutions. The historical mobile API used the same protection; its routes are absent from current `main`.
 - The GitHub release webhook caps streamed request-body reads at 256 KiB plus one byte before parsing or signature processing, including lengthless requests.
 - Audit CSV exports escape formula-like cell values before returning them to spreadsheet software.
 - Guild, channel, and role IDs submitted through any form are re-validated against the real objects of the *target* server before anything is written — a forged or cross-server ID is rejected rather than trusted
@@ -70,7 +70,7 @@ This isn't a claim of being bulletproof — it's a list of what's actually imple
 
 **Availability / abuse resistance**
 - Login retries back off with increasing delays after a Discord/Cloudflare rate limit instead of crash-looping and making the situation worse
-- Per-server API keys for the mobile app mean a leaked key only exposes one server, not the whole bot
+- The historical mobile app used per-server API keys to limit the scope of a leaked key. Its REST routes are not registered in current `main`.
 
 **Accountability**
 - Every dashboard change is written to an audit log (who, what, when), viewable by the server owner

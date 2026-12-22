@@ -2,22 +2,22 @@
 
 ## Goal
 
-Move the complete Nexus web experience to Cloudflare, including the public website, Discord OAuth login, server dashboard, verification and appeal pages, and the mobile REST API. Keep the Discord Gateway bot on a persistent host. This plan authorizes preparation and reviewable pull requests only: **no Cloudflare account changes, secrets changes, DNS changes, production cutover, or deployment**.
+Move the supported Nexus web experience to Cloudflare, including the public website, Discord OAuth login, server dashboard, verification, appeals, and GitHub release webhook. Keep the Discord Gateway bot on a persistent host. PR [#624](https://github.com/digravinaloris/Nexus/pull/624) deliberately removed the mobile REST API and calendar features; they are outside this migration scope. This plan authorizes preparation and reviewable pull requests only: **no Cloudflare account changes, secrets changes, DNS changes, production cutover, or deployment**.
 
 ## Current architecture
 
 - Flask application and Discord bot are started together from `main.py`.
-- Flask routes are split across `web/auth.py`, `web/dashboard.py`, `web/public.py`, `web/verify.py`, `web/rest_api.py`, and `web/github_webhook.py`.
-- Web route modules (dashboard, REST API, public, verification, OAuth, and GitHub webhook) use the transport-neutral `BotService` interface; they do not import the Discord client, bot runtime, BSON, or PyMongo directly.
+- On baseline `782ef67a117ba14a3f37a57d805833dced5ea11c`, `web/app_factory.py` registers `web/auth.py`, `web/public.py`, `web/dashboard.py`, `web/verify.py`, and `web/github_webhook.py`. No `web/rest_api.py` module or separate mobile REST route registration is present.
+- The registered web route modules use the transport-neutral `BotService` interface; they do not import the Discord client, bot runtime, BSON, or PyMongo directly. PR #624 explicitly removed mobile REST support and notes that the Android application source is not in this repository; mobile API compatibility is excluded unless a separate product request reopens it.
 - The current `InProcessBotService` adapter still owns the legacy integration: it reads `core.bot` / `core.col`, imports `discord.py`, accesses storage helpers, and uses `bridge.run_coroutine` for operations on the bot's long-lived asyncio loop.
-- The mobile API and dashboard therefore remain operationally coupled to the bot process through that adapter, even though the route layer is separated from those implementation details.
-- Calendar event IDs now cross the web/service boundary as hexadecimal strings; BSON `ObjectId` parsing stays in the persistence layer.
+- The dashboard remains operationally coupled to the bot process through that adapter, even though its route layer is separated from those implementation details. The removed mobile API is not part of this migration.
+- Calendar transport work described in historical checkpoints below was retired with the calendar feature in PR #624; calendar behavior is outside the current migration scope.
 - The Flask app currently relies on server-side Python dependencies and templates from the repository.
 
 ## Target architecture
 
 1. **Cloudflare Pages** serves the public frontend/static assets.
-2. **Cloudflare Python Worker** owns HTTP entry points: Discord OAuth, dashboard pages/API, Turnstile verification, appeals, GitHub webhook intake, and mobile API compatibility routes. Flask can be retained initially through Cloudflare's WSGI adapter, subject to compatibility tests.
+2. **Cloudflare Python Worker** owns the supported HTTP entry points: Discord OAuth, dashboard pages/API, Turnstile verification, appeals, and GitHub webhook intake. Flask can be retained initially through Cloudflare's WSGI adapter, subject to compatibility tests. Do not recreate the removed mobile REST API or calendar routes as part of this migration.
 3. **Nexus bot service** remains on a persistent host and owns the Discord Gateway connection, Discord.py objects, bot event loop, and MongoDB connection. It exposes a narrowly scoped, authenticated HTTPS internal API for web-originated reads/actions.
 4. **MongoDB Atlas** remains the source of truth initially. Do not move or migrate user data as part of the hosting migration.
 5. **Cloudflare bindings** hold Worker secrets/configuration and provide suitable state/rate-limit primitives. OAuth session and temporary state must not depend on process memory.
@@ -33,7 +33,7 @@ The Worker must never import or instantiate `discord.py`, access `core.bot`, cal
 - Add CI checks that prevent Cloudflare Worker code from importing bot runtime modules.
 
 ### Phase 1 — isolate web contracts from the bot runtime
-- Introduce typed/validated service interfaces for guild metadata, dashboard authorization, moderation actions, tickets, verification role grants, appeals, calendar, and mobile API operations.
+- Introduce typed/validated service interfaces for the currently supported web routes: guild metadata, dashboard authorization, moderation actions, tickets, verification role grants, and appeals. Do not extend removed calendar or mobile API operations for this migration.
 - Implement the interfaces against the existing in-process bot first, preserving current Flask behavior.
 - Add contract tests and regression tests for existing dashboard/API behavior.
 - Keep MongoDB ownership on the persistent bot service; route all web-required data operations through explicit service methods rather than exposing arbitrary database queries.
@@ -62,11 +62,11 @@ The Worker must never import or instantiate `discord.py`, access `core.bot`, cal
 - Keep personal pages (dashboard, appeals, verification) uncacheable unless a route is explicitly safe to cache.
 - Add CSP, security headers, cache rules, and error pages.
 
-### Phase 5 — API and OAuth parity
-- Preserve mobile API paths, request/response formats, API-key scope rules, and status codes.
+### Phase 5 — supported route and OAuth parity
+- Preserve the currently registered first-party web paths and response behavior; the removed mobile REST endpoints and per-server API-key management are excluded under PR #624.
 - Preserve Discord OAuth scopes, PKCE, state validation, and callback behavior.
 - Verify Turnstile, GitHub release webhook signature verification, appeals, and dashboard permissions through the new service boundary.
-- Add end-to-end tests for login, logout, guild selection, dashboard actions, mobile endpoints, and failure cases.
+- Add end-to-end coverage for login, logout, guild selection, dashboard actions, and failure cases across the supported routes.
 
 ### Phase 6 — release readiness (no deployment in this work)
 - Produce a complete environment-variable and Cloudflare-binding matrix.
@@ -97,7 +97,7 @@ The Worker must never import or instantiate `discord.py`, access `core.bot`, cal
 
 - Existing Render behavior remains unchanged throughout the migration PR series.
 - Worker code contains no direct Discord.py, PyMongo, bot event-loop, or arbitrary database access.
-- All existing dashboard, OAuth, public, verification, appeals, webhook, and mobile API tests continue to pass.
+- All existing tests for supported dashboard, OAuth, public, verification, appeals, and webhook behavior continue to pass. No mobile REST API tests are required because PR #624 removed those routes and tests.
 - OAuth access/refresh tokens are stored server-side; browser session cookies contain no bearer credentials, and login rotates the session identifier.
 - New contract, Worker compatibility, security, and end-to-end tests cover success and failure paths.
 - The final documentation includes a complete configuration matrix and a tested rollback procedure.
@@ -133,7 +133,7 @@ The detailed current-state findings and implementation gates are recorded in [`C
 2. **Complete remote BotService parity:** add narrowly scoped DTO operations to the signed endpoint and Worker Fetch adapter, with contract tests, server-side authorization, idempotency for mutations, audit logging, bounded payloads, and stable errors.
 3. **Implement production server-side OAuth sessions:** the production Flask session still stores the Discord access token in a readable signed cookie. The isolated D1 session spike is proof code only; production cookie/session integration, key provisioning and rotation, schema lifecycle, revocation, expiry, outage behavior, and OAuth regression tests remain a release blocker.
 4. **Separate web and bot runtime configuration:** create a separately testable Worker app entry point and dependency allowlist while keeping the existing Render startup path unchanged.
-5. **Prove route and asset parity:** validate all dashboard, OAuth, public, verification, appeals, webhook, and mobile API routes; inventory templates, static assets, cache rules, redirects, and dependency compatibility.
+5. **Prove route and asset parity:** validate all currently registered dashboard, OAuth, public, verification, appeals, and webhook routes; inventory templates, static assets, cache rules, redirects, and dependency compatibility. The removed mobile REST API is excluded by PR #624.
 6. **Complete operational readiness:** document production bindings and environment variables, secrets rotation, D1 migrations/backups, monitoring, preview, rollback, and cutover checks. Request separate approval before any Cloudflare resource creation or deployment.
 
 The isolated Worker spike has already validated key runtime primitives in CI; do not repeat it as though it were still an unstarted phase. Its validation does not establish production route parity or make the spike itself deployable.

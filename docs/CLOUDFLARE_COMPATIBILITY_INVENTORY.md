@@ -27,9 +27,9 @@ The route list below is based on the Flask route decorators in the current modul
 |---|---|---|
 | `web/public.py` | `/`, `/favicon.ico`, `/status`, kill-switch links, public appeal pages | Public status; owner security workflow; appeal lookup/submission |
 | `web/auth.py` | `/login`, `/callback`, `/logout` | Discord OAuth, state/session storage, guild membership/permission checks |
-| `web/dashboard.py` | `/dashboard`, guild dashboard, settings, features, AutoMod, permissions, API key rotation, presence, calendar, templates, audit exports, cases and appeals | Authenticated guild reads, permission checks, config CRUD, moderation, audit and export services |
+| `web/dashboard.py` | `/dashboard`, guild dashboard, settings, features, AutoMod, permissions, presence, templates, audit exports, cases and appeals | Authenticated guild reads, permission checks, config CRUD, moderation, audit and export services |
 | `web/verify.py` | `/verify/<token>` | Turnstile verification, challenge state, member lookup and role grant |
-| `web/rest_api.py` | `/api/health`, guilds, stats, config, lock/unlock, broadcast, member moderation, warnings, channels, roles, members, audit, cases, appeals, features and FAQ | Versioned mobile API auth, guild/member reads, Discord actions, Mongo-backed records |
+| Mobile REST API | No `web/rest_api.py` module or separately registered `/api/*` mobile routes exist on baseline `782ef67a117ba14a3f37a57d805833dced5ea11c`. See [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md) for the five registered route modules and current BotService operations. | PR #624 deliberately removed the mobile REST API and its route registration; this API is excluded from current migration parity work. |
 | `web/github_webhook.py` | `/webhooks/github/releases` | Bounded request body, GitHub signature verification, idempotent release notification |
 | `web/csrf.py` | CSRF protection registration | Worker-compatible session/CSRF behavior and regression tests |
 
@@ -41,7 +41,7 @@ The route list below is based on the Flask route decorators in the current modul
 - `bridge.run_coroutine` uses `asyncio.run_coroutine_threadsafe(..., core.bot.loop)` and blocks for the result.
 - `main.py` imports both bot-specific and web-specific packages and currently owns the shared process lifecycle.
 - Flask sessions use `FLASK_SECRET_KEY`; secure, HttpOnly and SameSite=Lax cookies are configured. CSRF protection and security headers are registered centrally.
-- The mobile API is not a standalone stateless API today: handlers use bot guild/member/channel state and perform live Discord actions.
+- Historical mobile API notes below describe intended compatibility work; they do not establish that those routes currently exist. The current route-to-service baseline is documented in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md).
 
 ## Required service boundary
 
@@ -52,8 +52,8 @@ Before moving any route, enumerate each bot/database operation and give it a nar
 3. Dashboard configuration and feature toggles.
 4. Moderation actions and sanction/appeal workflows.
 5. Verification challenge validation and post-verification role grant.
-6. Ticket/calendar/template/audit data required by current dashboard features.
-7. Mobile API operations, preserving paths, authentication scopes, response schemas and status codes.
+6. Ticket, template, and audit data required by current dashboard features.
+7. Removed by PR #624: mobile API route, authentication, and response compatibility are outside the current migration scope.
 8. GitHub release webhook validation and notification dispatch.
 
 The persistent bot service must enforce authorization again; the Worker must not be trusted as the only policy enforcement layer. Use signed, timestamped requests with replay protection, strict body limits, route-level authorization and short timeouts. Never expose raw database query operations or the Discord bot token.
@@ -66,7 +66,7 @@ The persistent bot service must enforce authorization again; the Worker must not
 - Route parity tests for methods, paths, status codes, response JSON, cookies and redirects.
 - OAuth state/CSRF/session rotation tests.
 - Cache isolation tests proving authenticated dashboard, appeal and verification responses are not shared-cacheable.
-- Mobile API regression tests for API-key scopes and existing response contracts.
+- No mobile API route regression tests are required: PR #624 removed those routes and tests. The historical contract is not part of this migration.
 - Worker size, CPU, memory and request-body limit checks.
 - Keep the existing Render/Flask entry point unchanged until a separately approved production cutover.
 
