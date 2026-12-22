@@ -12,9 +12,15 @@ def get_killswitch_token(token):
 
 
 def increment_killswitch_attempts(token):
-    """Atomically count one failed attempt, stopping at five or after use."""
+    """Atomically count one failed attempt for an unexpired, unused token."""
+    now = datetime.datetime.now(datetime.timezone.utc)
     doc = col.killswitch_tokens.find_one_and_update(
-        {"token": token, "used": {"$ne": True}, "attempts": {"$lt": 5}},
+        {
+            "token": token,
+            "used": {"$ne": True},
+            "attempts": {"$lt": 5},
+            "expires_at": {"$gte": now},
+        },
         {"$inc": {"attempts": 1}},
         return_document=ReturnDocument.AFTER,
     )
@@ -22,9 +28,15 @@ def increment_killswitch_attempts(token):
 
 
 def mark_killswitch_token_used(token):
-    """Atomically consume an unused, non-locked-out token exactly once."""
+    """Atomically consume an unexpired, unused token exactly once."""
+    now = datetime.datetime.now(datetime.timezone.utc)
     doc = col.killswitch_tokens.find_one_and_update(
-        {"token": token, "used": {"$ne": True}, "attempts": {"$lt": 5}},
+        {
+            "token": token,
+            "used": {"$ne": True},
+            "attempts": {"$lt": 5},
+            "expires_at": {"$gte": now},
+        },
         {"$set": {"used": True}},
         return_document=ReturnDocument.AFTER,
     )
