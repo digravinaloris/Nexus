@@ -129,7 +129,7 @@ def test_expired_challenge_does_not_accumulate_failed_attempts(env):
     result = verification.record_failed_attempt(
         token, now=now + datetime.timedelta(minutes=10)
     )
-    assert result == verification.MAX_ATTEMPTS
+    assert result == verification.SETTINGS_LIMITS["verification_max_attempts"][1]
     assert env.col.verification_challenges.find_one({"token": token})["attempts"] == 0
 
 
