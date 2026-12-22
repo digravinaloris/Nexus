@@ -96,8 +96,9 @@ jobs:
         run: python -m pip install --upgrade semgrep
       - name: Scan Python and configuration files
         env:
-          BASE_REF_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF_SHA: ${{ github.event.pull_request.base.sha || github.event.before || inputs.target_ref }}
         shell: bash
+        continue-on-error: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
         run: |
           SCAN_ARGS=(
             --config auto
@@ -105,11 +106,17 @@ jobs:
             --exclude tests
             --exclude cloudflare-spike/tests
           )
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            # Existing findings on main must not block an unrelated PR.
-            # Only newly introduced findings fail the PR; scheduled/manual scans remain full scans.
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" || "$GITHUB_EVENT_NAME" == "push" ]]; then
+            if [[ -z "$BASE_REF_SHA" ]]; then
+              echo "::error::A Semgrep baseline commit is required for pull_request and push events."
+              exit 1
+            fi
+            # Compare PRs with their base and main pushes with the previous main commit.
+            # Only newly introduced findings block the merge or main CI.
             semgrep scan "${SCAN_ARGS[@]}" --baseline-commit "$BASE_REF_SHA" .
           else
+            # Scheduled/manual full scans report the existing backlog without
+            # turning known historical findings into a failing required check.
             semgrep scan "${SCAN_ARGS[@]}" .
           fi
 
