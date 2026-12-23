@@ -148,6 +148,10 @@ class BotService:
         """Atomically submit a public ban appeal."""
         raise NotImplementedError
 
+    def public_submit_appeal(self, token: str, appeal_text: str, submitted_at) -> Optional[Dict[str, object]]:
+        """Atomically submit an appeal and notify its review channel on the winning transition."""
+        raise NotImplementedError
+
     def verify_get_valid_challenge(self, token: str) -> Optional[Dict[str, object]]:
         """Return a live, unused verification challenge."""
         raise NotImplementedError

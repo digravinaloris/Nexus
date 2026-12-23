@@ -2077,3 +2077,76 @@ def test_dashboard_lock_remains_active_in_memory_when_persistence_fails(monkeypa
     monkeypatch.setattr(core, "bot", bot)
     assert InProcessBotService().set_guild_locked("123", True) is False
     assert bot.locked_guilds == {123}
+
+
+def test_public_submit_appeal_uses_authoritative_record_and_notifies_only_winning_transition(monkeypatch):
+    import asyncio
+    import datetime
+    import web.in_process_bot_service as service_module
+
+    record = {
+        "guild_id": "123", "case_id": 42, "user_id": "456",
+        "user_name": "Appealing user", "ban_reason": "original reason",
+        "sanction_type": "ban", "status": "pending", "token": "private-token",
+    }
+    notifications = []
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: record)
+    def atomic_submit(token, appeal_text, submitted_at):
+        if record["status"] != "pending":
+            return False
+        record.update(status="submitted", appeal_text=appeal_text, submitted_at=submitted_at)
+        return True
+    monkeypatch.setattr(service_module, "submit_ban_appeal", atomic_submit)
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+        def get_guild(self, guild_id):
+            assert guild_id == 123
+            return object()
+
+    async def notify(guild, appeal, appeal_text):
+        notifications.append((guild, appeal["case_id"], appeal_text))
+
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "post_appeal_for_review", notify)
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coroutine: asyncio.run(coroutine))
+
+    submitted_at = datetime.datetime.now(datetime.timezone.utc)
+    service = InProcessBotService()
+    first = service.public_submit_appeal("private-token", "  Please review  ", submitted_at)
+    second = service.public_submit_appeal("private-token", "Please review again", submitted_at)
+
+    assert first == {"submitted": True, "case_id": 42}
+    assert second == {"submitted": False, "case_id": 42}
+    assert len(notifications) == 1
+    assert notifications[0][1:] == (42, "Please review")
+    assert set(first) == {"submitted", "case_id"}
+
+
+def test_public_submit_appeal_returns_none_for_unknown_token(monkeypatch):
+    import datetime
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda token: None)
+    result = InProcessBotService().public_submit_appeal(
+        "unknown-token", "Please review", datetime.datetime.now(datetime.timezone.utc)
+    )
+    assert result is None
+
+
+@pytest.mark.parametrize("token,text", [
+    ("", "Please review"), ("contains space", "Please review"),
+    ("valid-token", ""), ("valid-token", "x" * 1001),
+])
+def test_public_submit_appeal_rejects_invalid_input_before_store(monkeypatch, token, text):
+    import datetime
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(service_module, "get_ban_appeal", lambda value: calls.append(value))
+    with pytest.raises(ValueError):
+        InProcessBotService().public_submit_appeal(
+            token, text, datetime.datetime.now(datetime.timezone.utc)
+        )
+    assert calls == []

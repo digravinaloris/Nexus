@@ -183,12 +183,13 @@ def appeal_form_page(token):
 
 @routes.route("/appeal/<token>", methods=["POST"])
 def appeal_form_submit(token):
-    appeal = get_bot_service().api_get_appeal(token)
+    service = get_bot_service()
+    appeal = service.public_appeal_form_snapshot(token)
     if not appeal or appeal["status"] != "pending":
         return render_template("appeal_invalid.html"), 404
 
     appeal_text = request.form.get("appeal_text", "").strip()[:1000]
-    guild_name = get_bot_service().guild_name(appeal["guild_id"])
+    guild_name = service.guild_name(appeal["guild_id"])
     if not appeal_text:
         return render_template(
             "appeal_form.html",
@@ -197,27 +198,24 @@ def appeal_form_submit(token):
             ban_reason=appeal["ban_reason"] or "No reason provided",
         )
 
-    submitted = get_bot_service().public_submit_ban_appeal(
-        token,
-        appeal_text,
-        datetime.datetime.now(datetime.timezone.utc),
-    )
-    if not submitted:
+    try:
+        result = service.public_submit_appeal(
+            token,
+            appeal_text,
+            datetime.datetime.now(datetime.timezone.utc),
+        )
+    except Exception:
+        current_app.logger.warning("Public appeal submission unavailable")
+        return "Service temporarily unavailable", 503
+    if result is None:
+        return render_template("appeal_invalid.html"), 404
+    if not result["submitted"]:
         title, message = APPEAL_STATUS_COPY["submitted"]
         return render_template(
             "appeal_status.html", title=title, message=message
         )
 
-    try:
-        posted, _ = get_bot_service().api_post_appeal_for_review(
-            appeal["guild_id"], appeal, appeal_text
-        )
-        if not posted:
-            current_app.logger.warning("Appeal review delivery failed")
-    except Exception:
-        current_app.logger.warning("Appeal review delivery failed")
-
-    return render_template("appeal_done.html", case_id=appeal["case_id"])
+    return render_template("appeal_done.html", case_id=result["case_id"])
 
 
 @routes.route("/status")
