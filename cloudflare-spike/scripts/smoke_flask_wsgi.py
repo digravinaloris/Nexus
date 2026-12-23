@@ -228,6 +228,44 @@ def main():
             {"value": "persisted-in-d1", "persisted": True},
             "Real Flask WSGI did not recover session state from D1 on a subsequent request")
 
+    # Downgrade the existing real D1 session to V1, then open it again.
+    # The next open must decrypt with V1 and CAS-re-encrypt the row with active V2.
+    legacy_status, _, legacy_body = call(
+        "/__spike/wsgi-session/downgrade-key-v1",
+        method="POST",
+        headers={"Cookie": f"{morsel.key}={morsel.value}"},
+    )
+    require(
+        legacy_status == 200
+        and json.loads(legacy_body.decode("utf-8")) == {
+            "downgraded": True, "key_version": 1
+        },
+        f"Could not re-encrypt the existing D1 session with legacy V1: "
+        f"HTTP {legacy_status} {legacy_body.decode('utf-8', errors='replace')}",
+    )
+
+    legacy_cookie_header = f"{morsel.key}={morsel.value}"
+    legacy_read_status, _, legacy_read_body = call(
+        "/__spike/wsgi-session/read", headers={"Cookie": legacy_cookie_header}
+    )
+    require(
+        legacy_read_status == 200
+        and json.loads(legacy_read_body.decode("utf-8")) == {
+            "value": "persisted-in-d1", "persisted": True
+        },
+        "Worker could not open a session encrypted with the previous key",
+    )
+
+    migrated_status, _, migrated_body = call(
+        "/__spike/wsgi-session/key-version",
+        headers={"Cookie": legacy_cookie_header},
+    )
+    require(
+        migrated_status == 200
+        and json.loads(migrated_body.decode("utf-8")) == {"key_version": 2},
+        "Opening a V1 session did not re-encrypt its D1 record with active V2",
+    )
+
     # Consume a persisted one-time OAuth state through the real D1-backed session adapter.
     oauth_write = Request(f"{BASE_URL}/__spike/wsgi-session/oauth-state/write", method="POST")
     try:

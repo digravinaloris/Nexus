@@ -5,6 +5,8 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 
 from __future__ import annotations
 
+import json
+import secrets
 import sys
 import time
 import traceback
@@ -16,6 +18,7 @@ from workers import wsgi
 
 from bot_service_client import CloudflareFetchBotService
 from oauth_fetch_transport import CloudflareFetchOAuthTransport
+from crypto import aes_gcm_encrypt
 from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
 from worker_routes import install_worker_route_gate
@@ -241,6 +244,90 @@ class _LazyFlaskWSGI:
                 if guilds is None:
                     return jsonify({"error": "Unable to verify Discord server permissions"}), 503
                 return jsonify({"guild_ids": [guild["id"] for guild in guilds]})
+
+            @app.post("/__spike/wsgi-session/downgrade-key-v1")
+            def downgrade_wsgi_session_key_probe():
+                """Re-encrypt the current test session with V1 to exercise real migration."""
+                if session_interface.active_key_version <= 1 or session.new or not session:
+                    return jsonify({"error": "an existing session and newer active key are required"}), 400
+                try:
+                    now = int(time.time())
+                    session_hash = session_interface._digest(session.sid)
+                    created_at = session.created_at
+                    expires_at = session.expires_at
+                    idle_expires_at = session.idle_expires_at
+                    key_version = 1
+                    nonce = secrets.token_bytes(12)
+                    plaintext = json.dumps(
+                        dict(session), separators=(",", ":"), ensure_ascii=True,
+                        allow_nan=False,
+                    ).encode("utf-8")
+                    ciphertext = aes_gcm_encrypt(
+                        session_interface._key_for_version(key_version),
+                        nonce,
+                        plaintext,
+                        session_interface._aad(
+                            session_hash, key_version, created_at, expires_at,
+                            idle_expires_at,
+                        ),
+                    )
+                    updated = run_sync(
+                        _db()
+                        .prepare(
+                            """
+                            UPDATE spike_flask_sessions
+                            SET ciphertext_hex = ?, nonce_hex = ?, key_version = ?,
+                                revision = revision + 1
+                            WHERE session_hash = ? AND revoked_at IS NULL
+                              AND revision = ? AND idle_expires_at = ?
+                              AND expires_at > ? AND idle_expires_at > ?
+                            RETURNING revision
+                            """
+                        )
+                        .bind(
+                            ciphertext.hex(), nonce.hex(), key_version, session_hash,
+                            session.revision, idle_expires_at, now, now,
+                        )
+                        .first()
+                    )
+                    if updated is None:
+                        return jsonify({"error": "session key migration probe conflicted"}), 503
+                    session.revision = session_interface._row_integer(
+                        updated, "revision", minimum=1
+                    )
+                    session.modified = False
+                except Exception as exc:
+                    return jsonify({
+                        "error": "session key migration probe failed",
+                        "exception_type": type(exc).__name__,
+                    }), 503
+                return jsonify({"downgraded": True, "key_version": key_version})
+
+            @app.get("/__spike/wsgi-session/key-version")
+            def read_wsgi_session_key_version_probe():
+                """Expose only the stored key version for the local migration test."""
+                sid = request.cookies.get(
+                    app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
+                )
+                if not isinstance(sid, str) or len(sid) != 43:
+                    return jsonify({"error": "missing session cookie"}), 400
+                row = run_sync(
+                    _db()
+                    .prepare(
+                        """
+                        SELECT key_version FROM spike_flask_sessions
+                        WHERE session_hash = ? AND revoked_at IS NULL
+                        LIMIT 1
+                        """
+                    )
+                    .bind(session_interface._digest(sid))
+                    .first()
+                )
+                if row is None:
+                    return jsonify({"error": "session not found"}), 404
+                return jsonify({
+                    "key_version": session_interface._row_value(row, "key_version")
+                })
 
             @app.post("/__spike/wsgi-session/write")
             def write_wsgi_session_probe():
