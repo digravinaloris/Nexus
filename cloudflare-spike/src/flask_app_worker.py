@@ -285,6 +285,18 @@ class _LazyFlaskWSGI:
                     )
                     .run()
                 )
+                # Align Flask's request session with the seeded D1 record so
+                # save_session does not create a second, unrelated session.
+                session.sid = sid
+                session.new = False
+                session.created_at = now
+                session.expires_at = expires_at
+                session.idle_expires_at = idle_expires_at
+                session.revision = 0
+                session.clear()
+                session.update({"wsgi_roundtrip_probe": "persisted-in-d1"})
+                session.modified = False
+
                 response = jsonify({"seeded": True, "key_version": key_version})
                 response.set_cookie(
                     app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session"),
