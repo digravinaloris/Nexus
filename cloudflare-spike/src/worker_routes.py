@@ -63,6 +63,8 @@ WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
     "write_wsgi_oauth_state_probe",
     "consume_wsgi_oauth_state_probe",
     "read_wsgi_session_probe",
+    "downgrade_wsgi_session_key_probe",
+    "read_wsgi_session_key_version_probe",
     "rotate_wsgi_session_probe",
     "revoke_wsgi_session_probe",
     "expire_wsgi_idle_session_probe",
