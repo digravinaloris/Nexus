@@ -230,18 +230,9 @@ def main():
 
     # Seed a real V1-encrypted D1 record. The next session open must
     # decrypt with V1, re-encrypt with active V2, and CAS-update the stored row.
-    legacy_seed = Request(
-        f"{BASE_URL}/__spike/wsgi-session/seed-legacy-key", method="POST"
+    legacy_seed_status, legacy_seed_headers, legacy_seed_body = call(
+        "/__spike/wsgi-session/seed-legacy-key", method="POST"
     )
-    try:
-        with urlopen(legacy_seed, timeout=15) as response:
-            legacy_seed_status, legacy_seed_headers, legacy_seed_body = (
-                response.status, response.headers, response.read()
-            )
-    except HTTPError as error:
-        legacy_seed_status, legacy_seed_headers, legacy_seed_body = (
-            error.code, error.headers, error.read()
-        )
     require(
         legacy_seed_status == 200
         and json.loads(legacy_seed_body.decode("utf-8")) == {
@@ -255,15 +246,9 @@ def main():
     legacy_morsel = next(iter(legacy_cookie.values()))
     legacy_cookie_header = f"{legacy_morsel.key}={legacy_morsel.value}"
 
-    legacy_read = Request(
-        f"{BASE_URL}/__spike/wsgi-session/read",
-        headers={"Cookie": legacy_cookie_header},
+    legacy_read_status, _, legacy_read_body = call(
+        "/__spike/wsgi-session/read", headers={"Cookie": legacy_cookie_header}
     )
-    try:
-        with urlopen(legacy_read, timeout=15) as response:
-            legacy_read_status, legacy_read_body = response.status, response.read()
-    except HTTPError as error:
-        legacy_read_status, legacy_read_body = error.code, error.read()
     require(
         legacy_read_status == 200
         and json.loads(legacy_read_body.decode("utf-8")) == {
@@ -272,15 +257,10 @@ def main():
         "Worker could not open a session encrypted with the previous key",
     )
 
-    migrated_version = Request(
-        f"{BASE_URL}/__spike/wsgi-session/key-version",
+    migrated_status, _, migrated_body = call(
+        "/__spike/wsgi-session/key-version",
         headers={"Cookie": legacy_cookie_header},
     )
-    try:
-        with urlopen(migrated_version, timeout=15) as response:
-            migrated_status, migrated_body = response.status, response.read()
-    except HTTPError as error:
-        migrated_status, migrated_body = error.code, error.read()
     require(
         migrated_status == 200
         and json.loads(migrated_body.decode("utf-8")) == {"key_version": 2},
