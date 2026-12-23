@@ -198,11 +198,15 @@ def appeal_form_submit(token):
             ban_reason=appeal["ban_reason"] or "No reason provided",
         )
 
-    result = service.public_submit_appeal(
-        token,
-        appeal_text,
-        datetime.datetime.now(datetime.timezone.utc),
-    )
+    try:
+        result = service.public_submit_appeal(
+            token,
+            appeal_text,
+            datetime.datetime.now(datetime.timezone.utc),
+        )
+    except Exception:
+        current_app.logger.warning("Public appeal submission unavailable")
+        return "Service temporarily unavailable", 503
     if result is None:
         return render_template("appeal_invalid.html"), 404
     if not result["submitted"]:

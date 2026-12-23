@@ -495,15 +495,14 @@ def test_appeal_submit_failure_logs_no_transport_details(env, monkeypatch, caplo
     from types import SimpleNamespace
 
     service = SimpleNamespace(
-        api_get_appeal=lambda _token: {
+        public_appeal_form_snapshot=lambda _token: {
             "status": "pending",
             "guild_id": str(GUILD),
             "case_id": 12,
             "ban_reason": "test",
         },
         guild_name=lambda _guild_id: "Test Guild",
-        public_submit_ban_appeal=lambda *_args: True,
-        api_post_appeal_for_review=lambda *_args: (_ for _ in ()).throw(
+        public_submit_appeal=lambda *_args: (_ for _ in ()).throw(
             RuntimeError("private transport response must not be logged")
         ),
     )
@@ -514,9 +513,10 @@ def test_appeal_submit_failure_logs_no_transport_details(env, monkeypatch, caplo
         data=_csrf_data(env, appeal_text="Please review this case."),
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 503
+    assert "private transport response" not in response.get_data(as_text=True)
     assert "private transport response" not in caplog.text
-    assert "Appeal review delivery failed" in caplog.text
+    assert "Public appeal submission unavailable" in caplog.text
 
 
 def test_appeal_submit_validates_saves_and_posts_for_review(env):
