@@ -5,6 +5,8 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 
 from __future__ import annotations
 
+import json
+import secrets
 import sys
 import time
 import traceback
@@ -16,6 +18,7 @@ from workers import wsgi
 
 from bot_service_client import CloudflareFetchBotService
 from oauth_fetch_transport import CloudflareFetchOAuthTransport
+from crypto import aes_gcm_encrypt
 from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
 from worker_routes import install_worker_route_gate
@@ -241,6 +244,84 @@ class _LazyFlaskWSGI:
                 if guilds is None:
                     return jsonify({"error": "Unable to verify Discord server permissions"}), 503
                 return jsonify({"guild_ids": [guild["id"] for guild in guilds]})
+
+            @app.post("/__spike/wsgi-session/seed-legacy-key")
+            def seed_legacy_key_session_probe():
+                """Create a real D1 record encrypted with V1 for migration smoke tests."""
+                if session_interface.active_key_version <= 1:
+                    return jsonify({"error": "active key version must be newer than V1"}), 500
+                sid = secrets.token_urlsafe(32)
+                now = int(time.time())
+                expires_at = now + session_interface.absolute_timeout
+                idle_expires_at = min(expires_at, now + session_interface.idle_timeout)
+                session_hash = session_interface._digest(sid)
+                key_version = 1
+                nonce = secrets.token_bytes(12)
+                plaintext = json.dumps(
+                    {"wsgi_roundtrip_probe": "persisted-in-d1"},
+                    separators=(",", ":"), ensure_ascii=True, allow_nan=False,
+                ).encode("utf-8")
+                ciphertext = aes_gcm_encrypt(
+                    session_interface._key_for_version(key_version),
+                    nonce,
+                    plaintext,
+                    session_interface._aad(
+                        session_hash, key_version, now, expires_at, idle_expires_at
+                    ),
+                )
+                run_sync(
+                    _db()
+                    .prepare(
+                        """
+                        INSERT INTO spike_flask_sessions
+                            (session_hash, ciphertext_hex, nonce_hex, key_version,
+                             created_at, expires_at, idle_expires_at, revision)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                        """
+                    )
+                    .bind(
+                        session_hash, ciphertext.hex(), nonce.hex(), key_version,
+                        now, expires_at, idle_expires_at,
+                    )
+                    .run()
+                )
+                response = jsonify({"seeded": True, "key_version": key_version})
+                response.set_cookie(
+                    app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session"),
+                    sid,
+                    max_age=expires_at - now,
+                    httponly=True,
+                    secure=True,
+                    samesite="Lax",
+                    path="/",
+                )
+                return response
+
+            @app.get("/__spike/wsgi-session/key-version")
+            def read_wsgi_session_key_version_probe():
+                """Expose only the stored key version for the local migration test."""
+                sid = request.cookies.get(
+                    app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session")
+                )
+                if not isinstance(sid, str) or len(sid) != 43:
+                    return jsonify({"error": "missing session cookie"}), 400
+                row = run_sync(
+                    _db()
+                    .prepare(
+                        """
+                        SELECT key_version FROM spike_flask_sessions
+                        WHERE session_hash = ? AND revoked_at IS NULL
+                        LIMIT 1
+                        """
+                    )
+                    .bind(session_interface._digest(sid))
+                    .first()
+                )
+                if row is None:
+                    return jsonify({"error": "session not found"}), 404
+                return jsonify({
+                    "key_version": session_interface._row_value(row, "key_version")
+                })
 
             @app.post("/__spike/wsgi-session/write")
             def write_wsgi_session_probe():
