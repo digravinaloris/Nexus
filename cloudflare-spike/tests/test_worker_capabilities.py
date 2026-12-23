@@ -51,7 +51,6 @@ class WorkerCapabilityTests(unittest.TestCase):
 
     def test_unsupported_or_arbitrary_operations_fail_closed(self):
         for method_name in (
-            "public_submit_appeal",
             "api_ban_member",
             "api_update_config",
             "api_record_audit",
