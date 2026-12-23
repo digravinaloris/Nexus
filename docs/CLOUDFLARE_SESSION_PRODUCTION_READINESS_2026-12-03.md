@@ -67,7 +67,7 @@ A production implementation must preserve all of the following.
 | App factory enforcement | Tests prove the Cloudflare app cannot start with Flask's default client-side session interface or incomplete hooks/capabilities | Guard exists; retain and test negative cases |
 | Cookie contract | Runtime tests inspect exact cookie name/attributes and reject alternate/domain-scoped cookies | Partially covered by spike; verify on actual Worker runtime |
 | Encryption | Known-answer/round-trip tests, nonce uniqueness checks, tamper/AAD/wrong-key rejection, payload size and parser rejection | Spike tests exist; complete runtime evidence |
-| Key rotation | Two-key read/write/retirement lifecycle and emergency invalidation tests | Not demonstrated by current spike |
+| Key rotation | Two-key read/write/retirement lifecycle and emergency invalidation tests | Adapter-level old-key re-encryption and fail-closed cases are unit-tested; actual Worker/D1 secret lifecycle and emergency invalidation remain unverified |
 | Expiry | Idle and absolute expiry boundaries, clock skew policy, and cleanup retention tests | Core paths exist; operational policy not finalized |
 | Concurrency | Parallel callback/state-consumption, session refresh, logout-vs-refresh, and rotation race tests | CAS primitives exist; real D1 concurrency evidence required |
 | Failure behavior | D1 outage, malformed/missing key, crypto error, partial/ambiguous batch, and response no-store tests | Some fail-closed paths exist; full fault matrix missing |
@@ -79,7 +79,7 @@ A production implementation must preserve all of the following.
 
 1. Keep the existing bot-host Flask session behavior and production traffic unchanged.
 2. Build a disposable non-production D1 environment only after its schema, binding ownership, and secrets handling are reviewed and explicitly authorized.
-3. Add deterministic tests for key rotation, concurrent callbacks, race conditions, and all storage/crypto failure modes.
+3. Extend the existing adapter-level key-rotation and CAS tests with actual Worker/D1 concurrency, callback races, and storage/crypto failure-mode evidence.
 4. Run the real staged Flask app through the Cloudflare Worker runtime with disposable OAuth responses and test-only data.
 5. Verify the cookie, redirect, CSRF, route gate, security headers, cache controls, and session lifecycle end to end.
 6. Review operational readiness (backup/restore, retention, cleanup, monitoring, rate limits, incident response, key compromise).
@@ -103,3 +103,29 @@ This readiness contract does not:
 - `cloudflare-spike/src/flask_app_worker.py` — isolated staged Flask Worker wiring.
 - `cloudflare-spike/migrations/0001_create_flask_sessions.sql` — local/CI-only spike schema.
 - `cloudflare-spike/wrangler.flask.jsonc` — placeholder D1 binding; not production configuration.
+
+
+## Follow-up verification (2026-12-23 — main `adc6213632e8d45b7220a6aad1d512e3a6b1a3f5`)
+
+The isolated adapter now has explicit key-version migration tests in
+`cloudflare-spike/tests/test_session_key_rotation.py`. They verify:
+
+- A session encrypted with an older key can be decrypted with that version and
+  re-encrypted with the active key version during a successful session open.
+- An unavailable retired key fails closed without rewriting the stored row.
+- A missing active key fails closed without rewriting an old-key session.
+- A compare-and-swap conflict during migration fails closed.
+- An active-key encryption failure does not rewrite the previous session.
+
+These are adapter-level CPython tests with mocked D1 statements and mocked
+cryptographic calls. They establish the intended key-version migration control
+flow, but **do not** prove the real Worker Web Crypto/D1 runtime, actual secret
+binding rotation, key retirement timing, or emergency compromise invalidation.
+The key-rotation production gate therefore remains open.
+
+The standalone Nexus Utils service also now has a dedicated CI integration
+workflow that exercises real MongoDB persistence. That evidence is unrelated
+to Cloudflare D1 session readiness and must not be used to close the D1 gate.
+
+No Cloudflare resource, D1 database, Worker secret, OAuth redirect, DNS record,
+production service, or traffic configuration was changed.
