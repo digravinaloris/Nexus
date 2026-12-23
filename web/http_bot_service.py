@@ -101,6 +101,7 @@ class SignedHttpBotService(BotService):
             "api_warnlist_snapshot": 1,
             "api_authenticate_key": (1, 2),
             "public_appeal_form_snapshot": 1,
+            "public_submit_appeal": 3,
             "verify_challenge_form_snapshot": 1,
             "api_rest_config_snapshot": 1,
             "dashboard_config_snapshot": 1,
@@ -130,6 +131,22 @@ class SignedHttpBotService(BotService):
         )
         if not valid_count:
             raise ValueError("Invalid internal BotService arguments")
+        if method == "public_submit_appeal":
+            if (
+                not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
+                or not isinstance(args[1], str) or not args[1].strip()
+                or len(args[1]) > 1000
+                or not isinstance(args[2], str) or not 1 <= len(args[2]) <= 40
+            ):
+                raise ValueError("Invalid public appeal submission arguments")
+            try:
+                stamp = datetime.datetime.fromisoformat(args[2].replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError("Invalid public appeal submission timestamp") from exc
+            if stamp.tzinfo is None or stamp.utcoffset() != datetime.timedelta(0):
+                raise ValueError("Invalid public appeal submission timestamp")
         if method == "dashboard_audit_export_records" and not self._valid_guild_id(args[0]):
             raise ValueError("Invalid dashboard audit export arguments")
         if method == "dashboard_template_snapshot" and (
@@ -842,6 +859,31 @@ class SignedHttpBotService(BotService):
         ):
             raise ValueError("Invalid public appeal form token")
         return self._dispatch_snapshot("public_appeal_form_snapshot", (token,))
+
+    def public_submit_appeal(self, token: str, appeal_text: str, submitted_at):
+        if (
+            not isinstance(submitted_at, datetime.datetime)
+            or submitted_at.tzinfo is None
+            or submitted_at.utcoffset() != datetime.timedelta(0)
+        ):
+            raise ValueError("Invalid public appeal submission timestamp")
+        stamp = submitted_at.isoformat()
+        result = self._dispatch_snapshot(
+            "public_submit_appeal", (token, appeal_text, stamp)
+        )
+        if result is None:
+            return None
+        if (
+            not isinstance(result, dict)
+            or set(result) != {"submitted", "case_id"}
+            or not isinstance(result.get("submitted"), bool)
+            or type(result.get("case_id")) is not int
+            or not 1 <= result["case_id"] <= (2**63 - 1)
+        ):
+            raise BotServiceTransportError(
+                "Internal BotService returned an invalid public appeal submission result"
+            )
+        return result
 
     def verify_challenge_form_snapshot(self, token: str):
         if (

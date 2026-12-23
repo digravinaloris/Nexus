@@ -221,6 +221,24 @@ class CloudflareFetchBotService:
                 or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
             ):
                 raise ValueError("Invalid public appeal form snapshot arguments")
+        elif method == "public_submit_appeal":
+            if (
+                expected_type != (dict, type(None))
+                or len(args) != 3
+                or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
+                or not isinstance(args[1], str) or not args[1].strip()
+                or len(args[1]) > 1000
+                or not isinstance(args[2], str) or not 1 <= len(args[2]) <= 40
+            ):
+                raise ValueError("Invalid public appeal submission arguments")
+            try:
+                stamp = datetime.datetime.fromisoformat(args[2].replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError("Invalid public appeal submission timestamp") from exc
+            if stamp.tzinfo is None or stamp.utcoffset() != datetime.timedelta(0):
+                raise ValueError("Invalid public appeal submission timestamp")
         elif method == "verify_challenge_form_snapshot":
             if (
                 expected_type != (dict, type(None))
@@ -1219,6 +1237,29 @@ class CloudflareFetchBotService:
         ):
             raise ValueError("Invalid public appeal form token")
         return self._dispatch("public_appeal_form_snapshot", [token], (dict, type(None)))
+
+    def public_submit_appeal(self, token: str, appeal_text: str, submitted_at) -> dict | None:
+        if (
+            not isinstance(submitted_at, datetime.datetime)
+            or submitted_at.tzinfo is None
+            or submitted_at.utcoffset() != datetime.timedelta(0)
+        ):
+            raise ValueError("Invalid public appeal submission timestamp")
+        stamp = submitted_at.isoformat()
+        result = self._dispatch(
+            "public_submit_appeal", [token, appeal_text, stamp], (dict, type(None))
+        )
+        if result is None:
+            return None
+        if (
+            not isinstance(result, dict)
+            or set(result) != {"submitted", "case_id"}
+            or not isinstance(result.get("submitted"), bool)
+            or type(result.get("case_id")) is not int
+            or not 1 <= result["case_id"] <= (2**63 - 1)
+        ):
+            raise CloudflareBotServiceError("BotService returned an invalid appeal submission result")
+        return result
 
     def verify_challenge_form_snapshot(self, token: str) -> dict | None:
         if (
