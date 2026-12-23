@@ -759,6 +759,69 @@ class InProcessBotService(BotService):
     def public_submit_ban_appeal(self, token: str, appeal_text: str, submitted_at) -> bool:
         return submit_ban_appeal(token, appeal_text, submitted_at)
 
+    def public_submit_appeal(self, token: str, appeal_text: str, submitted_at) -> Optional[Dict[str, object]]:
+        """Submit from the authoritative bot-host record and notify only once."""
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid public appeal submission token")
+        if not isinstance(appeal_text, str):
+            raise ValueError("Invalid public appeal text")
+        appeal_text = appeal_text.strip()
+        if not appeal_text or len(appeal_text) > 1000:
+            raise ValueError("Invalid public appeal text")
+        if (
+            not isinstance(submitted_at, datetime.datetime)
+            or submitted_at.tzinfo is None
+            or submitted_at.utcoffset() != datetime.timedelta(0)
+        ):
+            raise ValueError("Invalid public appeal submission timestamp")
+
+        appeal = get_ban_appeal(token)
+        if appeal is None:
+            return None
+        if not isinstance(appeal, dict):
+            raise ValueError("Malformed public appeal record")
+        guild_id = appeal.get("guild_id")
+        case_id = appeal.get("case_id")
+        user_id = appeal.get("user_id")
+        user_name = appeal.get("user_name")
+        ban_reason = appeal.get("ban_reason", "")
+        sanction_type = appeal.get("sanction_type", "ban")
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 1 <= int(guild_id) <= (2**64 - 1)
+            or type(case_id) is not int or not 1 <= case_id <= (2**63 - 1)
+            or not isinstance(user_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", user_id) is None
+            or not isinstance(user_name, str) or not 1 <= len(user_name) <= 100
+            or not isinstance(ban_reason, str) or len(ban_reason) > 1000
+            or not isinstance(sanction_type, str) or not 1 <= len(sanction_type) <= 32
+        ):
+            raise ValueError("Malformed public appeal record")
+
+        if appeal.get("status") != "pending":
+            return {"submitted": False, "case_id": case_id}
+        if not submit_ban_appeal(token, appeal_text, submitted_at):
+            return {"submitted": False, "case_id": case_id}
+
+        bot = core.bot
+        if bot is not None and bot.is_ready():
+            guild = bot.get_guild(int(guild_id))
+            if guild is not None:
+                try:
+                    run_coroutine(post_appeal_for_review(guild, appeal, appeal_text))
+                except Exception as exc:
+                    # Notification is best-effort; never expose provider details.
+                    print(
+                        f"[APPEAL] Review notification failed ({type(exc).__name__})",
+                        flush=True,
+                    )
+        return {"submitted": True, "case_id": case_id}
+
     def verify_get_valid_challenge(self, token: str) -> Optional[Dict[str, object]]:
         return get_valid_challenge(token)
 
