@@ -67,7 +67,7 @@ A production implementation must preserve all of the following.
 | App factory enforcement | Tests prove the Cloudflare app cannot start with Flask's default client-side session interface or incomplete hooks/capabilities | Guard exists; retain and test negative cases |
 | Cookie contract | Runtime tests inspect exact cookie name/attributes and reject alternate/domain-scoped cookies | Partially covered by spike; verify on actual Worker runtime |
 | Encryption | Known-answer/round-trip tests, nonce uniqueness checks, tamper/AAD/wrong-key rejection, payload size and parser rejection | Spike tests exist; complete runtime evidence |
-| Key rotation | Two-key read/write/retirement lifecycle and emergency invalidation tests | Adapter-level old-key re-encryption and fail-closed cases are unit-tested; actual Worker/D1 secret lifecycle and emergency invalidation remain unverified |
+| Key rotation | Two-key read/write/retirement lifecycle and emergency invalidation tests | Adapter tests and local Worker/D1 V1→V2 re-encryption smoke pass; production secret lifecycle, retirement timing, and emergency invalidation remain unverified |
 | Expiry | Idle and absolute expiry boundaries, clock skew policy, and cleanup retention tests | Core paths exist; operational policy not finalized |
 | Concurrency | Parallel callback/state-consumption, session refresh, logout-vs-refresh, and rotation race tests | CAS primitives exist; real D1 concurrency evidence required |
 | Failure behavior | D1 outage, malformed/missing key, crypto error, partial/ambiguous batch, and response no-store tests | Some fail-closed paths exist; full fault matrix missing |
@@ -105,7 +105,7 @@ This readiness contract does not:
 - `cloudflare-spike/wrangler.flask.jsonc` — placeholder D1 binding; not production configuration.
 
 
-## Follow-up verification (2026-12-23 — main `adc6213632e8d45b7220a6aad1d512e3a6b1a3f5`)
+## Follow-up verification (2026-12-23 — main `6431451ad05af281e96c18b20b36989c7767e666`)
 
 The isolated adapter now has explicit key-version migration tests in
 `cloudflare-spike/tests/test_session_key_rotation.py`. They verify:
@@ -117,15 +117,24 @@ The isolated adapter now has explicit key-version migration tests in
 - A compare-and-swap conflict during migration fails closed.
 - An active-key encryption failure does not rewrite the previous session.
 
-These are adapter-level CPython tests with mocked D1 statements and mocked
-cryptographic calls. They establish the intended key-version migration control
-flow, but **do not** prove the real Worker Web Crypto/D1 runtime, actual secret
-binding rotation, key retirement timing, or emergency compromise invalidation.
-The key-rotation production gate therefore remains open.
+The adapter-level CPython tests use mocked D1 statements and mocked
+cryptographic calls. PR #740 adds a separate local Worker WSGI smoke test that
+downgrades an existing session row to V1, reopens it through the real D1-backed
+session interface, and verifies that the persisted row is rewritten with active
+key version V2. This exercises the local Worker Web Crypto implementation and
+ephemeral D1 binding with generated CI keys.
 
-The standalone Nexus Utils service also now has a dedicated CI integration
+This is stronger runtime evidence, but it does **not** prove a deployed Worker
+environment, production secret binding rotation, old-key retirement timing,
+backup/recovery, or emergency compromise invalidation. The key-rotation
+production gate therefore remains open.
+
+The standalone Nexus Utils service also has a dedicated CI integration
 workflow that exercises real MongoDB persistence. That evidence is unrelated
 to Cloudflare D1 session readiness and must not be used to close the D1 gate.
+
+PR #740 adds the separate local Worker/D1 key-version migration smoke described
+above; it does not provision or modify any Cloudflare production resource.
 
 No Cloudflare resource, D1 database, Worker secret, OAuth redirect, DNS record,
 production service, or traffic configuration was changed.
