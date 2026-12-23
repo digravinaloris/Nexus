@@ -7,7 +7,7 @@ from services import welcome
 
 
 def make_member():
-    guild = SimpleNamespace(name="Example Server", member_count=12)
+    guild = SimpleNamespace(id=456, name="Example Server", member_count=12)
     return SimpleNamespace(
         mention="<@123>",
         display_name="Loris",
