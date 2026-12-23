@@ -93,3 +93,23 @@ The remote result should be an exact minimal DTO containing only the public case
 - `web/in_process_bot_service.py`: current in-process adapter.
 - `web/http_bot_service.py`: signed HTTP adapter.
 - `cloudflare-spike/src/bot_service_client.py` and `cloudflare-spike/src/worker_capabilities.py`: isolated Fetch adapter and explicit allowlist.
+
+## Follow-up verification (2026-12-23 — main `90e7514e402a7179f30764c5a58d4448ad26008e`)
+
+The route-to-service scan was rerun against the current `main` after PRs #744 and #745. This follow-up supersedes the earlier counts and route-used method list above; the historical baseline is retained for traceability.
+
+- Registered route-module method counts: `web/auth.py` 5, `web/account.py` 13, `web/dashboard.py` 30, `web/public.py` 13, `web/verify.py` 6, and `web/github_webhook.py` 1.
+- The current union contains **60 unique route-used BotService operations**.
+- `BotService` declares 95 operations. The in-process adapter remains the production adapter and implements the current interface.
+- `SignedHttpBotService` implements 39 interface operations, including 26 of the 60 route-used operations.
+- `CloudflareFetchBotService` implements 38 interface operations, including 24 of the 60 route-used operations.
+- The Worker capability allowlist contains 38 entries and matches the Fetch client's supported operation names; 24 of the 60 route-used operations are both implemented by Fetch and allowlisted.
+- The public appeal POST route now calls only the bounded `public_submit_appeal` operation after rendering from `public_appeal_form_snapshot`. It no longer calls `api_get_appeal`, `public_submit_ban_appeal`, or `api_post_appeal_for_review` from the route. The authoritative record lookup, atomic pending-to-submitted transition, and best-effort review notification remain on the bot host.
+
+### Remaining Worker route-used operations
+
+The following 36 route-used operations remain outside the Worker capability allowlist:
+
+`account_complete_pending_google_link`, `account_consume_pending_google_login`, `account_create_pending_google_link`, `account_create_pending_google_login`, `account_google_link_status`, `account_pending_google_code_verifier`, `account_pending_google_discord_user_id`, `account_pending_google_login_code_verifier`, `account_pending_google_login_nonce_digest`, `account_pending_google_nonce_digest`, `account_refresh_discord_credentials`, `account_resolve_google_identity`, `account_unlink_google_for_discord_user`, `api_accept_appeal`, `api_claim_appeal_by_case`, `api_grant_verified`, `api_handle_github_release`, `api_log_dashboard_action`, `api_notify_appeal_result`, `api_record_audit`, `api_release_appeal_claim_by_case`, `api_resolve_appeal_by_case`, `api_update_config`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
+
+This is name-level coverage only. It does not establish behavioral parity, session binding, guild authorization, or production readiness. Keep the Worker isolated and default-deny; do not expose these remaining operations as generic forwards. Each future slice still needs its own authorization, DTO, replay/idempotency, rate-limit, error, and regression review.
