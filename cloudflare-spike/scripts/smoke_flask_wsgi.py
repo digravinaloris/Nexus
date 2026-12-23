@@ -228,24 +228,22 @@ def main():
             {"value": "persisted-in-d1", "persisted": True},
             "Real Flask WSGI did not recover session state from D1 on a subsequent request")
 
-    # Seed a real V1-encrypted D1 record. The next session open must
-    # decrypt with V1, re-encrypt with active V2, and CAS-update the stored row.
-    legacy_seed_status, legacy_seed_headers, legacy_seed_body = call(
-        "/__spike/wsgi-session/seed-legacy-key", method="POST"
+    # Downgrade the existing real D1 session to V1, then open it again.
+    # The next open must decrypt with V1 and CAS-re-encrypt the row with active V2.
+    legacy_status, _, legacy_body = call(
+        "/__spike/wsgi-session/downgrade-key-v1",
+        method="POST",
+        headers={"Cookie": f"{morsel.key}={morsel.value}"},
     )
     require(
-        legacy_seed_status == 200
-        and json.loads(legacy_seed_body.decode("utf-8")) == {
-            "seeded": True, "key_version": 1
+        legacy_status == 200
+        and json.loads(legacy_body.decode("utf-8")) == {
+            "downgraded": True, "key_version": 1
         },
-        "Could not seed a V1-encrypted D1 session for key migration",
+        "Could not re-encrypt the existing D1 session with legacy V1",
     )
-    legacy_cookie = SimpleCookie()
-    legacy_cookie.load(legacy_seed_headers.get("Set-Cookie", ""))
-    require(len(legacy_cookie) == 1, "Legacy-key seed did not issue one session cookie")
-    legacy_morsel = next(iter(legacy_cookie.values()))
-    legacy_cookie_header = f"{legacy_morsel.key}={legacy_morsel.value}"
 
+    legacy_cookie_header = f"{morsel.key}={morsel.value}"
     legacy_read_status, _, legacy_read_body = call(
         "/__spike/wsgi-session/read", headers={"Cookie": legacy_cookie_header}
     )

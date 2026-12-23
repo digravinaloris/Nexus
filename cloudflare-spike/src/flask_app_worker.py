@@ -245,69 +245,60 @@ class _LazyFlaskWSGI:
                     return jsonify({"error": "Unable to verify Discord server permissions"}), 503
                 return jsonify({"guild_ids": [guild["id"] for guild in guilds]})
 
-            @app.post("/__spike/wsgi-session/seed-legacy-key")
-            def seed_legacy_key_session_probe():
-                """Create a real D1 record encrypted with V1 for migration smoke tests."""
-                if session_interface.active_key_version <= 1:
-                    return jsonify({"error": "active key version must be newer than V1"}), 500
-                sid = secrets.token_urlsafe(32)
-                now = int(time.time())
-                expires_at = now + session_interface.absolute_timeout
-                idle_expires_at = min(expires_at, now + session_interface.idle_timeout)
-                session_hash = session_interface._digest(sid)
-                key_version = 1
-                nonce = secrets.token_bytes(12)
-                plaintext = json.dumps(
-                    {"wsgi_roundtrip_probe": "persisted-in-d1"},
-                    separators=(",", ":"), ensure_ascii=True, allow_nan=False,
-                ).encode("utf-8")
-                ciphertext = aes_gcm_encrypt(
-                    session_interface._key_for_version(key_version),
-                    nonce,
-                    plaintext,
-                    session_interface._aad(
-                        session_hash, key_version, now, expires_at, idle_expires_at
-                    ),
-                )
-                run_sync(
-                    _db()
-                    .prepare(
-                        """
-                        INSERT INTO spike_flask_sessions
-                            (session_hash, ciphertext_hex, nonce_hex, key_version,
-                             created_at, expires_at, idle_expires_at, revision)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
-                        """
+            @app.post("/__spike/wsgi-session/downgrade-key-v1")
+            def downgrade_wsgi_session_key_probe():
+                """Re-encrypt the current test session with V1 to exercise real migration."""
+                if session_interface.active_key_version <= 1 or session.new or not session:
+                    return jsonify({"error": "an existing session and newer active key are required"}), 400
+                try:
+                    now = int(time.time())
+                    session_hash = session_interface._digest(session.sid)
+                    created_at = session.created_at
+                    expires_at = session.expires_at
+                    idle_expires_at = session.idle_expires_at
+                    key_version = 1
+                    nonce = secrets.token_bytes(12)
+                    plaintext = json.dumps(
+                        dict(session), separators=(",", ":"), ensure_ascii=True,
+                        allow_nan=False,
+                    ).encode("utf-8")
+                    ciphertext = aes_gcm_encrypt(
+                        session_interface._key_for_version(key_version),
+                        nonce,
+                        plaintext,
+                        session_interface._aad(
+                            session_hash, key_version, created_at, expires_at,
+                            idle_expires_at,
+                        ),
                     )
-                    .bind(
-                        session_hash, ciphertext.hex(), nonce.hex(), key_version,
-                        now, expires_at, idle_expires_at,
+                    updated = run_sync(
+                        _db()
+                        .prepare(
+                            """
+                            UPDATE spike_flask_sessions
+                            SET ciphertext_hex = ?, nonce_hex = ?, key_version = ?,
+                                revision = revision + 1
+                            WHERE session_hash = ? AND revoked_at IS NULL
+                              AND revision = ? AND idle_expires_at = ?
+                              AND expires_at > ? AND idle_expires_at > ?
+                            RETURNING revision
+                            """
+                        )
+                        .bind(
+                            ciphertext.hex(), nonce.hex(), key_version, session_hash,
+                            session.revision, idle_expires_at, now, now,
+                        )
+                        .first()
                     )
-                    .run()
-                )
-                # Align Flask's request session with the seeded D1 record so
-                # save_session does not create a second, unrelated session.
-                session.sid = sid
-                session.new = False
-                session.created_at = now
-                session.expires_at = expires_at
-                session.idle_expires_at = idle_expires_at
-                session.revision = 0
-                session.clear()
-                session.update({"wsgi_roundtrip_probe": "persisted-in-d1"})
-                session.modified = False
-
-                response = jsonify({"seeded": True, "key_version": key_version})
-                response.set_cookie(
-                    app.config.get("SESSION_COOKIE_NAME", "__Host-nexus_session"),
-                    sid,
-                    max_age=expires_at - now,
-                    httponly=True,
-                    secure=True,
-                    samesite="Lax",
-                    path="/",
-                )
-                return response
+                    if updated is None:
+                        return jsonify({"error": "session key migration probe conflicted"}), 503
+                    session.revision = session_interface._row_integer(
+                        updated, "revision", minimum=1
+                    )
+                    session.modified = False
+                except Exception:
+                    return jsonify({"error": "session key migration probe failed"}), 503
+                return jsonify({"downgraded": True, "key_version": key_version})
 
             @app.get("/__spike/wsgi-session/key-version")
             def read_wsgi_session_key_version_probe():
