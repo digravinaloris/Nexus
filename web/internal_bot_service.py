@@ -216,6 +216,27 @@ def create_internal_bot_service_blueprint(
                 or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "public_submit_appeal":
+            if (
+                len(args) != 3
+                or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
+                or not isinstance(args[1], str) or not args[1].strip()
+                or len(args[1]) > 1000
+                or not isinstance(args[2], str) or not 1 <= len(args[2]) <= 40
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            try:
+                submitted_at = datetime.fromisoformat(args[2].replace("Z", "+00:00"))
+            except ValueError:
+                return jsonify({"error": "unsupported internal operation"}), 403
+            if submitted_at.tzinfo is None or submitted_at.utcoffset() != timezone.utc.utcoffset(submitted_at):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (
+                getattr(service, method_name, None),
+                (args[0], args[1], submitted_at),
+            )
         elif method_name == "verify_challenge_form_snapshot":
             if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
                 or not 1 <= len(args[0]) <= 256
@@ -839,6 +860,15 @@ def create_internal_bot_service_blueprint(
                     ).encode("utf-8")
                 )
                 if serialized_size > 60 * 1024:
+                    return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "public_submit_appeal" and result is not None:
+                if (
+                    not isinstance(result, dict)
+                    or set(result) != {"submitted", "case_id"}
+                    or not isinstance(result.get("submitted"), bool)
+                    or type(result.get("case_id")) is not int
+                    or not 1 <= result["case_id"] <= (2**63 - 1)
+                ):
                     return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "api_guild_stats_snapshot" and result not in (None, {}):
                 count_fields = {

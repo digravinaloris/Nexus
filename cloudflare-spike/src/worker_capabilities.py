@@ -11,6 +11,7 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "health_snapshot",
     "public_status_snapshot",
     "public_appeal_form_snapshot",
+    "public_submit_appeal",
     "verify_challenge_form_snapshot",
     "public_global_lock_state",
     "is_guild_owner",
