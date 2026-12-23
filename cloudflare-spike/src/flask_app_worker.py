@@ -296,8 +296,11 @@ class _LazyFlaskWSGI:
                         updated, "revision", minimum=1
                     )
                     session.modified = False
-                except Exception:
-                    return jsonify({"error": "session key migration probe failed"}), 503
+                except Exception as exc:
+                    return jsonify({
+                        "error": "session key migration probe failed",
+                        "exception_type": type(exc).__name__,
+                    }), 503
                 return jsonify({"downgraded": True, "key_version": key_version})
 
             @app.get("/__spike/wsgi-session/key-version")

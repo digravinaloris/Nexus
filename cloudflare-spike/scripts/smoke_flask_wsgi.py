@@ -240,7 +240,8 @@ def main():
         and json.loads(legacy_body.decode("utf-8")) == {
             "downgraded": True, "key_version": 1
         },
-        "Could not re-encrypt the existing D1 session with legacy V1",
+        f"Could not re-encrypt the existing D1 session with legacy V1: "
+        f"HTTP {legacy_status} {legacy_body.decode('utf-8', errors='replace')}",
     )
 
     legacy_cookie_header = f"{morsel.key}={morsel.value}"
