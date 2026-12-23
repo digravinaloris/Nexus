@@ -166,10 +166,10 @@ async def grant_verified(guild, user_id):
             try:
                 await member.add_roles(extra_role, reason="Extra role after verification")
             except discord.HTTPException as e:
-                log_json("error", "verification_autorole_failed", guild_id=guild.id, user_id=user_id, role_id=extra_role.id, error=repr(e))
+                log_json("error", "verification_autorole_failed", guild_id=guild.id, user_id=user_id, role_id=extra_role.id, error_type=type(e).__name__)
 
     except discord.HTTPException as e:
-        log_json("error", "verification_role_update_failed", guild_id=guild.id, user_id=user_id, error=repr(e))
+        log_json("error", "verification_role_update_failed", guild_id=guild.id, user_id=user_id, error_type=type(e).__name__)
         return False, "I couldn't update your roles. Please contact a moderator."
     await _log_suspicious_signals(guild, member)
     return True, None
@@ -207,7 +207,7 @@ async def _log_suspicious_signals(guild, member):
         embed.add_field(name="Signals", value="\n".join(f"• {sig}" for sig in signals), inline=False)
         await _send_log_embed(guild, embed)
     except Exception as e:  # un log raté ne doit jamais empêcher la vérification
-        log_json("error", "verification_signal_log_failed", guild_id=guild.id, error=repr(e))
+        log_json("error", "verification_signal_log_failed", guild_id=guild.id, error_type=type(e).__name__)
 
 
 async def kick_unverified_members(guild, hours, now=None):
@@ -234,7 +234,7 @@ async def kick_unverified_members(guild, hours, now=None):
         try:
             await member.kick(reason=reason)
         except discord.HTTPException as e:
-            log_json("error", "unverified_kick_failed", guild_id=guild.id, user_id=member.id, error=repr(e))
+            log_json("error", "unverified_kick_failed", guild_id=guild.id, user_id=member.id, error_type=type(e).__name__)
             continue
         log_sanction(guild.id, member.id, "kick", reason, "automod")
         kicked.append(member)
@@ -245,7 +245,7 @@ async def kick_unverified_members(guild, hours, now=None):
             embed.add_field(name="Members", value=", ".join(f"<@{m.id}>" for m in kicked)[:1000], inline=False)
             await _send_log_embed(guild, embed)
         except Exception as e:
-            log_json("error", "unverified_kick_log_failed", guild_id=guild.id, error=repr(e))
+            log_json("error", "unverified_kick_log_failed", guild_id=guild.id, error_type=type(e).__name__)
     return kicked
 
 

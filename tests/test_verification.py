@@ -355,6 +355,116 @@ def test_turnstile_outage_logs_only_exception_type(vguild, keys, monkeypatch, ca
     assert "private-response-token" not in output
 
 
+def test_verification_role_update_logs_only_exception_type(vguild, monkeypatch, capsys):
+    sensitive_details = "Discord response included private token and request URL"
+    response = types.SimpleNamespace(status=500, reason=sensitive_details)
+
+    async def fail_remove_roles(*args, **kwargs):
+        raise discord.HTTPException(response, sensitive_details)
+
+    monkeypatch.setattr(vguild.vguild.member, "remove_roles", fail_remove_roles)
+    result = asyncio.run(verification.grant_verified(vguild.vguild, 7))
+
+    assert result[0] is False
+    output = capsys.readouterr().out
+    assert "verification_role_update_failed" in output
+    assert "HTTPException" in output
+    assert sensitive_details not in output
+    assert "private token" not in output
+
+
+def test_verification_autorole_failure_logs_only_exception_type(vguild, monkeypatch, capsys):
+    from config_store import update_config
+
+    update_config(GID, "verification_autorole_id", 902)
+    sensitive_details = "Discord response included private token and request URL"
+    response = types.SimpleNamespace(status=500, reason=sensitive_details)
+    original_add_roles = vguild.vguild.member.add_roles
+
+    async def fail_extra_role(role, reason=None):
+        if role.id == 902:
+            raise discord.HTTPException(response, sensitive_details)
+        await original_add_roles(role, reason=reason)
+
+    monkeypatch.setattr(vguild.vguild.member, "add_roles", fail_extra_role)
+    result = asyncio.run(verification.grant_verified(vguild.vguild, 7))
+
+    assert result == (True, None)
+    output = capsys.readouterr().out
+    assert "verification_autorole_failed" in output
+    assert "HTTPException" in output
+    assert sensitive_details not in output
+
+
+def test_verification_signal_log_failure_logs_only_exception_type(vguild, monkeypatch, capsys):
+    sensitive_details = "webhook URL https://discord.example/private?token=secret"
+
+    async def fail_signal_log(*args, **kwargs):
+        raise RuntimeError(sensitive_details)
+
+    monkeypatch.setattr(verification, "_send_log_embed", fail_signal_log)
+    member = types.SimpleNamespace(
+        id=7,
+        created_at=datetime.datetime.now(UTC),
+        avatar=None,
+    )
+    asyncio.run(verification._log_suspicious_signals(vguild.vguild, member))
+
+    output = capsys.readouterr().out
+    assert "verification_signal_log_failed" in output
+    assert "RuntimeError" in output
+    assert sensitive_details not in output
+    assert "token=secret" not in output
+
+
+def test_unverified_kick_failure_logs_only_exception_type(vguild, monkeypatch, capsys):
+    sensitive_details = "Discord response contained private request URL and token"
+    response = types.SimpleNamespace(status=500, reason=sensitive_details)
+    member = types.SimpleNamespace(
+        id=8,
+        bot=False,
+        joined_at=datetime.datetime.now(UTC) - datetime.timedelta(days=2),
+    )
+
+    async def fail_kick(reason=None):
+        raise discord.HTTPException(response, sensitive_details)
+
+    member.kick = fail_kick
+    vguild.vguild.unverified.members = [member]
+    asyncio.run(verification.kick_unverified_members(vguild.vguild, hours=1))
+
+    output = capsys.readouterr().out
+    assert "unverified_kick_failed" in output
+    assert "HTTPException" in output
+    assert sensitive_details not in output
+
+
+def test_unverified_kick_log_failure_logs_only_exception_type(vguild, monkeypatch, capsys):
+    sensitive_details = "webhook URL https://discord.example/private?token=secret"
+    member = types.SimpleNamespace(
+        id=8,
+        bot=False,
+        joined_at=datetime.datetime.now(UTC) - datetime.timedelta(days=2),
+    )
+
+    async def successful_kick(reason=None):
+        return None
+
+    async def fail_log(*args, **kwargs):
+        raise RuntimeError(sensitive_details)
+
+    member.kick = successful_kick
+    vguild.vguild.unverified.members = [member]
+    monkeypatch.setattr(verification, "_send_log_embed", fail_log)
+    asyncio.run(verification.kick_unverified_members(vguild.vguild, hours=1))
+
+    output = capsys.readouterr().out
+    assert "unverified_kick_log_failed" in output
+    assert "RuntimeError" in output
+    assert sensitive_details not in output
+    assert "token=secret" not in output
+
+
 def test_optional_autorole_is_added_after_verification(vguild):
     from config_store import update_config
     update_config(GID, "verification_autorole_id", 902)
