@@ -330,6 +330,31 @@ def test_cloudflare_outage_is_not_the_members_fault(vguild, keys, monkeypatch):
     assert vguild.vguild.member.calls == []  # échoue fermé
 
 
+def test_turnstile_outage_logs_only_exception_type(vguild, keys, monkeypatch, capsys):
+    sensitive_details = (
+        "https://challenges.cloudflare.com/siteverify?secret=private-secret "
+        "Authorization: Bearer private-token response=private-response"
+    )
+    fake_cloudflare(
+        monkeypatch,
+        exc=requests_module.ConnectionError(sensitive_details),
+    )
+
+    assert verification.check_turnstile("private-response-token") == (
+        False,
+        "service_unavailable",
+    )
+
+    output = capsys.readouterr().out
+    assert "turnstile_unreachable" in output
+    assert "ConnectionError" in output
+    assert "error_type" in output
+    assert sensitive_details not in output
+    assert "private-secret" not in output
+    assert "private-token" not in output
+    assert "private-response-token" not in output
+
+
 def test_optional_autorole_is_added_after_verification(vguild):
     from config_store import update_config
     update_config(GID, "verification_autorole_id", 902)

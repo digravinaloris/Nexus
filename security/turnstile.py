@@ -71,7 +71,13 @@ def check_turnstile(response_token, remote_ip=None, http_client=None, secret_key
         client = http_client if http_client is not None else importlib.import_module("requests")
         data = client.post(TURNSTILE_VERIFY_URL, data=payload, timeout=10).json()
     except Exception as exc:
-        log_json("error", "turnstile_unreachable", error=repr(exc))
+        # HTTP client exceptions can include request URLs, headers, or payloads.
+        # Keep the diagnostic useful without exposing provider or token data.
+        log_json(
+            "error",
+            "turnstile_unreachable",
+            error_type=type(exc).__name__,
+        )
         return False, "service_unavailable"
     if not isinstance(data, dict):
         log_json("error", "turnstile_invalid_response", response_type=type(data).__name__)
