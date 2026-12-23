@@ -1387,3 +1387,62 @@ def test_signed_dispatch_rejects_duplicate_json_object_keys(body):
     assert response.status_code == 400
     assert response.get_json() == {"error": "invalid internal request"}
     assert service.calls == []
+
+
+def test_signed_dispatch_accepts_bounded_public_appeal_submission():
+    client, service = _client()
+    calls = []
+    service.public_submit_appeal = lambda token, appeal_text, submitted_at: (
+        calls.append((token, appeal_text, submitted_at))
+        or {"submitted": True, "case_id": 42}
+    )
+    stamp = "2026-12-23T12:00:00+00:00"
+    body = _request_body({
+        "method": "public_submit_appeal",
+        "args": ["safe-token", "Please review", stamp],
+        "kwargs": {},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": {"submitted": True, "case_id": 42}}
+    assert calls == [(
+        "safe-token", "Please review",
+        datetime.datetime(2026, 12, 23, 12, 0, tzinfo=datetime.timezone.utc),
+    )]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["token", "text"], ["", "text", "2026-12-23T12:00:00+00:00"],
+    ["token with space", "text", "2026-12-23T12:00:00+00:00"],
+    ["token", "", "2026-12-23T12:00:00+00:00"],
+    ["token", "x" * 1001, "2026-12-23T12:00:00+00:00"],
+    ["token", "text", "not-a-date"],
+    ["token", "text", "2026-12-23T12:00:00"],
+])
+def test_signed_dispatch_rejects_invalid_public_appeal_submission_args(args):
+    client, service = _client()
+    service.public_submit_appeal = lambda *_args: pytest.fail("invalid operation must not dispatch")
+    body = _request_body({"method": "public_submit_appeal", "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"submitted": True, "case_id": True},
+    {"submitted": 1, "case_id": 42},
+    {"submitted": True, "case_id": 0},
+    {"submitted": True, "case_id": 42, "token": "leak"},
+])
+def test_signed_dispatch_fails_closed_for_invalid_public_appeal_submission_result(result):
+    client, service = _client()
+    service.public_submit_appeal = lambda *_args: result
+    body = _request_body({
+        "method": "public_submit_appeal",
+        "args": ["safe-token", "Please review", "2026-12-23T12:00:00+00:00"],
+        "kwargs": {},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "internal service unavailable"}

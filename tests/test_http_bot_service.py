@@ -1364,3 +1364,51 @@ def test_public_appeal_form_snapshot_rejects_malformed_remote_dto(result):
     session = FakeSession(response=FakeResponse(payload={"ok": True, "result": result}))
     with pytest.raises(BotServiceTransportError, match="public appeal form snapshot"):
         _client(session).public_appeal_form_snapshot("safe-token")
+
+
+def test_public_submit_appeal_uses_signed_transport_and_minimal_result():
+    result_value = {"submitted": True, "case_id": 42}
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": result_value}))
+    stamp = datetime.datetime(2026, 12, 23, 12, 0, tzinfo=datetime.timezone.utc)
+    assert _client(session).public_submit_appeal("safe-token", "Please review", stamp) == result_value
+    payload = json.loads(session.calls[0][1]["data"])
+    assert payload == {
+        "method": "public_submit_appeal",
+        "args": ["safe-token", "Please review", "2026-12-23T12:00:00+00:00"],
+        "kwargs": {},
+    }
+    verify_internal_request(
+        keyring={"current": SECRET},
+        method="POST",
+        path="/internal/v1/dispatch",
+        body=session.calls[0][1]["data"],
+        headers=session.calls[0][1]["headers"],
+    )
+
+
+@pytest.mark.parametrize("token,text,stamp", [
+    ("", "Please review", datetime.datetime(2026, 12, 23, tzinfo=datetime.timezone.utc)),
+    ("token with space", "Please review", datetime.datetime(2026, 12, 23, tzinfo=datetime.timezone.utc)),
+    ("safe-token", "", datetime.datetime(2026, 12, 23, tzinfo=datetime.timezone.utc)),
+    ("safe-token", "x" * 1001, datetime.datetime(2026, 12, 23, tzinfo=datetime.timezone.utc)),
+    ("safe-token", "Please review", datetime.datetime(2026, 12, 23)),
+])
+def test_public_submit_appeal_rejects_invalid_arguments_before_transport(token, text, stamp):
+    session = FakeSession()
+    with pytest.raises(ValueError, match="public appeal|timestamp"):
+        _client(session).public_submit_appeal(token, text, stamp)
+    assert session.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"submitted": 1, "case_id": 42},
+    {"submitted": True, "case_id": True},
+    {"submitted": True, "case_id": 0},
+    {"submitted": True, "case_id": 42, "token": "secret"},
+])
+def test_public_submit_appeal_rejects_malformed_remote_results(result):
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": result}))
+    with pytest.raises(BotServiceTransportError, match="public appeal submission result"):
+        _client(session).public_submit_appeal(
+            "safe-token", "Please review", datetime.datetime(2026, 12, 23, tzinfo=datetime.timezone.utc)
+        )
