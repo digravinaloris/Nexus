@@ -858,6 +858,39 @@ class InProcessBotService(BotService):
     def verify_mark_used(self, token: str) -> bool:
         return mark_used(token)
 
+    def verify_complete(self, token: str) -> Optional[Dict[str, object]]:
+        """Consume a live challenge and derive guild/member identity exclusively from its stored record."""
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid verification completion token")
+        doc = get_valid_challenge(token)
+        if doc is None or not mark_used(token):
+            return None
+        guild_id = doc.get("guild_id")
+        user_id = doc.get("user_id")
+        if (
+            not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or not isinstance(user_id, str) or re.fullmatch(r"[0-9]{1,20}", user_id) is None
+            or not 0 < int(user_id) <= (2**64 - 1)
+        ):
+            return {"granted": False, "error": "The verification link is invalid. Please request a new one."}
+        granted, error = self.api_grant_verified(guild_id, user_id)
+        if not granted:
+            safe_error = error if isinstance(error, str) and 1 <= len(error) <= 500 else "Verification could not be completed."
+            return {"granted": False, "error": safe_error}
+        try:
+            self.api_record_audit(
+                guild_id, user_id, "Member (web verification)",
+                "Verified via Cloudflare Turnstile",
+            )
+        except Exception as exc:
+            print(f"[VERIFY] audit write failed ({type(exc).__name__})", flush=True)
+        return {"granted": True, "error": None}
+
     def dashboard_public_templates_snapshot(self) -> List[Dict[str, object]]:
         """Project public templates into a bounded, metadata-only dashboard DTO."""
         documents = list_public_templates(limit=50)

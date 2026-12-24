@@ -104,7 +104,17 @@ def record_failed_attempt(token, now=None):
     """Count a failed attempt only while the challenge is still live."""
     now = now or _now()
     doc = col.verification_challenges.find_one_and_update(
-        {"token": token, "expires_at": {"$gt": now}},
+        {
+            "token": token,
+            "used": False,
+            "expires_at": {"$gt": now},
+            "$expr": {
+                "$lt": [
+                    {"$ifNull": ["$attempts", 0]},
+                    {"$ifNull": ["$max_attempts", MAX_ATTEMPTS]},
+                ]
+            },
+        },
         {"$inc": {"attempts": 1}},
         return_document=ReturnDocument.AFTER,
     )

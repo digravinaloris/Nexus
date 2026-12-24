@@ -15,6 +15,8 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "public_appeal_form_snapshot",
     "public_submit_appeal",
     "verify_challenge_form_snapshot",
+    "verify_record_failed_attempt",
+    "verify_complete",
     "public_global_lock_state",
     "guild_presence",
     "guild_name",
