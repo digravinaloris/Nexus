@@ -914,6 +914,43 @@ def test_template_import_unknown_get_and_apply(dash):
     assert any(a.startswith("Imported template 'My preset' from Origin") for a in dash.audit())
 
 
+def test_template_import_reports_partial_success_when_role_write_fails(dash, monkeypatch):
+    import web.dashboard as dashboard_module
+
+    _template(dash)
+    real_service = dashboard_module.get_bot_service()
+    add_calls = 0
+
+    class PartiallyBrokenTemplateService:
+        def dashboard_add_command_role(self, guild_id, command, role_id):
+            nonlocal add_calls
+            add_calls += 1
+            if add_calls == 2:
+                raise RuntimeError("private command role transport details")
+            return real_service.dashboard_add_command_role(guild_id, command, role_id)
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(
+        dashboard_module, "get_bot_service", lambda: PartiallyBrokenTemplateService()
+    )
+    response = dash.client.post(
+        dash.url("/templates/import/abc12345"),
+        data={"map__0": "10", "map__1": "9"},
+    )
+
+    assert response.status_code == 302
+    cfg = dash.cfg()
+    assert cfg["antinuke_enabled"] is True
+    assert cfg["automod_spam_count"] == 7
+    assert cfg["command_roles"]["ban"] == [9]
+    assert cfg["command_roles"].get("kick", []) == []
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("command-role changes may be incomplete" in message for message in messages)
+    assert all("private command role transport details" not in message for message in messages)
+
+
 def test_template_import_keeps_changes_when_audit_recording_fails(dash, monkeypatch):
     import web.dashboard as dashboard_module
 
