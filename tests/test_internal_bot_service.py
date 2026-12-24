@@ -471,6 +471,54 @@ def test_signed_dispatch_fails_closed_when_authorization_result_is_not_boolean(m
     assert response.get_json() == {"error": "internal service unavailable"}
 
 
+def test_dashboard_guild_reads_require_bot_side_admin_permission():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_config_snapshot", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "44"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "forbidden"}
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
+    assert service.calls == []
+
+
+def test_dashboard_guild_reads_require_a_signed_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_config_snapshot", "args": ["123"], "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == []
+    assert service.calls == []
+
+
+def test_owner_only_audit_export_rejects_admin_without_ownership():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_audit_export_records", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_owner", "123", "43")]
+    assert service.calls == []
+
+
+def test_dashboard_presence_cannot_claim_another_user_identity():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_presence_ping", "args": ["123", "43", "Loris"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == []
+
+
 def test_replayed_nonce_is_rejected_before_second_dispatch():
     store = MemoryNonceStore()
     client, service = _client(store)
