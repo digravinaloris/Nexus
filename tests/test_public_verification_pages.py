@@ -126,9 +126,41 @@ def test_verification_completion_failure_logs_exception_type_only(monkeypatch, c
     )
     output = capsys.readouterr().out
     assert response.status_code == 500
+    assert "request a new verification link" in response.get_data(as_text=True)
     assert "[VERIFY] completion failed (RuntimeError)" in output
     assert "sensitive-provider-response" not in output
 
+
+
+def test_verification_role_grant_failure_explains_fresh_link_requirement(monkeypatch):
+    from web import verify
+    from web.app_factory import create_web_app
+
+    class Service:
+        def verify_challenge_form_snapshot(self, token):
+            return {"guild_id": "123", "attempts_left": 2}
+
+        def verify_complete(self, token):
+            return {"granted": False, "error": "Discord role update failed."}
+
+        def guild_name(self, guild_id):
+            return "Test Server"
+
+    app = create_web_app(config={"SECRET_KEY": "test-secret"}, environ={})
+    monkeypatch.setattr(verify, "_turnstile_is_configured", lambda: True)
+    monkeypatch.setattr(verify, "_turnstile_settings", lambda: ("site-key", "secret-key", "https://nexus.example"))
+    monkeypatch.setattr(verify, "check_turnstile", lambda *args, **kwargs: (True, "success"))
+    monkeypatch.setattr(verify, "get_bot_service", lambda: Service())
+
+    response = app.test_client().post(
+        "/verify/challenge-token",
+        data={"cf-turnstile-response": "valid-turnstile-token"},
+    )
+    assert response.status_code == 500
+    body = response.get_data(as_text=True)
+    assert "Discord role update failed." in body
+    assert "request a new verification link" in body
+    assert "contact a moderator" in body
 
 
 def test_verification_snapshot_and_form_failures_return_generic_503(monkeypatch, caplog):
