@@ -1080,6 +1080,12 @@ def exercise_fetch_bot_service_client(method):
             try: client._dispatch("dashboard_set_feature_toggles", ["123", {"unknown_toggle": True}], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
+        elif method == "dashboard_set_moderation_lists":
+            result = client.dashboard_set_moderation_lists("123", ["badword", "spam"], ["example.com"])
+        elif method == "dashboard_set_moderation_lists_invalid_args":
+            try: client._dispatch("dashboard_set_moderation_lists", ["123", ["spam", "spam"], None], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
         elif method == "dashboard_set_language":
             result = client.dashboard_set_language("123", "fr")
         elif method == "dashboard_set_language_invalid_args":
