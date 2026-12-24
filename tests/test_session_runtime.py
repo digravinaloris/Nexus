@@ -160,3 +160,32 @@ def test_runtime_factory_rejects_invalid_configuration(environment, message):
             db_getter=lambda: mongomock.MongoClient().discordbot,
             environ=environment,
         )
+
+
+
+def test_runtime_session_interface_passes_flask_server_side_session_gate():
+    from web.app_factory import create_web_app
+
+    calls = []
+
+    def db_getter():
+        calls.append("called")
+        return mongomock.MongoClient().discordbot
+
+    interface = create_mongo_session_interface(
+        db_getter=db_getter,
+        environ=runtime_env(),
+    )
+    app = create_web_app(
+        config={"SECRET_KEY": "session-runtime-test-secret"},
+        environ={},
+        session_interface=interface,
+        require_server_side_sessions=True,
+    )
+
+    assert app.session_interface is interface
+    assert app.config["SESSION_COOKIE_NAME"] == "__Host-nexus_session"
+    assert app.config["SESSION_COOKIE_SECURE"] is True
+    assert app.config["SESSION_COOKIE_HTTPONLY"] is True
+    assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
+    assert calls == []
