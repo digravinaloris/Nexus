@@ -276,12 +276,21 @@ def mock_internal_bot_service():
         return jsonify({"error": "invalid request"}), 400
     if (
         not isinstance(payload, dict)
-        or set(payload) != {"method", "args", "kwargs"}
+        or set(payload) != {"method", "args", "kwargs", "principal"}
         or not isinstance(payload.get("args"), list)
         or not isinstance(payload.get("kwargs"), dict)
         or payload.get("kwargs") != {}
     ):
         return jsonify({"error": "unsupported operation"}), 403
+    principal = payload.get("principal")
+    if principal is not None and (
+        not isinstance(principal, dict)
+        or set(principal) != {"type", "user_id"}
+        or principal.get("type") != "discord_user"
+        or not isinstance(principal.get("user_id"), str)
+        or re.fullmatch(r"[1-9][0-9]{0,19}", principal["user_id"]) is None
+    ):
+        return jsonify({"error": "invalid principal"}), 403
 
     results = {
         "health_snapshot": {"status": "alive", "discord_gateway": "connected", "mongodb": "connected", "guild_count": 12},
@@ -688,13 +697,16 @@ def mock_internal_bot_service():
     if (
         isinstance(method, str)
         and method in {"is_guild_owner", "is_guild_admin"}
-        and len(args) == 2
-        and all(isinstance(value, str) and re.fullmatch(r"[0-9]{1,20}", value) for value in args)
+        and len(args) == 1
+        and isinstance(args[0], str)
+        and re.fullmatch(r"[1-9][0-9]{0,19}", args[0]) is not None
+        and isinstance(principal, dict)
     ):
+        user_id = principal["user_id"]
         if method == "is_guild_owner":
-            allowed = args == ["123", "42"]
+            allowed = args[0] == "123" and user_id == "42"
         else:
-            allowed = args[0] == "123" and args[1] in {"42", "43"}
+            allowed = args[0] == "123" and user_id in {"42", "43"}
         return jsonify({"ok": True, "result": allowed})
     return jsonify({"error": "unsupported operation"}), 403
 
@@ -709,6 +721,7 @@ def exercise_fetch_bot_service_client(method):
             key_id="spike-test",
             secret=_test_bot_service_secret(),
             allow_local_http=True,
+            principal_getter=lambda: {"type": "discord_user", "user_id": "42"},
         )
         if method == "health_snapshot":
             result = client.health_snapshot()
@@ -731,13 +744,34 @@ def exercise_fetch_bot_service_client(method):
         elif method == "public_global_lock_state":
             result = client.public_global_lock_state()
         elif method == "is_guild_owner":
-            result = client.is_guild_owner("123", "42")
+            result = client.is_guild_owner("123")
         elif method == "is_guild_owner_denied":
-            result = client.is_guild_owner("123", "43")
+            denied_client = CloudflareFetchBotService(
+                base_url="http://127.0.0.1:8787",
+                key_id="spike-test",
+                secret=_test_bot_service_secret(),
+                allow_local_http=True,
+                principal_getter=lambda: {"type": "discord_user", "user_id": "43"},
+            )
+            result = denied_client.is_guild_owner("123")
         elif method == "is_guild_admin":
-            result = client.is_guild_admin("123", "43")
+            admin_client = CloudflareFetchBotService(
+                base_url="http://127.0.0.1:8787",
+                key_id="spike-test",
+                secret=_test_bot_service_secret(),
+                allow_local_http=True,
+                principal_getter=lambda: {"type": "discord_user", "user_id": "43"},
+            )
+            result = admin_client.is_guild_admin("123")
         elif method == "is_guild_admin_denied":
-            result = client.is_guild_admin("123", "44")
+            denied_client = CloudflareFetchBotService(
+                base_url="http://127.0.0.1:8787",
+                key_id="spike-test",
+                secret=_test_bot_service_secret(),
+                allow_local_http=True,
+                principal_getter=lambda: {"type": "discord_user", "user_id": "44"},
+            )
+            result = denied_client.is_guild_admin("123")
         elif method == "guild_presence":
             result = client.guild_presence("123")
         elif method == "guild_presence_invalid":
