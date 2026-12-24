@@ -97,7 +97,11 @@ def github_release_webhook():
     if release is None:
         return jsonify({"ignored": "release"}), 202
 
-    result = get_bot_service().api_handle_github_release(delivery_id, release)
+    try:
+        result = get_bot_service().api_handle_github_release(delivery_id, release)
+    except Exception:
+        # GitHub can retry a failed delivery; never expose internal service errors.
+        return jsonify({"error": "Bot unavailable"}), 503
     if result == "unavailable":
         return jsonify({"error": "Bot unavailable"}), 503
     if result == "duplicate":
