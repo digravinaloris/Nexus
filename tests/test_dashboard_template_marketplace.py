@@ -33,6 +33,19 @@ def test_template_import_uses_dedicated_command_role_mutations():
     assert "service.dashboard_remove_command_role" in handler
 
 
+def test_template_import_skips_owner_only_role_changes_for_admins():
+    dashboard = (ROOT / "web" / "dashboard.py").read_text(encoding="utf-8")
+    handler = dashboard.split("def dash_template_import(", 1)[1].split(
+        '@routes.route("/dashboard/theme/', 1
+    )[0]
+    owner_guard = handler.index("if dash_is_owner(guild):")
+    add_operation = handler.index("service.dashboard_add_command_role")
+    remove_operation = handler.index("service.dashboard_remove_command_role")
+    assert owner_guard < add_operation
+    assert owner_guard < remove_operation
+    assert "command-role mappings were skipped" in handler
+
+
 def test_marketplace_uses_responsive_existing_theme_tokens():
     css = (ROOT / "static" / "nexus.css").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".template-marketplace-grid" in css
