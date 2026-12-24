@@ -529,6 +529,37 @@ def test_settings_page_renders(dash):
     assert resp.status_code == 200 and "automod_spam_count" in resp.get_data(as_text=True)
 
 
+@pytest.mark.parametrize(("section", "data", "failing_operation"), [
+    ("automod", {"automod_spam_count": "24"}, "dashboard_settings_snapshot"),
+    ("automod", {"automod_spam_count": "24"}, "dashboard_config_snapshot"),
+    ("automod", {"automod_spam_count": "24"}, "dashboard_update_numeric_settings"),
+    ("language", {"language": "fr"}, "dashboard_set_language"),
+    ("lists", {"banned_words": "blocked-word"}, "dashboard_set_moderation_lists"),
+    ("channels", {"welcome_channel_id": "55"}, "dashboard_update_resource_settings"),
+])
+def test_settings_save_returns_generic_503_when_service_fails(
+    dash, monkeypatch, section, data, failing_operation
+):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class BrokenSettingsSaveService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*_args, **_kwargs):
+                    raise RuntimeError("private settings save transport details")
+                return fail
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenSettingsSaveService())
+    response = dash.client.post(dash.url(f"/settings/{section}"), data=data)
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private settings save transport details" not in response.data
+
+
 def test_settings_async_save_returns_json_without_following_redirect(dash):
     headers = {"X-Nexus-Async": "1", "Accept": "application/json"}
     response = dash.client.post(
