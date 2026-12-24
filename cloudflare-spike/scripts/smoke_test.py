@@ -1426,6 +1426,11 @@ def main():
     status, invalid_automod_exempt_roles_args = call("/__spike/fetch-client/dashboard_set_automod_exempt_roles_invalid_args", "POST", {})
     require(status == 200 and invalid_automod_exempt_roles_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid AutoMod exemption role arguments: {invalid_automod_exempt_roles_args}")
 
+    status, feature_toggle_write = call("/__spike/fetch-client/dashboard_set_feature_toggles", "POST", {})
+    require(status == 200 and feature_toggle_write.get("result") is None, f"Signed feature toggle mutation failed: {feature_toggle_write}")
+    status, invalid_feature_toggle_args = call("/__spike/fetch-client/dashboard_set_feature_toggles_invalid_args", "POST", {})
+    require(status == 200 and invalid_feature_toggle_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid feature toggle arguments: {invalid_feature_toggle_args}")
+
     status, fetch_public_templates = call("/__spike/fetch-client/dashboard_public_templates_snapshot", "POST", {})
     expected_public_templates = [{
         "code": "AbC_123-x",
