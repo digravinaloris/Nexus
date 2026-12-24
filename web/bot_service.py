@@ -260,6 +260,12 @@ class BotService:
         """Set the guild's dashboard language; only the owner may invoke this."""
         raise NotImplementedError
 
+    def dashboard_set_moderation_lists(
+        self, guild_id: str, banned_words: Optional[List[str]], banned_domains: Optional[List[str]]
+    ) -> None:
+        """Replace only the supplied bounded AutoMod word/domain lists."""
+        raise NotImplementedError
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         """Return the dashboard sanction activity series."""
         raise NotImplementedError
