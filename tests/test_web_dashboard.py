@@ -380,6 +380,28 @@ def test_automod_exempt_roles_are_filtered_to_real_roles(dash):
     assert "Updated anti-raid exemptions" in dash.audit()
 
 
+def test_automod_exemption_update_returns_generic_503_when_audit_fails(dash, monkeypatch):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class BrokenAuditService:
+        def __getattr__(self, name):
+            if name == "dashboard_record_audit":
+                def fail(*_args, **_kwargs):
+                    raise RuntimeError("private audit transport details")
+                return fail
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenAuditService())
+    response = dash.client.post(dash.url("/automod"), data={"allowed_roles": ["9"]})
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private audit transport details" not in response.data
+    assert dash.cfg()["allowed_roles"] == [9]
+
+
 def test_automod_exempt_roles_preserve_everyone_role_support(dash):
     resp = dash.client.post(dash.url("/automod"), data={"allowed_roles": [GID]})
     assert resp.status_code == 302
