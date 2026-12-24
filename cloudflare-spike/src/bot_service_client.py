@@ -1208,6 +1208,15 @@ class CloudflareFetchBotService:
                     and isinstance(item["name"], str)
                     and 1 <= len(item["name"]) <= 100
                 )
+            def valid_setting_role(item):
+                return (
+                    isinstance(item, dict)
+                    and set(item) == {"id", "name", "safe_for_assignment"}
+                    and valid_id(item["id"])
+                    and isinstance(item["name"], str)
+                    and 1 <= len(item["name"]) <= 100
+                    and type(item["safe_for_assignment"]) is bool
+                )
             if (
                 not isinstance(result, dict)
                 or set(result) != {"id", "name", "owner_id", "text_channels", "voice_channels", "roles"}
@@ -1220,8 +1229,12 @@ class CloudflareFetchBotService:
                     or len(result[key]) > 500
                     or not all(valid_setting_item(item) for item in result[key])
                     or len({item["id"] for item in result[key]}) != len(result[key])
-                    for key in ("text_channels", "voice_channels", "roles")
+                    for key in ("text_channels", "voice_channels")
                 )
+                or not isinstance(result["roles"], list)
+                or len(result["roles"]) > 500
+                or not all(valid_setting_role(item) for item in result["roles"])
+                or len({item["id"] for item in result["roles"]}) != len(result["roles"])
                 or len(json.dumps(result, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 60 * 1024
             ):
                 raise CloudflareBotServiceError("Internal BotService returned invalid dashboard settings")
