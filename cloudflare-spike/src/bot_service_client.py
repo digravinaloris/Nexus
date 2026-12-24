@@ -1348,7 +1348,9 @@ class CloudflareFetchBotService:
     def api_record_audit(self, guild_id: str, actor_id: str | None, actor_name: str, action: str, details: str = "") -> None:
         return self._dispatch("api_record_audit", [guild_id, actor_id, actor_name, action, details], type(None))
 
-    def dashboard_record_audit(self, guild_id: str, action: str, details: str = "") -> None:
+    def dashboard_record_audit(self, guild_id: str, actor_id: str | None, actor_name: str, action: str, details: str = "") -> None:
+        # Actor fields are intentionally discarded: the bot host derives the
+        # authoritative actor from the signed Worker session principal.
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None or not 0 < int(guild_id) <= (2**64 - 1):
             raise ValueError("Invalid guild ID")
         return self._dispatch("dashboard_record_audit", [guild_id, action, details], type(None))
