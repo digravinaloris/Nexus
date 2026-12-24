@@ -289,3 +289,49 @@ def test_invalid_key_configuration_is_rejected(kwargs):
             keyring=kwargs.get("keyring", {1: KEY_V1}),
             active_key_version=kwargs.get("active", 1),
         )
+
+
+
+def test_storage_outage_blocks_route_before_authenticated_logic_runs():
+    app, _database, interface, _clock = make_app()
+    client = https_client(app)
+    client.get("/set", base_url="https://localhost")
+    side_effects = []
+
+    @app.get("/guarded")
+    def guarded():
+        session.get("access_token")
+        side_effects.append("executed")
+        return jsonify({"ok": True})
+
+    def unavailable_database():
+        raise RuntimeError("MongoDB is unavailable")
+
+    interface.store._db_getter = unavailable_database
+    response = client.get("/guarded", base_url="https://localhost")
+
+    assert response.status_code == 503
+    assert side_effects == []
+
+
+def test_host_cookie_security_attributes_are_not_overridable_by_app_config():
+    app, _database, _interface, _clock = make_app()
+    app.config.update(
+        SESSION_COOKIE_NAME="session",
+        SESSION_COOKIE_DOMAIN="example.com",
+        SESSION_COOKIE_PATH="/subpath",
+        SESSION_COOKIE_SECURE=False,
+        SESSION_COOKIE_HTTPONLY=False,
+        SESSION_COOKIE_SAMESITE=None,
+    )
+    client = https_client(app)
+
+    response = client.get("/set", base_url="https://localhost")
+    header = response.headers.get("Set-Cookie", "")
+
+    assert header.startswith(f"{COOKIE}=")
+    assert "Secure" in header
+    assert "HttpOnly" in header
+    assert "SameSite=Lax" in header
+    assert "Path=/" in header
+    assert "Domain=" not in header
