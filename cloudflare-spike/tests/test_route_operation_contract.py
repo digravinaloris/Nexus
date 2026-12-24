@@ -182,6 +182,28 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
             WORKER_ENABLED_FLASK_ENDPOINTS | WORKER_OPTIONAL_PUBLIC_ENDPOINTS
         )
 
+    def test_current_route_operation_inventory_counts_match_reviewed_baseline(self):
+        route_used = set().union(*self.route_operations.values())
+        worker_covered = route_used & WORKER_SUPPORTED_OPERATIONS
+        self.assertEqual(len(route_used), 50)
+        self.assertEqual(len(worker_covered), 27)
+        self.assertEqual(len(route_used - WORKER_SUPPORTED_OPERATIONS), 23)
+
+    def test_public_verification_routes_use_only_token_bound_worker_operations(self):
+        self.assertEqual(
+            self.route_operations["verify_page"],
+            {"verify_challenge_form_snapshot", "guild_name"},
+        )
+        self.assertEqual(
+            self.route_operations["verify_submit"],
+            {
+                "verify_challenge_form_snapshot",
+                "verify_record_failed_attempt",
+                "verify_complete",
+                "guild_name",
+            },
+        )
+
     def test_github_release_webhook_operation_is_in_route_inventory(self):
         self.assertEqual(
             self.route_operations["github_release_webhook"],
