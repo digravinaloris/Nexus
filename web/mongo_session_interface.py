@@ -250,7 +250,7 @@ class MongoSessionInterface(SessionInterface):
 
     def _persist_new(self, session, now):
         sid = session.sid or self._new_sid()
-        session_hash, document = self._make_document(sid, session, now)
+        _session_hash, document = self._make_document(sid, session, now)
         self._storage(self.store.insert, document)
         session.sid = sid
         session.revision = 0
