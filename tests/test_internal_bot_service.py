@@ -507,6 +507,18 @@ def test_owner_only_audit_export_rejects_admin_without_ownership():
     assert service.calls == []
 
 
+def test_guild_lock_state_requires_the_bot_confirmed_owner():
+    client, service = _client()
+    body = _request_body({
+        "method": "api_health_snapshot", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_owner", "123", "43")]
+    assert service.calls == []
+
+
 def test_dashboard_presence_cannot_claim_another_user_identity():
     client, service = _client()
     body = _request_body({
