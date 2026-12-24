@@ -294,7 +294,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                 encoding="utf-8",
             )
             route_tree = ast.parse((temp_root / "route.py").read_text(encoding="utf-8"))
-            route = route_tree.body[0]
+            route = next(\n                node for node in route_tree.body\n                if isinstance(node, ast.FunctionDef) and node.name == "route"\n            )
             original_root = globals()["REPOSITORY_ROOT"]
             try:
                 globals()["REPOSITORY_ROOT"] = temp_root
