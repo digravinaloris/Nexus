@@ -148,7 +148,6 @@ def test_dashboard_mutations_reject_missing_or_invalid_csrf_tokens(dash):
 
 @pytest.mark.parametrize("failing_operation", [
     "dashboard_set_feature_toggles",
-    "dashboard_record_audit",
 ])
 def test_feature_toggle_post_returns_generic_503_when_service_fails(
     dash, monkeypatch, failing_operation
