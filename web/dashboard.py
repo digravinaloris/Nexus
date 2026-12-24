@@ -177,9 +177,13 @@ def _read_role(key, guild):
 def dash_features_page(guild_id):
     """Équivalent web de /feature enable|disable|list -- construit depuis
     FEATURE_TOGGLES, donc tout nouveau toggle côté Discord apparaît ici tout seul."""
-    service = get_bot_service()
-    guild_name = service.guild_name(guild_id)
-    cfg = service.dashboard_config_snapshot(guild_id)
+    try:
+        service = get_bot_service()
+        guild_name = service.guild_name(guild_id)
+        cfg = service.dashboard_config_snapshot(guild_id)
+    except Exception:
+        current_app.logger.warning("Dashboard features snapshot unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
 
     def is_enabled(meta):
         return bool(cfg.get(meta["config_key"], FEATURE_DEFAULT_ENABLED.get(meta["config_key"], False)))

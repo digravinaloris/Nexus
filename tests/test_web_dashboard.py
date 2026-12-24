@@ -397,6 +397,28 @@ def test_audit_exports(dash):
 
 # ------------------------------------------------------------------- features
 
+@pytest.mark.parametrize("failing_operation", ["guild_name", "dashboard_config_snapshot"])
+def test_features_page_returns_generic_503_when_snapshot_service_fails(
+    dash, monkeypatch, failing_operation
+):
+    from web import dashboard
+
+    class BrokenFeaturesService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*args, **kwargs):
+                    raise RuntimeError("private features transport details")
+                return fail
+            raise AssertionError(f"Unexpected BotService operation: {name}")
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenFeaturesService())
+    response = dash.client.get(dash.url("/features"))
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private features transport details" not in response.data
+
+
 def test_features_page_and_toggle_audit(dash):
     resp = dash.client.get(dash.url("/features"))
     assert resp.status_code == 200 and "feat__antinuke" in resp.get_data(as_text=True)
