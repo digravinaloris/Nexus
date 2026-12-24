@@ -438,8 +438,19 @@ def dash_template_import(guild_id, code):
                     service.dashboard_remove_command_role(guild_id, command, role_id)
                 for role_id in sorted(new_role_ids - current_role_ids):
                     service.dashboard_add_command_role(guild_id, command, role_id)
-        dash_log_action(guild_id, f"Imported template '{doc.get('name', doc['code'])}' from {doc['created_guild_name']}")
-        if dash_is_owner(guild):
+        try:
+            dash_log_action(guild_id, f"Imported template '{doc.get('name', doc['code'])}' from {doc['created_guild_name']}")
+        except Exception:
+            # Template settings and role mappings have already been applied.
+            # Do not report a failed import when only audit persistence failed.
+            current_app.logger.warning("Dashboard template import audit unavailable")
+            flash(
+                "Template applied, but the audit log is temporarily unavailable."
+                if current_lang() == "en"
+                else "Modèle appliqué, mais le journal d'audit est temporairement indisponible.",
+                "warning",
+            )
+        if dash_is_owner(g):
             flash("Template applied." if current_lang() == "en" else "Template appliqué.")
         else:
             flash(
