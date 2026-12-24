@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 49)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 50)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_is_a_subset_of_worker_client_public_methods(self):
