@@ -59,7 +59,11 @@ def dash_set_lang(lang_code):
 def dash_presence_ping(guild_id):
     user = session.get("dash_user") or {}
     name = user.get("global_name") or user.get("username") or "?"
-    get_bot_service().dashboard_presence_ping(guild_id, user.get("id"), name)
+    try:
+        get_bot_service().dashboard_presence_ping(guild_id, user.get("id"), name)
+    except Exception:
+        current_app.logger.warning("Dashboard presence ping unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return jsonify({"ok": True})
 
 
@@ -67,7 +71,12 @@ def dash_presence_ping(guild_id):
 @dash_login_required
 @dash_guild_admin_required
 def dash_presence_who(guild_id):
-    return jsonify({"viewers": get_bot_service().dashboard_presence_viewers(guild_id)})
+    try:
+        viewers = get_bot_service().dashboard_presence_viewers(guild_id)
+    except Exception:
+        current_app.logger.warning("Dashboard presence viewer lookup unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
+    return jsonify({"viewers": viewers})
 
 
 # Valeurs par défaut utilisées à l'AFFICHAGE : le snapshot de configuration ne remplit les
