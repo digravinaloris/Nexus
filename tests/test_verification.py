@@ -123,6 +123,16 @@ def test_challenge_cannot_be_consumed_after_expiry_or_attempt_limit(env):
     assert env.col.verification_challenges.find_one({"token": exhausted})["used"] is False
 
 
+def test_failed_attempt_counter_stops_at_configured_limit(env):
+    now = datetime.datetime.now(UTC)
+    token = verification.create_challenge(GID, 13, now=now)
+    for _ in range(verification.MAX_ATTEMPTS + 5):
+        verification.record_failed_attempt(token, now=now)
+    document = env.col.verification_challenges.find_one({"token": token})
+    assert document["attempts"] == verification.MAX_ATTEMPTS
+    assert verification.get_valid_challenge(token, now=now) is None
+
+
 def test_expired_challenge_does_not_accumulate_failed_attempts(env):
     now = datetime.datetime.now(UTC)
     token = verification.create_challenge(GID, 12, now=now)
