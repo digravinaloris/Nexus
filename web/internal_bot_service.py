@@ -97,6 +97,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_set_feature_toggles",
     "dashboard_set_autorole",
     "dashboard_set_logs_channel",
+    "dashboard_set_moderation_lists",
     "dashboard_submitted_appeals_snapshot",
     "api_member_warnings",
     "api_warnlist_snapshot",
