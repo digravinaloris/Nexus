@@ -861,12 +861,24 @@ def dash_toggle_lock(guild_id):
     if not changed:
         flash("Bot is unavailable; lock state was not changed." if current_lang() == "en" else "Le bot est indisponible ; le verrouillage n'a pas été modifié.", "error")
         return redirect(url_for("dash_guild_page", guild_id=guild_id))
-    if currently_locked:
-        dash_log_action(guild_id, "Unlocked the bot")
-        flash("Bot unlocked." if current_lang() == "en" else "Bot déverrouillé.")
+    action = "Unlocked the bot" if currently_locked else "Locked the bot"
+    try:
+        dash_log_action(guild_id, action)
+    except Exception:
+        # The lock state has already changed. Do not return an error that could
+        # encourage a retry and immediately toggle it back.
+        current_app.logger.warning("Dashboard bot lock audit unavailable")
+        flash(
+            "Bot lock state changed, but the audit log is temporarily unavailable."
+            if current_lang() == "en"
+            else "Le verrouillage du bot a changé, mais le journal d'audit est temporairement indisponible.",
+            "warning",
+        )
     else:
-        dash_log_action(guild_id, "Locked the bot")
-        flash("Bot locked — only you can use its commands here." if current_lang() == "en" else "Bot verrouillé — seul toi peux utiliser ses commandes ici.")
+        if currently_locked:
+            flash("Bot unlocked." if current_lang() == "en" else "Bot déverrouillé.")
+        else:
+            flash("Bot locked — only you can use its commands here." if current_lang() == "en" else "Bot verrouillé — seul toi peux utiliser ses commandes ici.")
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
 
