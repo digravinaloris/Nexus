@@ -235,8 +235,11 @@ class MongoSessionStore:
         expected_revision: int | None = None,
     ) -> bool:
         """Revoke once; optional revision prevents stale cleanup from revoking a refresh."""
-        if not isinstance(session_hash, str) or len(session_hash) != 64:
-            raise ValueError("session_hash must be a SHA-256 hex digest")
+        if (
+            not isinstance(session_hash, str)
+            or re.fullmatch(r"[0-9a-f]{64}", session_hash) is None
+        ):
+            raise ValueError("session_hash must be a canonical lowercase SHA-256 digest")
         if type(now) is not int or now < 1:
             raise ValueError("now must be a positive integer")
         query = {"session_hash": session_hash, "revoked_at": None}
