@@ -185,7 +185,7 @@ def test_missing_historical_key_fails_closed():
 
 
 def test_concurrent_oauth_callback_consumes_state_only_once():
-    app, database, interface, clock = make_app()
+    app, database, interface, _clock = make_app()
     client = https_client(app)
     client.get("/set", base_url="https://localhost")
     sid = cookie_value(client)
