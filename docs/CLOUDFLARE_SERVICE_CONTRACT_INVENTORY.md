@@ -43,6 +43,7 @@ This is an inventory of method names and call sites, not proof that each method'
 - `dashboard_presence_viewers`
 - `dashboard_public_templates_snapshot`
 - `dashboard_remove_command_role`
+- `dashboard_set_automod_exempt_roles`
 - `dashboard_roles_snapshot`
 - `dashboard_sanction_stats_snapshot`
 - `dashboard_sanction_types_snapshot`

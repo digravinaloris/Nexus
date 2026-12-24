@@ -77,6 +77,9 @@ class FakeBotService:
     def dashboard_remove_command_role(self, guild_id, command, role_id):
         self.calls.append(("dashboard_remove_command_role", guild_id, command, role_id))
 
+    def dashboard_set_automod_exempt_roles(self, guild_id, role_ids):
+        self.calls.append(("dashboard_set_automod_exempt_roles", guild_id, role_ids))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
@@ -260,6 +263,53 @@ def test_signed_dispatch_rejects_invalid_guild_owner_arguments(args):
         "method": "is_guild_owner", "args": args, "kwargs": {},
         "principal": {"type": "discord_user", "user_id": "42"},
     })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_sets_automod_exempt_roles_only_for_signed_admin():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_automod_exempt_roles",
+        "args": ["123", [123, 456]],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == [("dashboard_set_automod_exempt_roles", "123", [123, 456])]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", []], ["123", "456"], ["123", [True]], ["123", [0]],
+    ["123", [456, 456]], ["123", [2**64]], ["123", [456] * 501],
+])
+def test_signed_dispatch_rejects_invalid_automod_exempt_role_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_automod_exempt_roles",
+        "args": args,
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_automod_exempt_roles_without_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_automod_exempt_roles",
+        "args": ["123", [456]],
+        "kwargs": {},
+    }, include_principal=False)
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
     assert service.calls == []

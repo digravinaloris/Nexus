@@ -100,6 +100,38 @@ class SessionMetadataTests(unittest.TestCase):
             "dashboard_record_audit", ["123", "Changed settings", "welcome=true"], type(None)
         )
 
+    def test_worker_client_dispatches_automod_exempt_role_mutation(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        with patch.object(client, "_dispatch", return_value=None) as dispatch:
+            self.assertIsNone(client.dashboard_set_automod_exempt_roles("123", [123, 456]))
+        dispatch.assert_called_once_with(
+            "dashboard_set_automod_exempt_roles", ["123", [123, 456]], type(None)
+        )
+
+    def test_worker_client_rejects_invalid_automod_exempt_role_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        invalid = (
+            ["bad", [123]],
+            ["123", "456"],
+            ["123", [True]],
+            ["123", [0]],
+            ["123", [456, 456]],
+            ["123", [2**64]],
+            ["123", [456] * 501],
+        )
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid AutoMod exemption role arguments"):
+                    client._dispatch("dashboard_set_automod_exempt_roles", args, type(None))
+
     def test_worker_client_rejects_invalid_dashboard_audit_arguments(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
