@@ -575,6 +575,22 @@ def test_features_page_and_toggle_audit(dash):
     assert len(dash.audit()) == count  # rien à auditer
 
 
+def test_feature_toggle_keeps_change_when_audit_recording_fails(dash, monkeypatch):
+    from web import dashboard
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard, "dash_log_action", fail_audit)
+    response = dash.client.post(dash.url("/features"), data={"feat__antinuke": "on"})
+
+    assert response.status_code == 302
+    assert dash.cfg()["antinuke_enabled"] is True
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
+
+
 # ------------------------------------------------------------------- settings
 
 @pytest.mark.parametrize(
