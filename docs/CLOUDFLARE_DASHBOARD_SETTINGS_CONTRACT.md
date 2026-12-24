@@ -72,4 +72,16 @@ Return `null` when the bot is offline or the guild is not present. Otherwise ret
 - Integer settings use the same form bounds enforced by the Flask route. `automod_caps_ratio` accepts only a finite numeric value from 0.1 through 1.0. Boolean values are never accepted as integers.
 - Unknown keys, empty objects, booleans in numeric fields, out-of-range values, missing guilds, and malformed arguments are rejected before persistence.
 - The bot host remains authoritative for guild availability and repeats validation before writing. The Worker client and signed dispatch independently validate the argument contract.
-- The dashboard splits numeric fields into this dedicated operation. Non-numeric channel/role selections and moderation-list changes retain their separately scoped handling; no generic configuration forwarding is added to the Worker allowlist.
+- The dashboard splits numeric fields into this dedicated operation. Non-numeric channel/role selections use `dashboard_update_resource_settings`; moderation lists use `dashboard_set_moderation_lists`. No generic configuration forwarding is added to the Worker allowlist.
+
+
+## Guild-local resource settings mutation (2026-12-24)
+
+- Operation: `dashboard_update_resource_settings`
+- Arguments: exactly `guild_id` and a non-empty settings object; no keyword arguments.
+- Allowed keys are limited to the dashboard's text-channel selections (`welcome_channel_id`, `appeal_channel_id`, `boost_channel_id`, `trap_channel_id`, `quarantine_channel_id`), voice-channel selections (`member_count_channel_id`, `jtc_channel_id`), and role selections (`quarantine_role_id`, `verified_role_id`, `unverified_role_id`).
+- Values must be null (clear) or positive unsigned 64-bit integer IDs. Booleans and numeric strings are rejected.
+- The operation is guild-admin-only. The bot host checks that each selected channel belongs to the expected live channel collection and that each selected role belongs to the guild and is safe for bot assignment.
+- Verification role IDs must remain distinct, including when one side of the pair is omitted from the update.
+- The Worker client and signed dispatch validate the fixed key/value contract independently; the bot host remains authoritative for Discord membership and hierarchy.
+- The generic `api_update_config` method has been removed rather than exposed as a fallback.
