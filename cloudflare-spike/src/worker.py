@@ -1082,6 +1082,12 @@ def exercise_fetch_bot_service_client(method):
             try: client._dispatch("dashboard_set_feature_toggles", ["123", {"unknown_toggle": True}], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
+        elif method == "dashboard_update_numeric_settings":
+            result = client.dashboard_update_numeric_settings("123", {"automod_spam_count": 25, "warn_escalation_enabled": True})
+        elif method == "dashboard_update_numeric_settings_invalid_args":
+            try: client._dispatch("dashboard_update_numeric_settings", ["123", {"automod_spam_count": 1001}], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
         elif method == "dashboard_set_moderation_lists":
             result = client.dashboard_set_moderation_lists("123", ["badword", "spam"], ["example.com"])
         elif method == "dashboard_set_moderation_lists_invalid_args":
