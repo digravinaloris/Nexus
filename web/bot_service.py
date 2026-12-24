@@ -256,6 +256,10 @@ class BotService:
         """Set the guild's log channel using a live text-channel ID."""
         raise NotImplementedError
 
+    def dashboard_set_language(self, guild_id: str, language: str) -> None:
+        """Set the guild's dashboard language; only the owner may invoke this."""
+        raise NotImplementedError
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         """Return the dashboard sanction activity series."""
         raise NotImplementedError
