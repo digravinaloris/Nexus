@@ -1543,7 +1543,6 @@ class SessionMetadataTests(unittest.TestCase):
             "verify_mark_used",
             "api_get_appeal",
             "dashboard_calendar_insert_event",
-            "dashboard_add_command_role",
             "api_handle_github_release",
         )
 
