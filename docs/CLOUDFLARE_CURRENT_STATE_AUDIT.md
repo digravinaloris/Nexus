@@ -238,3 +238,19 @@ The security work above does **not** make the Cloudflare migration production-re
 PR #773 passed all eight checks on head `9d1cc96972fee8b081cdce257876107b49f48166` and was squash-merged as `f5fc3aa1918ab274de7ca57cc1accc25056bc7f6`. `main` is at that merge commit; there were no open PRs immediately after the merge.
 
 No deployment, Cloudflare resource creation, secret provisioning, DNS change, OAuth redirect change, or traffic cutover was performed.
+
+
+## Current security transport checkpoint (2026-12-24 — after PRs #775–#789)
+
+This section supersedes the older PR #761 and PR #769 checkpoint summaries above. Those entries are retained as historical records; their operation counts and statements about the latest main commit are not current.
+
+- The Worker capability allowlist contains **53 explicitly named operations**. This is not a route-coverage or behavioral-parity percentage. The maintained AST scanner uses lower-bound assertions, and route enablement must be reviewed separately from method availability.
+- Dashboard configuration writes now use bounded, operation-specific contracts rather than the generic `api_update_config` writer. Numeric settings and resource/channel/role settings are validated on the bot host, including live guild membership, safe role hierarchy, and distinct verification roles (PRs #786–#787).
+- Dashboard command-role changes remain guild-owner-only, with bot-host role membership validation and rejection of `@everyone`. Template import applies those owner-only permission deltas only through dedicated operations; non-owner admins can import the remaining portable settings without gaining command-role control (PRs #775, #782–#783).
+- Appeal case claim, release, and resolution operations require a signed Discord principal and bot-host guild-admin authorization (PR #784).
+- The read-only `account_google_link_status` operation is bound to the signed Discord session principal. It returns only `linked` and a bounded UTC `linked_at` timestamp; it does not expose Google subject, email, or token material (PR #788). The Google OAuth start/callback/unlink and Google-login routes remain disabled on Worker.
+- The latest route inventory was clarified in PR #789: its earlier 35-operation remaining list is a historical pre-expansion snapshot, not the current gap list. Use `docs/CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md` and the maintained AST contract tests for current operation-level review.
+- Internal BotService dispatch remains opt-in and default-deny. The Cloudflare Worker Fetch client is still an isolated migration proof and is not wired into production `create_web_app()`. MongoDB server-side sessions remain opt-in and require real staging validation.
+- Production readiness is still unproven: complete route/template/static-asset parity, deployment configuration, monitoring, backups, rollback, session-key provisioning, and operational validation remain outstanding.
+
+The latest verified `main` commit at this checkpoint is `2d30c977e4e62249f14b7e52c2ff7803c24bc9ac` (PR #789). PRs #785–#789 were merged only after their required checks passed. No Cloudflare deployment, resource creation, secret provisioning, DNS change, OAuth redirect change, or production traffic cutover was performed.
