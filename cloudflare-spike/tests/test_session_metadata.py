@@ -100,6 +100,27 @@ class SessionMetadataTests(unittest.TestCase):
             "dashboard_record_audit", ["123", "Changed settings", "welcome=true"], type(None)
         )
 
+    def test_worker_client_dispatches_logs_channel_mutation(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        with patch.object(client, "_dispatch", return_value=None) as dispatch:
+            self.assertIsNone(client.dashboard_set_logs_channel("123", 456))
+        dispatch.assert_called_once_with("dashboard_set_logs_channel", ["123", 456], type(None))
+
+    def test_worker_client_rejects_invalid_logs_channel_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        for args in (["bad", 456], ["123", "456"], ["123", True], ["123", 0], ["123", 2**64]):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid dashboard logs channel arguments"):
+                    client._dispatch("dashboard_set_logs_channel", args, type(None))
+
     def test_worker_client_dispatches_autorole_set_and_clear(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
