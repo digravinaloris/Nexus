@@ -829,6 +829,31 @@ def test_template_import_unknown_get_and_apply(dash):
     assert any(a.startswith("Imported template 'My preset' from Origin") for a in dash.audit())
 
 
+def test_template_import_keeps_changes_when_audit_recording_fails(dash, monkeypatch):
+    import web.dashboard as dashboard_module
+
+    _template(dash)
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard_module, "dash_log_action", fail_audit)
+    response = dash.client.post(
+        dash.url("/templates/import/abc12345"),
+        data={"map__0": "10", "map__1": "9"},
+    )
+
+    assert response.status_code == 302
+    cfg = dash.cfg()
+    assert cfg["antinuke_enabled"] is True
+    assert cfg["automod_spam_count"] == 7
+    assert 10 in cfg["command_roles"]["kick"]
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
+
+
+
 # ------------------------------------------------------------- cases / appeals
 
 @pytest.mark.parametrize(
