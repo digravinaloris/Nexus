@@ -656,18 +656,23 @@ def dash_guild_page(guild_id):
 @dash_login_required
 @dash_guild_admin_required
 def dash_automod(guild_id):
-    roles = get_bot_service().dashboard_roles_snapshot(guild_id)
-    if roles is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    submitted = request.form.getlist("allowed_roles")
-    valid_role_ids = {int(role["id"]) for role in roles}
-    # Keep only real roles from this guild and collapse duplicate form values.
-    clean = list(dict.fromkeys(
-        int(role_id) for role_id in submitted
-        if isinstance(role_id, str) and role_id.isascii()
-        and role_id.isdecimal() and int(role_id) in valid_role_ids
-    ))
-    get_bot_service().dashboard_set_automod_exempt_roles(guild_id, clean)
+    try:
+        service = get_bot_service()
+        roles = service.dashboard_roles_snapshot(guild_id)
+        if roles is None:
+            return jsonify({"error": "Bot not present on this server"}), 403
+        submitted = request.form.getlist("allowed_roles")
+        valid_role_ids = {int(role["id"]) for role in roles}
+        # Keep only real roles from this guild and collapse duplicate form values.
+        clean = list(dict.fromkeys(
+            int(role_id) for role_id in submitted
+            if isinstance(role_id, str) and role_id.isascii()
+            and role_id.isdecimal() and int(role_id) in valid_role_ids
+        ))
+        service.dashboard_set_automod_exempt_roles(guild_id, clean)
+    except Exception:
+        current_app.logger.warning("Dashboard anti-raid exemption update unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     role_names = ", ".join(f"@{role['name']}" for role in roles if int(role["id"]) in clean) or "none"
     dash_log_action(guild_id, "Updated anti-raid exemptions", f"exempt roles: {role_names}")
     flash("Anti-raid exemptions updated." if current_lang() == "en" else "Exemptions anti-raid mises à jour.")
@@ -679,24 +684,29 @@ def dash_automod(guild_id):
 @dash_guild_admin_required
 @dash_owner_required
 def dash_permission_add(guild_id):
-    role_list = get_bot_service().dashboard_roles_snapshot(guild_id)
-    if role_list is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    roles = {int(role["id"]): role for role in role_list}
-    commands = request.form.getlist("commands")
-    role_id = request.form.get("role_id", "")
-    valid_commands = [c for c in commands if c in MODERATION_COMMANDS]
-    if valid_commands and role_id.isdigit():
-        role = roles.get(int(role_id))
-        if role is not None:
-            for cmd in valid_commands:
-                get_bot_service().dashboard_add_command_role(guild_id, cmd, int(role["id"]))
-            cmd_list = ", ".join(f"/{c}" for c in valid_commands)
-            dash_log_action(guild_id, "Added command permissions", f"@{role['name']}: {cmd_list}")
-            if current_lang() == "en":
-                flash(f"{role['name']} can now use {len(valid_commands)} command(s): {cmd_list}.")
-            else:
-                flash(f"{role['name']} peut maintenant utiliser {len(valid_commands)} commande(s) : {cmd_list}.")
+    try:
+        service = get_bot_service()
+        role_list = service.dashboard_roles_snapshot(guild_id)
+        if role_list is None:
+            return jsonify({"error": "Bot not present on this server"}), 403
+        roles = {int(role["id"]): role for role in role_list}
+        commands = request.form.getlist("commands")
+        role_id = request.form.get("role_id", "")
+        valid_commands = [c for c in commands if c in MODERATION_COMMANDS]
+        if valid_commands and role_id.isdigit():
+            role = roles.get(int(role_id))
+            if role is not None:
+                for cmd in valid_commands:
+                    service.dashboard_add_command_role(guild_id, cmd, int(role["id"]))
+                cmd_list = ", ".join(f"/{c}" for c in valid_commands)
+                dash_log_action(guild_id, "Added command permissions", f"@{role['name']}: {cmd_list}")
+                if current_lang() == "en":
+                    flash(f"{role['name']} can now use {len(valid_commands)} command(s): {cmd_list}.")
+                else:
+                    flash(f"{role['name']} peut maintenant utiliser {len(valid_commands)} commande(s) : {cmd_list}.")
+    except Exception:
+        current_app.logger.warning("Dashboard command permission update unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
 
@@ -705,41 +715,46 @@ def dash_permission_add(guild_id):
 @dash_guild_admin_required
 @dash_owner_required
 def dash_permission_template(guild_id):
-    role_list = get_bot_service().dashboard_roles_snapshot(guild_id)
-    if role_list is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    roles = {int(role["id"]): role for role in role_list}
-    template_id = request.form.get("template_id", "")
-    role_id = request.form.get("role_id", "")
-    if not role_id.isdigit():
-        return redirect(url_for("dash_guild_page", guild_id=guild_id))
-    role = roles.get(int(role_id))
-    if role is None:
-        return redirect(url_for("dash_guild_page", guild_id=guild_id))
+    try:
+        service = get_bot_service()
+        role_list = service.dashboard_roles_snapshot(guild_id)
+        if role_list is None:
+            return jsonify({"error": "Bot not present on this server"}), 403
+        roles = {int(role["id"]): role for role in role_list}
+        template_id = request.form.get("template_id", "")
+        role_id = request.form.get("role_id", "")
+        if not role_id.isdigit():
+            return redirect(url_for("dash_guild_page", guild_id=guild_id))
+        role = roles.get(int(role_id))
+        if role is None:
+            return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
-    source, _, key = template_id.partition(":")
-    commands_list = None
-    label = None
+        source, _, key = template_id.partition(":")
+        commands_list = None
+        label = None
 
-    if source == "builtin" and key in COMMAND_TEMPLATES:
-        tpl = COMMAND_TEMPLATES[key]
-        commands_list = tpl["commands"]
-        label = t(tpl["label_key"])
-    elif source == "custom":
-        cfg = get_bot_service().dashboard_config_snapshot(guild_id)
-        custom_templates = cfg.get("command_templates", {})
-        if key in custom_templates:
-            commands_list = custom_templates[key]
-            label = key
+        if source == "builtin" and key in COMMAND_TEMPLATES:
+            tpl = COMMAND_TEMPLATES[key]
+            commands_list = tpl["commands"]
+            label = t(tpl["label_key"])
+        elif source == "custom":
+            cfg = service.dashboard_config_snapshot(guild_id)
+            custom_templates = cfg.get("command_templates", {})
+            if key in custom_templates:
+                commands_list = custom_templates[key]
+                label = key
 
-    if commands_list:
-        for cmd in commands_list:
-            get_bot_service().dashboard_add_command_role(guild_id, cmd, int(role["id"]))
-        dash_log_action(guild_id, "Applied permission template", f"template « {label} » → @{role['name']}")
-        if current_lang() == "en":
-            flash(f"Template « {label} » applied to {role['name']} ({len(commands_list)} commands).")
-        else:
-            flash(f"Modèle « {label} » appliqué à {role['name']} ({len(commands_list)} commandes).")
+        if commands_list:
+            for cmd in commands_list:
+                service.dashboard_add_command_role(guild_id, cmd, int(role["id"]))
+            dash_log_action(guild_id, "Applied permission template", f"template « {label} » → @{role['name']}")
+            if current_lang() == "en":
+                flash(f"Template « {label} » applied to {role['name']} ({len(commands_list)} commands).")
+            else:
+                flash(f"Modèle « {label} » appliqué à {role['name']} ({len(commands_list)} commandes).")
+    except Exception:
+        current_app.logger.warning("Dashboard permission template update unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
 
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
@@ -749,22 +764,27 @@ def dash_permission_template(guild_id):
 @dash_guild_admin_required
 @dash_owner_required
 def dash_permission_remove(guild_id):
-    role_list = get_bot_service().dashboard_roles_snapshot(guild_id)
-    if role_list is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    roles = {int(role["id"]): role for role in role_list}
-    command = request.form.get("command", "")
-    role_id = request.form.get("role_id", "")
-    # Pas de whitelist ici : la commande vient d'un chip déjà affiché depuis
-    # la DB (donc déjà existante), et retirer une permission ne présente
-    # aucun risque même pour un nom de commande hors de MODERATION_COMMANDS
-    # (ex: ajouté via /config allow avec une casse différente, ou une
-    # commande hors de notre liste curatée).
-    if command and role_id.isdigit():
-        get_bot_service().dashboard_remove_command_role(guild_id, command, int(role_id))
-        role = roles.get(int(role_id))
-        dash_log_action(guild_id, "Removed command permission", f"/{command} for {'@' + role['name'] if role else role_id}")
-        flash(f"Permission removed for /{command}." if current_lang() == "en" else f"Permission retirée pour /{command}.")
+    try:
+        service = get_bot_service()
+        role_list = service.dashboard_roles_snapshot(guild_id)
+        if role_list is None:
+            return jsonify({"error": "Bot not present on this server"}), 403
+        roles = {int(role["id"]): role for role in role_list}
+        command = request.form.get("command", "")
+        role_id = request.form.get("role_id", "")
+        # Pas de whitelist ici : la commande vient d'un chip déjà affiché depuis
+        # la DB (donc déjà existante), et retirer une permission ne présente
+        # aucun risque même pour un nom de commande hors de MODERATION_COMMANDS
+        # (ex: ajouté via /config allow avec une casse différente, ou une
+        # commande hors de notre liste curatée).
+        if command and role_id.isdigit():
+            service.dashboard_remove_command_role(guild_id, command, int(role_id))
+            role = roles.get(int(role_id))
+            dash_log_action(guild_id, "Removed command permission", f"/{command} for {'@' + role['name'] if role else role_id}")
+            flash(f"Permission removed for /{command}." if current_lang() == "en" else f"Permission retirée pour /{command}.")
+    except Exception:
+        current_app.logger.warning("Dashboard command permission removal unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
 

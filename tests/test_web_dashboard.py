@@ -331,6 +331,38 @@ def test_automod_exempt_roles_preserve_everyone_role_support(dash):
     assert dash.cfg()["allowed_roles"] == [int(GID)]
 
 
+
+@pytest.mark.parametrize(("path", "data", "failing_operation"), [
+    ("/automod", {"allowed_roles": ["9"]}, "dashboard_roles_snapshot"),
+    ("/automod", {"allowed_roles": ["9"]}, "dashboard_set_automod_exempt_roles"),
+    ("/permissions/add", {"commands": ["ban"], "role_id": "9"}, "dashboard_roles_snapshot"),
+    ("/permissions/add", {"commands": ["ban"], "role_id": "9"}, "dashboard_add_command_role"),
+    ("/permissions/template", {"template_id": "custom:missing", "role_id": "9"}, "dashboard_config_snapshot"),
+    ("/permissions/remove", {"command": "ban", "role_id": "9"}, "dashboard_remove_command_role"),
+])
+def test_dashboard_role_write_routes_return_generic_503_on_service_outage(
+    dash, monkeypatch, path, data, failing_operation
+):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class BrokenRoleService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*_args, **_kwargs):
+                    raise RuntimeError("private dashboard write transport details")
+                return fail
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenRoleService())
+    response = dash.client.post(dash.url(path), data=data)
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private dashboard write transport details" not in response.data
+
+
 # ----------------------------------------------------------------- permissions
 
 def test_permission_routes_require_server_owner(dash):
