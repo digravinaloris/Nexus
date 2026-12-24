@@ -280,6 +280,11 @@ class MongoSessionInterface(SessionInterface):
         session.modified = False
 
     def save_session(self, app, session, response):
+        # Flask may call save_session after open_session raised an HTTP error.
+        # In that case the request context has no session object to persist.
+        if session is None:
+            return
+
         cookie_name = app.config.get("SESSION_COOKIE_NAME", self.get_cookie_name(app))
         domain = self.get_cookie_domain(app)
         path = self.get_cookie_path(app)
