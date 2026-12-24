@@ -60,7 +60,7 @@ def verify_page(token):
 def verify_submit(token):
     if not _turnstile_is_configured():
         return _message("Verification unavailable", "Web verification isn't enabled on this bot.", 503)
-    doc = get_bot_service().verify_get_valid_challenge(token)
+    doc = get_bot_service().verify_challenge_form_snapshot(token)
     if doc is None:
         return _message("Link expired", "This verification link is invalid, expired or already used. "
                                         "Go back to Discord and click the Verify button again.", 410)
@@ -79,6 +79,7 @@ def verify_submit(token):
     if not ok:
         if reason == "service_unavailable":
             return _form(doc, 503, "The verification service is unreachable. Please try again in a moment.")
+        get_bot_service().verify_record_failed_attempt(token)
         updated = get_bot_service().verify_challenge_form_snapshot(token)
         if updated is None:
             return _message("Too many attempts", "This link has been disabled. Go back to Discord and click "
