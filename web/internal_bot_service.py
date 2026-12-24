@@ -367,6 +367,15 @@ def create_internal_bot_service_blueprint(
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_set_language":
+            if (
+                len(args) != 2
+                or not valid_guild_id(args[0])
+                or not isinstance(args[1], str)
+                or args[1] not in {"en", "fr"}
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "dashboard_set_autorole":
             if (
                 len(args) != 2
