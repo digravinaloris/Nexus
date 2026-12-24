@@ -154,7 +154,7 @@ def _read_bounded_response(response) -> bytes:
 
 
 class CloudflareFetchBotService:
-    """Partial Cloudflare Worker client for explicit read-only snapshots."""
+    """Cloudflare Worker client for explicitly allowlisted BotService operations."""
 
     def __init__(
         self,
@@ -234,6 +234,18 @@ class CloudflareFetchBotService:
                 or not isinstance(args[2], str) or len(args[2]) > 500
             ):
                 raise ValueError("Invalid dashboard audit record arguments")
+        elif method in {"dashboard_add_command_role", "dashboard_remove_command_role"}:
+            if (
+                expected_type is not type(None)
+                or len(args) != 3
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(args[1], str)
+                or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args[1]) is None
+                or type(args[2]) is not int
+                or not 0 < args[2] <= (2**64 - 1)
+            ):
+                raise ValueError("Invalid dashboard command-role arguments")
         elif method == "api_record_audit":
             if (
                 expected_type is not type(None)
@@ -1411,6 +1423,12 @@ class CloudflareFetchBotService:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None or not 0 < int(guild_id) <= (2**64 - 1):
             raise ValueError("Invalid guild ID")
         return self._dispatch("dashboard_record_audit", [guild_id, action, details], type(None))
+
+    def dashboard_add_command_role(self, guild_id: str, command: str, role_id: int) -> None:
+        return self._dispatch("dashboard_add_command_role", [guild_id, command, role_id], type(None))
+
+    def dashboard_remove_command_role(self, guild_id: str, command: str, role_id: int) -> None:
+        return self._dispatch("dashboard_remove_command_role", [guild_id, command, role_id], type(None))
 
     def dashboard_audit_export_records(self, guild_id: str) -> list:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:

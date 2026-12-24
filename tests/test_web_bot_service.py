@@ -26,6 +26,20 @@ def test_in_process_adapter_implements_every_service_contract_method():
     assert interface_methods <= adapter_methods
 
 
+class FakeRole:
+    def __init__(self, role_id):
+        self.id = role_id
+
+
+class FakeGuild:
+    def __init__(self, guild_id, role_ids=()):
+        self.id = guild_id
+        self.roles = [FakeRole(role_id) for role_id in role_ids]
+
+    def get_role(self, role_id):
+        return next((role for role in self.roles if role.id == role_id), None)
+
+
 class FakeBot:
     def __init__(self, ready=True, guilds=None):
         self.ready = ready
@@ -33,6 +47,9 @@ class FakeBot:
 
     def is_ready(self):
         return self.ready
+
+    def get_guild(self, guild_id):
+        return next((guild for guild in self.guilds if guild.id == guild_id), None)
 
 
 class FakeMongoAdmin:
@@ -48,6 +65,48 @@ class FakeMongoAdmin:
 class FakeMongo:
     def __init__(self, error=None):
         self.admin = FakeMongoAdmin(error)
+
+
+def test_dashboard_add_command_role_validates_owner_selected_role_and_command(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123, [456])]))
+    monkeypatch.setattr(service_module, "add_command_role", lambda *args: calls.append(args))
+
+    InProcessBotService().dashboard_add_command_role("123", "ban", 456)
+
+    assert calls == [("123", "ban", 456)]
+
+
+def test_dashboard_add_command_role_rejects_role_outside_guild(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123, [789])]))
+    monkeypatch.setattr(service_module, "add_command_role", lambda *args: calls.append(args))
+
+    with pytest.raises(ValueError, match="does not belong"):
+        InProcessBotService().dashboard_add_command_role("123", "ban", 456)
+
+    assert calls == []
+
+
+@pytest.mark.parametrize("command", ["", "ban.field", "$set", "x" * 65])
+def test_dashboard_command_role_operations_reject_unsafe_command_keys(monkeypatch, command):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123, [456])]))
+    monkeypatch.setattr(service_module, "add_command_role", lambda *args: calls.append(("add", *args)))
+    monkeypatch.setattr(service_module, "remove_command_role", lambda *args: calls.append(("remove", *args)))
+
+    with pytest.raises(ValueError):
+        InProcessBotService().dashboard_add_command_role("123", command, 456)
+    with pytest.raises(ValueError):
+        InProcessBotService().dashboard_remove_command_role("123", command, 456)
+
+    assert calls == []
 
 
 def test_verify_challenge_form_snapshot_projects_only_public_form_fields(monkeypatch):

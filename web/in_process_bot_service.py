@@ -729,10 +729,33 @@ class InProcessBotService(BotService):
     def api_resolve_appeal_by_case(self, guild_id: str, case_id: int, status: str) -> bool:
         return resolve_sanction_appeal_by_case(guild_id, case_id, status)
 
+    @staticmethod
+    def _validate_dashboard_command_role_args(guild_id: str, command: str, role_id: int) -> None:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or not isinstance(command, str)
+            or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", command) is None
+            or type(role_id) is not int
+            or not 0 < role_id <= (2**64 - 1)
+        ):
+            raise ValueError("Invalid dashboard command-role arguments")
+
     def dashboard_add_command_role(self, guild_id: str, command: str, role_id: int) -> None:
+        self._validate_dashboard_command_role_args(guild_id, command, role_id)
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        guild = bot.get_guild(int(guild_id))
+        if guild is None:
+            raise RuntimeError("Discord guild is unavailable")
+        if role_id == int(guild_id) or guild.get_role(role_id) is None:
+            raise ValueError("Dashboard role does not belong to this guild")
         add_command_role(guild_id, command, role_id)
 
     def dashboard_remove_command_role(self, guild_id: str, command: str, role_id: int) -> None:
+        self._validate_dashboard_command_role_args(guild_id, command, role_id)
         remove_command_role(guild_id, command, role_id)
 
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
