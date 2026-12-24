@@ -127,6 +127,9 @@ def get_user_admin_guilds():
         )
     except OAuthTransportError:
         return None
+    except Exception:
+        current_app.logger.warning("Discord permission lookup transport unavailable")
+        return None
 
     if response.status_code == 401:
         try:
