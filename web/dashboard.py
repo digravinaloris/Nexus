@@ -803,6 +803,7 @@ def dash_automod(guild_id):
 @dash_guild_admin_required
 @dash_owner_required
 def dash_permission_add(guild_id):
+    completed_writes = 0
     try:
         service = get_bot_service()
         role_list = service.dashboard_roles_snapshot(guild_id)
@@ -817,6 +818,7 @@ def dash_permission_add(guild_id):
             if role is not None:
                 for cmd in valid_commands:
                     service.dashboard_add_command_role(guild_id, cmd, int(role["id"]))
+                    completed_writes += 1
                 cmd_list = ", ".join(f"/{c}" for c in valid_commands)
                 try:
                     dash_log_action(guild_id, "Added command permissions", f"@{role['name']}: {cmd_list}")
@@ -835,6 +837,14 @@ def dash_permission_add(guild_id):
                         flash(f"{role['name']} peut maintenant utiliser {len(valid_commands)} commande(s) : {cmd_list}.")
     except Exception:
         current_app.logger.warning("Dashboard command permission update unavailable")
+        if completed_writes:
+            flash(
+                "Some permissions were added before another update failed. Review the command permissions."
+                if current_lang() == "en"
+                else "Certaines permissions ont été ajoutées avant l'échec d'une autre modification. Vérifiez les permissions des commandes.",
+                "warning",
+            )
+            return redirect(url_for("dash_guild_page", guild_id=guild_id))
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
@@ -844,6 +854,7 @@ def dash_permission_add(guild_id):
 @dash_guild_admin_required
 @dash_owner_required
 def dash_permission_template(guild_id):
+    completed_writes = 0
     try:
         service = get_bot_service()
         role_list = service.dashboard_roles_snapshot(guild_id)
@@ -876,6 +887,7 @@ def dash_permission_template(guild_id):
         if commands_list:
             for cmd in commands_list:
                 service.dashboard_add_command_role(guild_id, cmd, int(role["id"]))
+                completed_writes += 1
             try:
                 dash_log_action(guild_id, "Applied permission template", f"template « {label} » → @{role['name']}")
             except Exception:
@@ -893,6 +905,14 @@ def dash_permission_template(guild_id):
                     flash(f"Modèle « {label} » appliqué à {role['name']} ({len(commands_list)} commandes).")
     except Exception:
         current_app.logger.warning("Dashboard permission template update unavailable")
+        if completed_writes:
+            flash(
+                "Some template permissions were applied before another update failed. Review the command permissions."
+                if current_lang() == "en"
+                else "Certaines permissions du modèle ont été appliquées avant l'échec d'une autre modification. Vérifiez les permissions des commandes.",
+                "warning",
+            )
+            return redirect(url_for("dash_guild_page", guild_id=guild_id))
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
 
     return redirect(url_for("dash_guild_page", guild_id=guild_id))

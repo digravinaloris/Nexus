@@ -1478,6 +1478,79 @@ def test_permission_remove_keeps_change_when_audit_recording_fails(dash, monkeyp
 
 
 
+def test_permission_add_reports_partial_success_when_later_command_fails(dash, monkeypatch):
+    from web import dashboard
+
+    commands = list(dash.nexus.MODERATION_COMMANDS)[:2]
+    real_service = dashboard.get_bot_service()
+    calls = 0
+
+    class PartiallyBrokenPermissionService:
+        def dashboard_add_command_role(self, guild_id, command, role_id):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError("private command permission transport details")
+            return real_service.dashboard_add_command_role(guild_id, command, role_id)
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(
+        dashboard, "get_bot_service", lambda: PartiallyBrokenPermissionService()
+    )
+    response = dash.client.post(
+        dash.url("/permissions/add"),
+        data={"commands": commands, "role_id": "9"},
+    )
+
+    assert response.status_code == 302
+    cfg = dash.cfg()["command_roles"]
+    assert cfg[commands[0]] == [9]
+    assert cfg.get(commands[1], []) == []
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("Some permissions were added before another update failed" in message for message in messages)
+    assert all("private command permission transport details" not in message for message in messages)
+
+
+def test_permission_template_reports_partial_success_when_later_command_fails(dash, monkeypatch):
+    from web import dashboard
+
+    template_id, template = next(
+        (item for item in dash.nexus.COMMAND_TEMPLATES.items() if len(item[1]["commands"]) >= 2)
+    )
+    commands = template["commands"]
+    real_service = dashboard.get_bot_service()
+    calls = 0
+
+    class PartiallyBrokenPermissionService:
+        def dashboard_add_command_role(self, guild_id, command, role_id):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError("private template permission transport details")
+            return real_service.dashboard_add_command_role(guild_id, command, role_id)
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(
+        dashboard, "get_bot_service", lambda: PartiallyBrokenPermissionService()
+    )
+    response = dash.client.post(
+        dash.url("/permissions/template"),
+        data={"template_id": f"builtin:{template_id}", "role_id": "10"},
+    )
+
+    assert response.status_code == 302
+    cfg = dash.cfg()["command_roles"]
+    assert 10 in cfg[commands[0]]
+    assert 10 not in cfg.get(commands[1], [])
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("Some template permissions were applied before another update failed" in message for message in messages)
+    assert all("private template permission transport details" not in message for message in messages)
+
+
 def test_permission_add_keeps_changes_when_audit_recording_fails(dash, monkeypatch):
     from web import dashboard
 
