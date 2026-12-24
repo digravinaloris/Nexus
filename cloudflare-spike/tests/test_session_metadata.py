@@ -2248,3 +2248,25 @@ class SessionMetadataTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class DashboardNumericSettingsContractTests(unittest.TestCase):
+    def test_worker_client_rejects_unbounded_numeric_settings_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        invalid = (
+            [],
+            ["bad", {"automod_spam_count": 10}],
+            ["123", {}],
+            ["123", {"api_key": "secret"}],
+            ["123", {"automod_spam_count": True}],
+            ["123", {"automod_spam_count": 1001}],
+            ["123", {"automod_caps_ratio": float("nan")}],
+            ["123", {"warn_escalation_enabled": 1}],
+        )
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid dashboard numeric settings"):
+                    client._dispatch("dashboard_update_numeric_settings", args, type(None))

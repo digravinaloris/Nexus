@@ -289,8 +289,21 @@ def dash_settings_save(guild_id, section):
         service.dashboard_set_moderation_lists(
             guild_id, writes.pop("banned_words", None), writes.pop("banned_domains", None)
         )
-    if writes:
-        service.api_update_config(guild_id, dict(writes))
+    numeric_keys = {
+        "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
+        "automod_raid_count", "automod_raid_window", "mention_spam_threshold",
+        "media_flood_count", "media_flood_window", "auto_slowmode_threshold",
+        "auto_slowmode_window", "auto_slowmode_seconds", "auto_slowmode_duration_minutes",
+        "warn_escalation_enabled", "warn_mute_threshold", "warn_mute_minutes",
+        "warn_kick_threshold", "min_account_age_days", "antinuke_threshold",
+        "quarantine_suspicion_days", "quarantine_hold_minutes",
+    }
+    numeric_updates = {key: value for key, value in writes if key in numeric_keys}
+    remaining_updates = {key: value for key, value in writes if key not in numeric_keys}
+    if numeric_updates:
+        service.dashboard_update_numeric_settings(guild_id, numeric_updates)
+    if remaining_updates:
+        service.api_update_config(guild_id, remaining_updates)
     if changes:
         dash_log_action(guild_id, f"Updated settings ({section})", "; ".join(changes)[:900])
     flash(t("flash_settings_saved"), section)

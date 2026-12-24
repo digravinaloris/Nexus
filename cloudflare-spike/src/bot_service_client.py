@@ -274,6 +274,35 @@ class CloudflareFetchBotService:
                 or args[1] not in {"en", "fr"}
             ):
                 raise ValueError("Invalid dashboard language arguments")
+        elif method == "dashboard_update_numeric_settings":
+            bounds = {
+                "automod_spam_count": (1, 1000), "automod_spam_window": (1, 3600),
+                "automod_caps_ratio": (0.1, 1.0), "automod_raid_count": (2, 1000),
+                "automod_raid_window": (2, 3600), "mention_spam_threshold": (2, 100),
+                "media_flood_count": (2, 100), "media_flood_window": (2, 3600),
+                "auto_slowmode_threshold": (3, 1000), "auto_slowmode_window": (2, 3600),
+                "auto_slowmode_seconds": (1, 21600), "auto_slowmode_duration_minutes": (1, 10080),
+                "warn_mute_threshold": (1, 100), "warn_mute_minutes": (1, 40320),
+                "warn_kick_threshold": (2, 200), "min_account_age_days": (0, 365),
+                "antinuke_threshold": (2, 20), "quarantine_suspicion_days": (1, 365),
+                "quarantine_hold_minutes": (1, 1440),
+            }
+            boolean_keys = {"warn_escalation_enabled"}
+            updates = args[1] if len(args) == 2 else None
+            if (
+                expected_type is not type(None) or len(args) != 2
+                or not valid_id(args[0]) or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(updates, dict) or not updates
+                or len(updates) > len(bounds) + len(boolean_keys)
+                or not set(updates).issubset(set(bounds) | boolean_keys)
+                or any(type(value) is not bool for key, value in updates.items() if key in boolean_keys)
+                or any(
+                    (type(value) is not int if key != "automod_caps_ratio" else type(value) not in {int, float})
+                    or not bounds[key][0] <= value <= bounds[key][1]
+                    for key, value in updates.items() if key in bounds
+                )
+            ):
+                raise ValueError("Invalid dashboard numeric settings arguments")
         elif method == "dashboard_set_moderation_lists":
             if (
                 expected_type is not type(None)
@@ -1519,6 +1548,9 @@ class CloudflareFetchBotService:
 
     def dashboard_set_feature_toggles(self, guild_id: str, updates: dict[str, bool]) -> None:
         return self._dispatch("dashboard_set_feature_toggles", [guild_id, updates], type(None))
+
+    def dashboard_update_numeric_settings(self, guild_id: str, updates: dict[str, object]) -> None:
+        return self._dispatch("dashboard_update_numeric_settings", [guild_id, updates], type(None))
 
     def dashboard_set_autorole(self, guild_id: str, role_id: int | None) -> None:
         return self._dispatch("dashboard_set_autorole", [guild_id, role_id], type(None))

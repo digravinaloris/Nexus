@@ -860,6 +860,46 @@ class InProcessBotService(BotService):
             raise RuntimeError("Discord guild is unavailable")
         update_config_fields(guild_id, {"language": language})
 
+    def dashboard_update_numeric_settings(self, guild_id: str, updates: Dict[str, object]) -> None:
+        bounds = {
+            "automod_spam_count": (1, 1000), "automod_spam_window": (1, 3600),
+            "automod_caps_ratio": (0.1, 1.0), "automod_raid_count": (2, 1000),
+            "automod_raid_window": (2, 3600), "mention_spam_threshold": (2, 100),
+            "media_flood_count": (2, 100), "media_flood_window": (2, 3600),
+            "auto_slowmode_threshold": (3, 1000), "auto_slowmode_window": (2, 3600),
+            "auto_slowmode_seconds": (1, 21600), "auto_slowmode_duration_minutes": (1, 10080),
+            "warn_mute_threshold": (1, 100), "warn_mute_minutes": (1, 40320),
+            "warn_kick_threshold": (2, 200), "min_account_age_days": (0, 365),
+            "antinuke_threshold": (2, 20), "quarantine_suspicion_days": (1, 365),
+            "quarantine_hold_minutes": (1, 1440),
+        }
+        boolean_keys = {"warn_escalation_enabled"}
+        if (
+            not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or not isinstance(updates, dict) or not updates
+            or len(updates) > len(bounds) + len(boolean_keys)
+            or not set(updates).issubset(set(bounds) | boolean_keys)
+        ):
+            raise ValueError("Invalid dashboard numeric settings arguments")
+        for key, value in updates.items():
+            if key in boolean_keys:
+                if type(value) is not bool:
+                    raise ValueError("Invalid dashboard numeric settings arguments")
+                continue
+            minimum, maximum = bounds[key]
+            if key == "automod_caps_ratio":
+                if type(value) not in {int, float} or not minimum <= value <= maximum:
+                    raise ValueError("Invalid dashboard numeric settings arguments")
+            elif type(value) is not int or not minimum <= value <= maximum:
+                raise ValueError("Invalid dashboard numeric settings arguments")
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        if bot.get_guild(int(guild_id)) is None:
+            raise RuntimeError("Discord guild is unavailable")
+        update_config_fields(guild_id, dict(updates))
+
     def dashboard_set_moderation_lists(
         self, guild_id: str, banned_words: Optional[List[str]], banned_domains: Optional[List[str]]
     ) -> None:
