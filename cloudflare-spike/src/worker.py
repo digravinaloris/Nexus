@@ -401,7 +401,7 @@ def mock_internal_bot_service():
             "owner_id": "42",
             "text_channels": [{"id": "456", "name": "general"}],
             "voice_channels": [{"id": "789", "name": "Lobby"}],
-            "roles": [{"id": "321", "name": "Moderator"}],
+            "roles": [{"id": "321", "name": "Moderator", "safe_for_assignment": True}],
         },
         "dashboard_public_templates_snapshot": [{
             "code": "AbC_123-x",
