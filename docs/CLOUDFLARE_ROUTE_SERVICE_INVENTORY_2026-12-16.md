@@ -108,7 +108,7 @@ The route-to-service scan was rerun against the current `main` after PRs #744 an
 
 ### Remaining Worker route-used operations
 
-The following 36 route-used operations remain outside the Worker capability allowlist:
+The following 35 route-used operations remain outside the Worker capability allowlist:
 
 `account_complete_pending_google_link`, `account_consume_pending_google_login`, `account_create_pending_google_link`, `account_create_pending_google_login`, `account_google_link_status`, `account_pending_google_code_verifier`, `account_pending_google_discord_user_id`, `account_pending_google_login_code_verifier`, `account_pending_google_login_nonce_digest`, `account_pending_google_nonce_digest`, `account_refresh_discord_credentials`, `account_resolve_google_identity`, `account_unlink_google_for_discord_user`, `api_accept_appeal`, `api_claim_appeal_by_case`, `api_grant_verified`, `api_handle_github_release`, `api_log_dashboard_action`, `api_notify_appeal_result`, `api_release_appeal_claim_by_case`, `api_resolve_appeal_by_case`, `api_update_config`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
 
