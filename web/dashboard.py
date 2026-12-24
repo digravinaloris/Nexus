@@ -642,11 +642,23 @@ def dash_guild_page(guild_id):
                 )
             if logs_channel_to_set is not None:
                 service.dashboard_set_logs_channel(guild_id, logs_channel_to_set)
-            if changes:
-                dash_log_action(guild_id, "Updated general config", "; ".join(changes))
         except Exception:
             current_app.logger.warning("Dashboard general config update unavailable")
             return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
+
+        if changes:
+            try:
+                dash_log_action(guild_id, "Updated general config", "; ".join(changes))
+            except Exception:
+                # Config writes have already succeeded; audit persistence must not
+                # turn a successful update into an apparent failure.
+                current_app.logger.warning("Dashboard general config audit unavailable")
+                flash(
+                    "Configuration updated, but the audit log is temporarily unavailable."
+                    if current_lang() == "en"
+                    else "Configuration mise à jour, mais le journal d'audit est temporairement indisponible.",
+                    "warning",
+                )
 
         flash("Configuration updated." if current_lang() == "en" else "Configuration mise à jour.")
         return redirect(url_for("dash_guild_page", guild_id=guild_id))
