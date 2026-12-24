@@ -448,20 +448,25 @@ class MongoSessionInterface(SessionInterface):
         ciphertext, nonce, version = self._encrypt(
             session, session_hash, session.expires_at
         )
-        next_revision = self._storage(
-            self.store.compare_and_swap,
-            session_hash,
-            expected_revision=session.revision,
-            expected_idle_expires_at=session.idle_expires_at,
-            updates={
-                "ciphertext": ciphertext,
-                "nonce": nonce,
-                "key_version": version,
-                "idle_expires_at": idle_expires_at,
-                "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
-            },
-            now=now,
-        )
+        try:
+            next_revision = self._storage(
+                self.store.compare_and_swap,
+                session_hash,
+                expected_revision=session.revision,
+                expected_idle_expires_at=session.idle_expires_at,
+                updates={
+                    "ciphertext": ciphertext,
+                    "nonce": nonce,
+                    "key_version": version,
+                    "idle_expires_at": idle_expires_at,
+                    "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
+                },
+                now=now,
+            )
+        except ServiceUnavailable:
+            session.suppress_save = True
+            session.modified = False
+            raise
         if next_revision is None:
             session.suppress_save = True
             session.modified = False
