@@ -1233,6 +1233,37 @@ def test_dashboard_presence_ping_rejects_non_null_response():
         _client(session).dashboard_presence_ping("123", "456", "Loris")
 
 
+def test_api_record_audit_dispatches_bounded_global_event():
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": None}))
+    assert _client(session).api_record_audit("global", "345678901234567890", "Loris", "Dashboard login", "Discord OAuth") is None
+    payload = json.loads(session.calls[0][1]["data"])
+    assert payload == {
+        "method": "api_record_audit",
+        "args": ["global", "345678901234567890", "Loris", "Dashboard login", "Discord OAuth"],
+        "kwargs": {},
+    }
+
+
+@pytest.mark.parametrize("args", [
+    ("bad", None, "Loris", "Login", ""),
+    ("123", "bad", "Loris", "Login", ""),
+    ("123", None, "", "Login", ""),
+    ("123", None, "Loris", "", ""),
+    ("123", None, "Loris", "Login", "x" * 501),
+])
+def test_api_record_audit_rejects_invalid_arguments(args):
+    session = FakeSession()
+    with pytest.raises(ValueError, match="Invalid audit record arguments"):
+        _client(session).api_record_audit(*args)
+    assert session.calls == []
+
+
+def test_api_record_audit_rejects_non_null_response():
+    session = FakeSession(response=FakeResponse(payload={"ok": True, "result": True}))
+    with pytest.raises(BotServiceTransportError, match="invalid audit record result"):
+        _client(session).api_record_audit("global", None, "Loris", "Login")
+
+
 def test_dashboard_template_snapshot_dispatches_allowlisted_public_detail():
     template = {
     "code": "AbC_123-x",
