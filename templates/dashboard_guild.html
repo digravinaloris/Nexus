@@ -26,7 +26,11 @@
   </header>
 
   <div class="status-strip">
+    {% if is_owner %}
     <span class="pill {{ 'locked' if is_locked else '' }}"><span class="pip"></span> Bot {{ t('status_locked') if is_locked else t('status_active') }}</span>
+    {% else %}
+    <span class="pill"><span class="pip"></span> Bot {{ t('status_unknown') }}</span>
+    {% endif %}
     <span class="pill"><span class="pip"></span> {{ channels|length }} {{ t('status_text_channels') }}</span>
     <span class="pill"><span class="pip"></span> {{ roles|length }} {{ t('status_roles') }}</span>
     {% if is_owner %}<span class="pill"><span class="pip" style="background: var(--amber);"></span> {{ t('status_owner') }}</span>{% endif %}
