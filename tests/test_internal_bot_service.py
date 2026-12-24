@@ -497,6 +497,7 @@ def test_dashboard_guild_reads_require_a_signed_principal():
 
 def test_owner_only_audit_export_rejects_admin_without_ownership():
     client, service = _client()
+    service.dashboard_audit_export_records = lambda guild_id: []
     body = _request_body({
         "method": "dashboard_audit_export_records", "args": ["123"], "kwargs": {},
         "principal": {"type": "discord_user", "user_id": "43"},
