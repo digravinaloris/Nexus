@@ -318,10 +318,17 @@ def create_internal_bot_service_blueprint(
                 (args[0], actor_id, f"Discord user {actor_id}", args[1], args[2]),
             )
         elif method_name == "api_record_audit":
+            # Generic Worker audit writes are global-only. Guild audit events
+            # must use a dedicated operation that derives its identity from
+            # trusted host-side state (for example, a consumed verification token).
             if (
                 len(args) != 5
-                or (args[0] != "global" and not valid_guild_id(args[0]))
-                or (args[1] is not None and not valid_guild_id(args[1]))
+                or args[0] != "global"
+                or (args[1] is not None and (
+                    not valid_guild_id(args[1])
+                    or principal is None
+                    or args[1] != principal["user_id"]
+                ))
                 or not isinstance(args[2], str) or not 1 <= len(args[2].strip()) <= 128
                 or not isinstance(args[3], str) or not 1 <= len(args[3].strip()) <= 200
                 or not isinstance(args[4], str) or len(args[4]) > 500
