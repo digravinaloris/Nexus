@@ -116,7 +116,7 @@ PR #761 adds the narrowly scoped `api_record_audit` write to both signed transpo
 
 ## Security transport follow-up (2026-12-24 — after PR #769)
 
-The earlier route-use and Worker overlap counts in this document are historical. The route-to-service scan has **not** been rerun after the recent route and security changes, so the former 60-operation union and 25/60 overlap must not be used as current coverage figures.
+The earlier 60-operation union and 25/60 Worker overlap in this document are historical and came from a broader inventory pass. PR #771 reran and pinned the maintained AST scanner in `cloudflare-spike/tests/test_route_operation_contract.py`. That scanner follows direct BotService calls, local aliases, and same-module helper calls, but it does not trace imported helpers across modules.
 
 The Worker capability allowlist now contains **42 operations**. The increase reflects narrowly scoped security contracts, not broad method forwarding:
 
@@ -128,8 +128,8 @@ The Worker capability allowlist now contains **42 operations**. The increase ref
 
 The `web/verify.py` route now uses the minimal form snapshot and token-only completion. It no longer reads the full challenge document in the Worker or sends caller-supplied guild/member IDs to role-grant or audit operations. The former route sequence using `verify_get_valid_challenge`, `verify_mark_used`, and `api_grant_verified` is not used by this route.
 
-These are explicit transport contracts, not proof of full route parity. Keep the Worker default-deny and isolated. Before publishing a new coverage percentage, rerun the route-to-service inventory against the current `main` and compare method names, DTO behavior, authorization, persistence, replay handling, and side effects.
+The pinned AST scanner currently detects **50** route-used BotService operations in its documented scope. **27** intersect the Worker Fetch client and allowlist; **23** detected operations remain outside the Worker boundary. These are reproducible scanner counts, not complete route coverage: imported helper calls are not traced. Keep the Worker default-deny and isolated. A future complete inventory must include cross-module helper calls and compare DTO behavior, authorization, persistence, replay handling, and side effects.
 
-PRs #763–#769 add principal binding, bot-side dashboard authorization, trusted audit attribution, global audit restrictions, and token-bound Turnstile completion. PR #769 passed all eight checks on its exact head SHA and was squash-merged as `e2eb1b617039859e8d43a7b8116023b61e76e09f`.
+PRs #763–#769 add principal binding, bot-side dashboard authorization, trusted audit attribution, global audit restrictions, and token-bound Turnstile completion. PR #771 adds CI assertions for the current scoped AST counts and the token-bound verification route operations. PR #769 was squash-merged as `e2eb1b617039859e8d43a7b8116023b61e76e09f`; PR #771 was squash-merged as `5ad3b5f6f687b9a172bd75f005527d14d1bbf9c4`.
 
 No deployment, Cloudflare resource creation, secret provisioning, DNS change, or production cutover was performed.
