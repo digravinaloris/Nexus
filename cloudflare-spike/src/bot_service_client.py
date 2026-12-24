@@ -223,6 +223,17 @@ class CloudflareFetchBotService:
                 or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
             ):
                 raise ValueError("Invalid public appeal form snapshot arguments")
+        elif method == "dashboard_record_audit":
+            if (
+                expected_type is not type(None)
+                or len(args) != 3
+                or not isinstance(args[0], str)
+                or re.fullmatch(r"[0-9]{1,20}", args[0]) is None
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(args[1], str) or not 1 <= len(args[1].strip()) <= 200
+                or not isinstance(args[2], str) or len(args[2]) > 500
+            ):
+                raise ValueError("Invalid dashboard audit record arguments")
         elif method == "api_record_audit":
             if (
                 expected_type is not type(None)
@@ -1336,6 +1347,11 @@ class CloudflareFetchBotService:
 
     def api_record_audit(self, guild_id: str, actor_id: str | None, actor_name: str, action: str, details: str = "") -> None:
         return self._dispatch("api_record_audit", [guild_id, actor_id, actor_name, action, details], type(None))
+
+    def dashboard_record_audit(self, guild_id: str, action: str, details: str = "") -> None:
+        if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None or not 0 < int(guild_id) <= (2**64 - 1):
+            raise ValueError("Invalid guild ID")
+        return self._dispatch("dashboard_record_audit", [guild_id, action, details], type(None))
 
     def dashboard_audit_export_records(self, guild_id: str) -> list:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:
