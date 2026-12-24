@@ -630,6 +630,37 @@ def test_template_import_unknown_get_and_apply(dash):
 
 # ------------------------------------------------------------- cases / appeals
 
+@pytest.mark.parametrize(
+    ("path", "failing_operation"),
+    [
+        ("/cases", "guild_name"),
+        ("/cases", "api_sanction_cases_snapshot"),
+        ("/cases", "dashboard_sanction_types_snapshot"),
+        ("/appeals", "guild_name"),
+        ("/appeals", "dashboard_submitted_appeals_snapshot"),
+    ],
+)
+def test_case_and_appeal_pages_return_generic_503_when_snapshot_fails(
+    dash, monkeypatch, path, failing_operation
+):
+    import web.dashboard as dashboard_module
+
+    class BrokenPageService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*args, **kwargs):
+                    raise RuntimeError("private dashboard transport details")
+                return fail
+            raise AssertionError(f"Unexpected BotService operation: {name}")
+
+    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: BrokenPageService())
+    response = dash.client.get(dash.url(path))
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private dashboard transport details" not in response.data
+
+
 def test_cases_page_filters_by_type(dash):
     from sanctions_store import log_sanction
     log_sanction(GID, 10, "ban", "reason-ban-xyz", "mobile_app")
