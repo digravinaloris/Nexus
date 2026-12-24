@@ -246,6 +246,18 @@ class CloudflareFetchBotService:
                 or not 0 < args[2] <= (2**64 - 1)
             ):
                 raise ValueError("Invalid dashboard command-role arguments")
+        elif method == "dashboard_set_automod_exempt_roles":
+            if (
+                expected_type is not type(None)
+                or len(args) != 2
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(args[1], list)
+                or len(args[1]) > 500
+                or any(type(role_id) is not int or not 0 < role_id <= (2**64 - 1) for role_id in args[1])
+                or len(set(args[1])) != len(args[1])
+            ):
+                raise ValueError("Invalid AutoMod exemption role arguments")
         elif method == "api_record_audit":
             if (
                 expected_type is not type(None)
@@ -1429,6 +1441,9 @@ class CloudflareFetchBotService:
 
     def dashboard_remove_command_role(self, guild_id: str, command: str, role_id: int) -> None:
         return self._dispatch("dashboard_remove_command_role", [guild_id, command, role_id], type(None))
+
+    def dashboard_set_automod_exempt_roles(self, guild_id: str, role_ids: list[int]) -> None:
+        return self._dispatch("dashboard_set_automod_exempt_roles", [guild_id, role_ids], type(None))
 
     def dashboard_audit_export_records(self, guild_id: str) -> list:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:

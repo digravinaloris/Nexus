@@ -240,6 +240,10 @@ class BotService:
         """Remove one command permission role."""
         raise NotImplementedError
 
+    def dashboard_set_automod_exempt_roles(self, guild_id: str, role_ids: List[int]) -> None:
+        """Replace the guild's bounded AutoMod exemption role list."""
+        raise NotImplementedError
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         """Return the dashboard sanction activity series."""
         raise NotImplementedError
