@@ -1278,3 +1278,25 @@ def test_dashboard_lock_toggle_succeeds_when_audit_recording_fails(dash, monkeyp
     messages = [message for _, message in flashes(dash.client)]
     assert any("audit log is temporarily unavailable" in message for message in messages)
     assert all("private audit transport details" not in message for message in messages)
+
+
+def test_permission_remove_keeps_change_when_audit_recording_fails(dash, monkeypatch):
+    from web import dashboard
+
+    service = dashboard.get_bot_service()
+    service.dashboard_add_command_role(GID, "ban", 9)
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard, "dash_log_action", fail_audit)
+    response = dash.client.post(
+        dash.url("/permissions/remove"),
+        data={"command": "ban", "role_id": "9"},
+    )
+
+    assert response.status_code == 302
+    assert dash.cfg()["command_roles"]["ban"] == []
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
