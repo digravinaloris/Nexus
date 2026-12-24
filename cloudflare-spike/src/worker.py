@@ -629,6 +629,8 @@ def mock_internal_bot_service():
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_language" and args == ["123", "fr"]:
         return jsonify({"ok": True, "result": None})
+    if method == "dashboard_set_moderation_lists" and args == ["123", ["badword", "spam"], ["example.com"]]:
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_logs_channel" and args == ["123", 456]:
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_language" and args == ["123", "fr"]:
@@ -1076,6 +1078,12 @@ def exercise_fetch_bot_service_client(method):
             result = client.dashboard_set_feature_toggles("123", {"antinuke_enabled": True, "remindme_enabled": False})
         elif method == "dashboard_set_feature_toggles_invalid_args":
             try: client._dispatch("dashboard_set_feature_toggles", ["123", {"unknown_toggle": True}], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "dashboard_set_moderation_lists":
+            result = client.dashboard_set_moderation_lists("123", ["badword", "spam"], ["example.com"])
+        elif method == "dashboard_set_moderation_lists_invalid_args":
+            try: client._dispatch("dashboard_set_moderation_lists", ["123", ["spam", "spam"], None], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "dashboard_set_language":

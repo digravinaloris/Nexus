@@ -860,6 +860,45 @@ class InProcessBotService(BotService):
             raise RuntimeError("Discord guild is unavailable")
         update_config_fields(guild_id, {"language": language})
 
+    def dashboard_set_moderation_lists(
+        self, guild_id: str, banned_words: Optional[List[str]], banned_domains: Optional[List[str]]
+    ) -> None:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or (banned_words is None and banned_domains is None)
+        ):
+            raise ValueError("Invalid dashboard moderation-list arguments")
+        updates = {}
+        for key, values, normalizer, maximum, max_length in (
+            ("banned_words", banned_words, utils.normalize_banned_word, 1000, 100),
+            ("banned_domains", banned_domains, utils.normalize_domain, 500, 253),
+        ):
+            if values is None:
+                continue
+            if (
+                not isinstance(values, list)
+                or len(values) > maximum
+                or any(
+                    not isinstance(item, str)
+                    or not item
+                    or len(item) > max_length
+                    or normalizer(item) != item
+                    for item in values
+                )
+                or len(set(values)) != len(values)
+                or values != sorted(values)
+            ):
+                raise ValueError("Invalid dashboard moderation-list arguments")
+            updates[key] = list(values)
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        if bot.get_guild(int(guild_id)) is None:
+            raise RuntimeError("Discord guild is unavailable")
+        update_config_fields(guild_id, updates)
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         return get_sanction_stats(guild_id, days=days)
 

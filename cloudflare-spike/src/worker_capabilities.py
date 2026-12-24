@@ -51,6 +51,7 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "dashboard_set_autorole",
     "dashboard_set_logs_channel",
     "dashboard_set_language",
+    "dashboard_set_moderation_lists",
     "dashboard_audit_export_records",
     "dashboard_overview_snapshot",
     "dashboard_sanction_stats_snapshot",

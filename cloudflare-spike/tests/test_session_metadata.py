@@ -121,6 +121,37 @@ class SessionMetadataTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Invalid dashboard logs channel arguments"):
                     client._dispatch("dashboard_set_logs_channel", args, type(None))
 
+    def test_worker_client_dispatches_moderation_list_mutation(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        words, domains = ["badword", "spam"], ["example.com"]
+        with patch.object(client, "_dispatch", return_value=None) as dispatch:
+            self.assertIsNone(client.dashboard_set_moderation_lists("123", words, domains))
+        dispatch.assert_called_once_with(
+            "dashboard_set_moderation_lists", ["123", words, domains], type(None)
+        )
+
+    def test_worker_client_rejects_invalid_moderation_list_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        invalid = (
+            ["bad", ["spam"], None],
+            ["123", None, None],
+            ["123", ["spam", "spam"], None],
+            ["123", ["x" * 101], None],
+            ["123", None, ["x" * 254]],
+        )
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid dashboard moderation-list arguments"):
+                    client._dispatch("dashboard_set_moderation_lists", args, type(None))
+
     def test_worker_client_dispatches_owner_language_mutation(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",

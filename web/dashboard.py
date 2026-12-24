@@ -285,6 +285,10 @@ def dash_settings_save(guild_id, section):
     writes, changes = build_settings_update_plan(updates, cfg, SETTINGS_DEFAULTS)
     if "language" in writes:
         service.dashboard_set_language(guild_id, writes.pop("language"))
+    if "banned_words" in writes or "banned_domains" in writes:
+        service.dashboard_set_moderation_lists(
+            guild_id, writes.pop("banned_words", None), writes.pop("banned_domains", None)
+        )
     if writes:
         service.api_update_config(guild_id, dict(writes))
     if changes:

@@ -274,6 +274,25 @@ class CloudflareFetchBotService:
                 or args[1] not in {"en", "fr"}
             ):
                 raise ValueError("Invalid dashboard language arguments")
+        elif method == "dashboard_set_moderation_lists":
+            if (
+                expected_type is not type(None)
+                or len(args) != 3
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or (args[1] is None and args[2] is None)
+                or any(
+                    values is not None and (
+                        not isinstance(values, list)
+                        or len(values) > maximum
+                        or any(not isinstance(item, str) or not item or len(item) > max_length for item in values)
+                        or len(set(values)) != len(values)
+                        or values != sorted(values)
+                    )
+                    for values, maximum, max_length in ((args[1], 1000, 100), (args[2], 500, 253))
+                )
+            ):
+                raise ValueError("Invalid dashboard moderation-list arguments")
         elif method == "dashboard_set_autorole":
             if (
                 expected_type is not type(None)
@@ -1509,6 +1528,13 @@ class CloudflareFetchBotService:
 
     def dashboard_set_language(self, guild_id: str, language: str) -> None:
         return self._dispatch("dashboard_set_language", [guild_id, language], type(None))
+
+    def dashboard_set_moderation_lists(
+        self, guild_id: str, banned_words: list[str] | None, banned_domains: list[str] | None
+    ) -> None:
+        return self._dispatch(
+            "dashboard_set_moderation_lists", [guild_id, banned_words, banned_domains], type(None)
+        )
 
     def dashboard_audit_export_records(self, guild_id: str) -> list:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:

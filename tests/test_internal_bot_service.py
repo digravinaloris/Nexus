@@ -95,6 +95,9 @@ class FakeBotService:
     def dashboard_set_language(self, guild_id, language):
         self.calls.append(("dashboard_set_language", guild_id, language))
 
+    def dashboard_set_moderation_lists(self, guild_id, words, domains):
+        self.calls.append(("dashboard_set_moderation_lists", guild_id, words, domains))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
@@ -320,6 +323,55 @@ def test_signed_dispatch_rejects_logs_channel_write_without_admin_principal():
     body = _request_body({
         "method": "dashboard_set_logs_channel",
         "args": ["123", 456],
+        "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_sets_moderation_lists_only_for_signed_admin():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_moderation_lists",
+        "args": ["123", ["badword", "spam"], ["example.com"]],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "43")]
+    assert service.calls == [
+        ("dashboard_set_moderation_lists", "123", ["badword", "spam"], ["example.com"])
+    ]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", ["spam"], None], ["123", None, None],
+    ["123", "spam", None], ["123", ["spam", "spam"], None],
+    ["123", ["x" * 101], None], ["123", None, ["x" * 254]],
+])
+def test_signed_dispatch_rejects_invalid_moderation_list_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_moderation_lists",
+        "args": args,
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_moderation_list_write_without_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_moderation_lists",
+        "args": ["123", ["spam"], None],
         "kwargs": {},
     }, include_principal=False)
     response = client.post(PATH, data=body, headers=_signed_headers(body))

@@ -97,6 +97,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_set_feature_toggles",
     "dashboard_set_autorole",
     "dashboard_set_logs_channel",
+    "dashboard_set_moderation_lists",
     "dashboard_submitted_appeals_snapshot",
     "api_member_warnings",
     "api_warnlist_snapshot",
@@ -376,6 +377,29 @@ def create_internal_bot_service_blueprint(
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_set_moderation_lists":
+            if (
+                len(args) != 3
+                or not valid_guild_id(args[0])
+                or (args[1] is None and args[2] is None)
+                or any(
+                    values is not None and (
+                        not isinstance(values, list)
+                        or len(values) > maximum
+                        or any(
+                            not isinstance(item, str)
+                            or not item
+                            or len(item) > max_length
+                            for item in values
+                        )
+                        or len(set(values)) != len(values)
+                        or values != sorted(values)
+                    )
+                    for values, maximum, max_length in ((args[1], 1000, 100), (args[2], 500, 253))
+                )
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "dashboard_set_autorole":
             if (
                 len(args) != 2
@@ -591,7 +615,7 @@ def create_internal_bot_service_blueprint(
                 or (result.get("granted") is False and result.get("error") is None)
             ):
                 return jsonify({"error": "internal service unavailable"}), 503
-            if method_name in {"api_record_audit", "dashboard_record_audit", "dashboard_add_command_role", "dashboard_remove_command_role", "dashboard_set_automod_exempt_roles", "dashboard_set_feature_toggles", "dashboard_set_autorole", "dashboard_set_logs_channel", "dashboard_set_language"} and result is not None:
+            if method_name in {"api_record_audit", "dashboard_record_audit", "dashboard_add_command_role", "dashboard_remove_command_role", "dashboard_set_automod_exempt_roles", "dashboard_set_feature_toggles", "dashboard_set_autorole", "dashboard_set_logs_channel", "dashboard_set_language", "dashboard_set_moderation_lists"} and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_ping" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503

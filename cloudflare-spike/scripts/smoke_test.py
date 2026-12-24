@@ -1431,6 +1431,11 @@ def main():
     status, invalid_feature_toggle_args = call("/__spike/fetch-client/dashboard_set_feature_toggles_invalid_args", "POST", {})
     require(status == 200 and invalid_feature_toggle_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid feature toggle arguments: {invalid_feature_toggle_args}")
 
+    status, moderation_lists_write = call("/__spike/fetch-client/dashboard_set_moderation_lists", "POST", {})
+    require(status == 200 and moderation_lists_write.get("result") is None, f"Signed moderation list mutation failed: {moderation_lists_write}")
+    status, invalid_moderation_lists_args = call("/__spike/fetch-client/dashboard_set_moderation_lists_invalid_args", "POST", {})
+    require(status == 200 and invalid_moderation_lists_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid moderation list arguments: {invalid_moderation_lists_args}")
+
     status, language_write = call("/__spike/fetch-client/dashboard_set_language", "POST", {})
     require(status == 200 and language_write.get("result") is None, f"Signed owner language mutation failed: {language_write}")
     status, invalid_language_args = call("/__spike/fetch-client/dashboard_set_language_invalid_args", "POST", {})
