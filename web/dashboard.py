@@ -719,9 +719,17 @@ def dash_automod(guild_id):
     try:
         dash_log_action(guild_id, "Updated anti-raid exemptions", f"exempt roles: {role_names}")
     except Exception:
+        # The exemption update has already been persisted. Avoid a 503 that
+        # could make the user retry an operation that actually succeeded.
         current_app.logger.warning("Dashboard anti-raid exemption audit unavailable")
-        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
-    flash("Anti-raid exemptions updated." if current_lang() == "en" else "Exemptions anti-raid mises à jour.")
+        flash(
+            "Anti-raid exemptions updated, but the audit log is temporarily unavailable."
+            if current_lang() == "en"
+            else "Exemptions anti-raid mises à jour, mais le journal d'audit est temporairement indisponible.",
+            "warning",
+        )
+    else:
+        flash("Anti-raid exemptions updated." if current_lang() == "en" else "Exemptions anti-raid mises à jour.")
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
 
