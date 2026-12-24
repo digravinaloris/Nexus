@@ -116,13 +116,14 @@ def _route_operations(route_node, function_index=None, module_path=None):
         if function_index is not None:
             functions = function_index
 
-    def visit_function(function, owner_path, include_nested=True):
+    def visit_function(function, owner_path, include_nested=False):
         key = (str(owner_path) if owner_path else "<inline>", function.name, id(function))
         if key in visited:
             return set()
         visited.add(key)
         aliases = set()
         helper_calls = set()
+        decorator_helper_calls = set()
         operations = set()
 
         if owner_path:
@@ -174,21 +175,27 @@ def _route_operations(route_node, function_index=None, module_path=None):
                 self.generic_visit(node)
 
         scanner = FunctionScanner()
-        # A route's decorators execute as part of request dispatch. Bare
-        # imported decorators are ast.Name nodes rather than ast.Call nodes.
+        # A route's decorators execute as part of request dispatch. Resolve
+        # bare names as well as decorator calls, and inspect nested wrappers
+        # only for functions actually used as decorators.
         for decorator in function.decorator_list:
-            if isinstance(decorator, ast.Name):
-                if decorator.id in owner_functions:
-                    helper_calls.add((owner_path, decorator.id))
-                elif decorator.id in owner_imports:
-                    helper_calls.add(owner_imports[decorator.id])
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            resolved = None
+            if isinstance(target, ast.Name):
+                if target.id in owner_functions:
+                    resolved = (owner_path, target.id)
+                elif target.id in owner_imports:
+                    resolved = owner_imports[target.id]
             elif (
-                isinstance(decorator, ast.Attribute)
-                and isinstance(decorator.value, ast.Name)
-                and decorator.value.id in owner_modules
+                isinstance(target, ast.Attribute)
+                and isinstance(target.value, ast.Name)
+                and target.value.id in owner_modules
             ):
-                target_path, _ = owner_modules[decorator.value.id]
-                helper_calls.add((target_path, decorator.attr))
+                target_path, _ = owner_modules[target.value.id]
+                resolved = (target_path, target.attr)
+            if resolved is not None:
+                helper_calls.add(resolved)
+                decorator_helper_calls.add(resolved)
             scanner.visit(decorator)
         for statement in function.body:
             scanner.visit(statement)
@@ -203,7 +210,7 @@ def _route_operations(route_node, function_index=None, module_path=None):
                 helper_functions, _, _ = load_module(helper_path)
             helper = helper_functions.get(helper_name)
             if helper is not None:
-                operations.update(visit_function(helper, helper_path))
+                operations.update(\n                    visit_function(\n                        helper,\n                        helper_path,\n                        include_nested=(helper_path, helper_name) in decorator_helper_calls,\n                    )\n                )
         return operations
 
     return visit_function(route_node, current_path)
