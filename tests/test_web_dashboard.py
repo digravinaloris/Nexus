@@ -146,6 +146,33 @@ def test_dashboard_mutations_reject_missing_or_invalid_csrf_tokens(dash):
     assert dash.cfg() == before
 
 
+@pytest.mark.parametrize("failing_operation", [
+    "dashboard_set_feature_toggles",
+    "dashboard_record_audit",
+])
+def test_feature_toggle_post_returns_generic_503_when_service_fails(
+    dash, monkeypatch, failing_operation
+):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class BrokenFeatureService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*_args, **_kwargs):
+                    raise RuntimeError("private feature transport details")
+                return fail
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenFeatureService())
+    response = dash.client.post(dash.url("/features"), data={"feat__antinuke": "on"})
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private feature transport details" not in response.data
+
+
 # ------------------------------------------------------------- liste serveurs
 
 def test_dashboard_home_lists_only_manageable_guilds(dash):

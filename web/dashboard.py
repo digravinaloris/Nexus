@@ -193,15 +193,19 @@ def dash_features_page(guild_id):
         updates, enabled_now, disabled_now = build_feature_toggle_updates(
             FEATURE_TOGGLES, cfg, submitted_keys, FEATURE_DEFAULT_ENABLED
         )
-        if updates:
-            service.dashboard_set_feature_toggles(guild_id, dict(updates))
-        if enabled_now or disabled_now:
-            parts = []
-            if enabled_now:
-                parts.append("enabled: " + ", ".join(enabled_now))
-            if disabled_now:
-                parts.append("disabled: " + ", ".join(disabled_now))
-            dash_log_action(guild_id, "Updated feature toggles", " | ".join(parts))
+        try:
+            if updates:
+                service.dashboard_set_feature_toggles(guild_id, dict(updates))
+            if enabled_now or disabled_now:
+                parts = []
+                if enabled_now:
+                    parts.append("enabled: " + ", ".join(enabled_now))
+                if disabled_now:
+                    parts.append("disabled: " + ", ".join(disabled_now))
+                dash_log_action(guild_id, "Updated feature toggles", " | ".join(parts))
+        except Exception:
+            current_app.logger.warning("Dashboard feature toggle update unavailable")
+            return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
         flash(t("flash_features_saved"))
         return redirect(url_for("dash_features_page", guild_id=guild_id))
 
