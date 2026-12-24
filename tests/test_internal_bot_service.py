@@ -233,10 +233,6 @@ def test_signed_dispatch_rejects_missing_or_malformed_principal():
                       {"type": "discord_user", "user_id": 42},
                       {"type": "other", "user_id": "42"},
                       {"type": "discord_user", "user_id": "42", "extra": True}):
-        body = _request_body({
-            "method": "is_guild_owner", "args": ["123"], "kwargs:": {},
-            "principal": principal,
-        })
         # Keep the request envelope exact; malformed or absent identity is denied.
         body = _request_body({
             "method": "is_guild_owner", "args": ["123"], "kwargs": {},
