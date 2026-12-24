@@ -77,6 +77,19 @@ def _bounded_window(value, default, minimum=1.0, maximum=3600.0):
     return max(minimum, min(parsed, maximum))
 
 
+def _bounded_ratio(value, default, minimum=0.5, maximum=1.0):
+    """Parse a finite confidence ratio and clamp it to a valid range."""
+    if isinstance(value, bool):
+        return default
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not (parsed == parsed and abs(parsed) != float("inf")):
+        return default
+    return max(minimum, min(parsed, maximum))
+
+
 def check_spam(guild_id, user_id, cfg=None):
     cfg = cfg or get_config(guild_id)
     spam_count = _bounded_int(cfg.get("automod_spam_count", SPAM_MESSAGE_COUNT), SPAM_MESSAGE_COUNT, 1, 1000)
@@ -124,14 +137,11 @@ def record_join_and_assess_raid(
     opt into signal-gated automatic locking with automod_raid_require_signal.
     """
     cfg = cfg or get_config(guild_id)
-    try:
-        threshold = max(2, min(int(cfg.get("automod_raid_count", RAID_JOIN_COUNT)), 500))
-        window = max(1.0, min(float(cfg.get("automod_raid_window", RAID_WINDOW_SECONDS)), 3600.0))
-        young_days = max(0, min(int(cfg.get("automod_raid_young_account_days", 7)), 3650))
-        signal_ratio = max(0.5, min(float(cfg.get("automod_raid_signal_ratio", 0.6)), 1.0))
-        age_days = max(0, int(account_age_days))
-    except (TypeError, ValueError, OverflowError):
-        return None
+    threshold = _bounded_int(cfg.get("automod_raid_count", RAID_JOIN_COUNT), RAID_JOIN_COUNT, 2, 500)
+    window = _bounded_window(cfg.get("automod_raid_window", RAID_WINDOW_SECONDS), RAID_WINDOW_SECONDS, minimum=2.0)
+    young_days = _bounded_int(cfg.get("automod_raid_young_account_days", 7), 7, 0, 3650)
+    signal_ratio = _bounded_ratio(cfg.get("automod_raid_signal_ratio", 0.6), 0.6)
+    age_days = _bounded_int(account_age_days, 0, 0, 36500)
 
     if member_id is None:
         return None
