@@ -347,13 +347,13 @@ def test_dashboard_set_automod_exempt_roles_replaces_only_real_guild_roles(monke
     monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123, [123, 456, 789])]))
     monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
 
-    InProcessBotService().dashboard_set_automod_exempt_roles("123", [123, 456])
+    InProcessBotService().dashboard_set_automod_exempt_roles("123", [456])
 
-    assert calls == [("123", {"allowed_roles": [123, 456]})]
+    assert calls == [("123", {"allowed_roles": [456]})]
 
 
 @pytest.mark.parametrize("role_ids", [
-    ["456"], [True], [0], [2**64], [456, 456], [999], [456] * 501,
+    ["456"], [True], [0], [2**64], [123], [456, 456], [999], [456] * 501,
 ])
 def test_dashboard_set_automod_exempt_roles_rejects_malformed_or_foreign_roles(monkeypatch, role_ids):
     import web.in_process_bot_service as service_module
