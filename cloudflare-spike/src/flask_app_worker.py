@@ -6,6 +6,7 @@ This is an opt-in local spike. The active native Worker entrypoint is unchanged.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import sys
 import time
@@ -116,6 +117,31 @@ class _LocalOAuthTestTransport:
         raise RuntimeError("Unexpected local OAuth GET endpoint")
 
 
+def _worker_session_principal():
+    """Return only the Discord identity authenticated in the server-side session."""
+    user = session.get("dash_user")
+    if user is None:
+        return None
+    if not isinstance(user, dict):
+        raise RuntimeError("Authenticated Worker session principal is malformed")
+    raw_user_id = user.get("id")
+    if type(raw_user_id) is int and raw_user_id > 0:
+        user_id = str(raw_user_id)
+    elif isinstance(raw_user_id, str):
+        user_id = raw_user_id
+    else:
+        raise RuntimeError("Authenticated Worker session principal is malformed")
+    if (
+        not user_id.isascii()
+        or not user_id.isdecimal()
+        or user_id.startswith("0")
+        or len(user_id) > 20
+        or not 0 < int(user_id) <= (2**64 - 1)
+    ):
+        raise RuntimeError("Authenticated Worker session principal is malformed")
+    return {"type": "discord_user", "user_id": user_id}
+
+
 class _RequestBotService:
     """Resolve the signed Worker Fetch client from the current request bindings."""
 
@@ -138,6 +164,7 @@ class _RequestBotService:
                     allow_local_http=(
                         _string_setting(env, "SPIKE_ALLOW_LOCAL_BOT_SERVICE_HTTP") == "true"
                     ),
+                    principal_getter=_worker_session_principal,
                 )
                 g._nexus_cloudflare_bot_service = client
             return getattr(client, method_name)(*args, **kwargs)
