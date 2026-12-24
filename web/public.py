@@ -152,13 +152,20 @@ def killswitch_submit(token):
             return render_template("killswitch_invalid.html"), 410
         new_state = not service.public_global_lock_state()
         service.public_set_global_lock(new_state)
+    except Exception:
+        current_app.logger.warning("Kill-switch submission unavailable")
+        return "Service temporarily unavailable", 503
+
+    # The state change is already committed. Audit persistence is best-effort:
+    # reporting a 503 here would invite a retry with a consumed one-time token.
+    try:
         service.api_record_audit(
             "global", None, f"Owner (email + authenticator, IP {ip})",
             "Locked bot globally" if new_state else "Unlocked bot globally",
         )
     except Exception:
-        current_app.logger.warning("Kill-switch submission unavailable")
-        return "Service temporarily unavailable", 503
+        current_app.logger.warning("Kill-switch state changed but audit recording failed")
+
     try:
         service.notify_owner_killswitch(new_state)
     except Exception:

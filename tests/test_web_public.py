@@ -417,6 +417,38 @@ def test_killswitch_no_totp_secret_never_validates(env, monkeypatch):
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 1
 
 
+def test_killswitch_audit_failure_does_not_report_failed_state_change(env, monkeypatch, caplog):
+    from web import public
+
+    real_service = public.get_bot_service()
+
+    class AuditUnavailableService:
+        def api_record_audit(self, *_args, **_kwargs):
+            raise RuntimeError("private audit transport details")
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(public, "get_bot_service", lambda: AuditUnavailableService())
+    secret = pyotp.random_base32()
+    monkeypatch.setitem(env.nexus.api.config, "TOTP_SECRET", secret)
+    _token(env)
+    code = pyotp.TOTP(secret).now()
+
+    response = env.client.post(
+        "/admin/kill-switch/tok",
+        data=_csrf_data(env, code=code),
+    )
+
+    from compat.config_store import get_global_lock
+    assert response.status_code == 200
+    assert "Bot locked down" in response.get_data(as_text=True)
+    assert get_global_lock() is True
+    assert env.col.killswitch_tokens.find_one({"token": "tok"})["used"] is True
+    assert "Kill-switch state changed but audit recording failed" in caplog.text
+    assert "private audit transport details" not in caplog.text
+
+
 def test_killswitch_correct_code_toggles_global_lock_once(env, monkeypatch):
     secret = pyotp.random_base32()
     monkeypatch.setitem(env.nexus.api.config, "TOTP_SECRET", secret)
