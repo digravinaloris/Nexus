@@ -275,8 +275,12 @@ def test_signed_dispatch_rejects_invalid_guild_owner_arguments(args):
 
 
 def test_signed_dispatch_sets_or_clears_autorole_only_for_signed_admin():
-    client, service = _client()
+    calls = []
+    authorization_calls = []
     for role_id in (456, None):
+        # Each signed request gets a fresh nonce store; reusing a nonce is
+        # correctly rejected by the dispatch replay protection.
+        client, service = _client()
         body = _request_body({
             "method": "dashboard_set_autorole",
             "args": ["123", role_id],
@@ -286,11 +290,13 @@ def test_signed_dispatch_sets_or_clears_autorole_only_for_signed_admin():
         response = client.post(PATH, data=body, headers=_signed_headers(body))
         assert response.status_code == 200
         assert response.get_json() == {"ok": True, "result": None}
-    assert service.authorization_calls == [
+        calls.extend(service.calls)
+        authorization_calls.extend(service.authorization_calls)
+    assert authorization_calls == [
         ("is_guild_admin", "123", "42"),
         ("is_guild_admin", "123", "42"),
     ]
-    assert service.calls == [
+    assert calls == [
         ("dashboard_set_autorole", "123", 456),
         ("dashboard_set_autorole", "123", None),
     ]
