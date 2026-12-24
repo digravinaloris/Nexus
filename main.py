@@ -4851,9 +4851,34 @@ def _internal_bot_service_options():
     )
 
 
+def _mongo_session_database():
+    """Resolve MongoDB only after on_ready() has initialized the bot runtime."""
+    if db is None:
+        raise RuntimeError("MongoDB is not initialized yet")
+    return db
+
+
+def _session_backend_options():
+    """Keep the existing signed-cookie behavior unless Mongo sessions are opted in."""
+    from nexus_runtime.session_runtime import optional_mongo_session_interface
+
+    interface = optional_mongo_session_interface(
+        backend=os.environ.get("NEXUS_SESSION_BACKEND", ""),
+        db_getter=_mongo_session_database,
+        environ=os.environ,
+    )
+    if interface is None:
+        return {}
+    return {
+        "session_interface": interface,
+        "require_server_side_sessions": True,
+    }
+
+
 api = create_web_app(
     config={"SECRET_KEY": os.environ["FLASK_SECRET_KEY"]},
     template_folder=os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates"),
+    **_session_backend_options(),
     **_internal_bot_service_options(),
 )
 
