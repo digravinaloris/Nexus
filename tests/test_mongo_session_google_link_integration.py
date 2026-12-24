@@ -7,6 +7,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 import mongomock
+import pytest
 
 import web.account as account_module
 from nexus_runtime.session_runtime import create_mongo_session_interface
@@ -34,7 +35,12 @@ class FakeOAuthTransport:
         self.identity_requests = []
 
     def post(self, url, **kwargs):
-        if url.endswith("/oauth2/token") and "discord.com" in url:
+        parsed_url = urlparse(url)
+        if (
+            parsed_url.scheme == "https"
+            and parsed_url.hostname == "discord.com"
+            and parsed_url.path.endswith("/oauth2/token")
+        ):
             self.discord_token_requests.append(kwargs)
             return FakeResponse(
                 200,
@@ -51,7 +57,12 @@ class FakeOAuthTransport:
         raise AssertionError(f"Unexpected OAuth POST target: {url}")
 
     def get(self, url, **kwargs):
-        assert url.endswith("/users/@me")
+        parsed_url = urlparse(url)
+        assert (
+            parsed_url.scheme == "https"
+            and parsed_url.hostname == "discord.com"
+            and parsed_url.path.endswith("/users/@me")
+        )
         self.identity_requests.append(kwargs)
         return FakeResponse(
             200,
@@ -252,3 +263,11 @@ def test_google_link_reauthorization_uses_mongo_session_and_keeps_refresh_token_
         "refresh_token": "discord-refresh-token-for-link",
     }
     assert service.pending_links == {}
+
+
+
+def test_fake_transport_rejects_lookalike_discord_hosts():
+    transport = FakeOAuthTransport()
+
+    with pytest.raises(AssertionError, match="Unexpected OAuth POST target"):
+        transport.post("https://discord.com.attacker.invalid/api/oauth2/token")
