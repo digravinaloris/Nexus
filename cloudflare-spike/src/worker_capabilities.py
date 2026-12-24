@@ -2,8 +2,8 @@
 
 This is an interim operation allowlist, not proof of route or behavioral parity.
 Only methods implemented by CloudflareFetchBotService may cross this boundary.
-Identity-based authorization checks stay disabled until a trusted authenticated
-principal is bound to the signed request and independently checked by the bot.
+Identity-based authorization checks are enabled only through the signed session
+principal; the bot host derives the user ID and checks Discord permissions.
 """
 
 from werkzeug.exceptions import ServiceUnavailable
@@ -47,6 +47,8 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "dashboard_sanction_types_snapshot",
     "dashboard_roles_snapshot",
     "dashboard_settings_snapshot",
+    "is_guild_owner",
+    "is_guild_admin",
 })
 
 

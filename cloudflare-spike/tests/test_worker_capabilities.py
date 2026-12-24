@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 37)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 39)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_is_a_subset_of_worker_client_public_methods(self):
@@ -34,13 +34,12 @@ class WorkerCapabilityTests(unittest.TestCase):
         }
         self.assertTrue(WORKER_SUPPORTED_OPERATIONS.issubset(client_operations))
 
-    def test_identity_based_authorization_checks_stay_disabled_pending_principal_binding(self):
-        disabled = {"is_guild_owner", "is_guild_admin"}
-        self.assertTrue(disabled.isdisjoint(WORKER_SUPPORTED_OPERATIONS))
-        for method_name in disabled:
+    def test_identity_based_authorization_checks_require_signed_session_principal(self):
+        enabled = {"is_guild_owner", "is_guild_admin"}
+        self.assertTrue(enabled.issubset(WORKER_SUPPORTED_OPERATIONS))
+        for method_name in enabled:
             with self.subTest(method_name=method_name):
-                with self.assertRaises(ServiceUnavailable):
-                    require_worker_operation(method_name)
+                self.assertIsNone(require_worker_operation(method_name))
 
     def test_audit_record_write_is_explicitly_allowlisted(self):
         self.assertIn("api_record_audit", WORKER_SUPPORTED_OPERATIONS)

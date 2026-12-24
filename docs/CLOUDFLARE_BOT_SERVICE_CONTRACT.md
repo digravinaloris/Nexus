@@ -144,6 +144,14 @@ D1 remains the leading candidate. The isolated compatibility spike now demonstra
 
 Do not assume Cloudflare Worker memory is durable or shared across isolates. Session and replay state must use an explicitly selected durable store with documented consistency and TTL semantics.
 
+## Signed Discord principal binding (2026-12-24)
+
+The Cloudflare Worker Fetch client now includes a nullable principal in every signed dispatch envelope. An authenticated principal has exactly two fields: `type: "discord_user"` and `user_id`, where the ID is a canonical positive Discord snowflake string. The Worker derives it only from the server-side Flask session's authenticated `dash_user.id`; it never accepts a user ID from a route argument or browser input.
+
+The principal is part of the JSON body covered by the existing HMAC-SHA256 signature and body digest. The internal bot host independently validates the exact principal schema. For `is_guild_owner` and `is_guild_admin`, the wire operation accepts only a guild ID; the host supplies the user ID from the signed principal to the bot's own Discord cache permission check. A caller-supplied user ID in the operation arguments is rejected. Missing, malformed, non-canonical, or out-of-range principals fail closed. These identity checks are now explicitly allowlisted on the Worker only through this principal-bound contract.
+
+This establishes authenticated-principal propagation and bot-side owner/administrator verification for those two checks. It does not by itself authorize every dashboard snapshot or mutation; each future operation still requires its own guild-scope and permission review. The internal endpoint remains disabled by default, and this change does not provision secrets, enable MongoDB sessions in production, deploy a Worker, or cut over traffic.
+
 ## Compatibility and failure behavior
 
 - Bot service unavailable: return a controlled 503 response; never silently report a moderation action as successful.

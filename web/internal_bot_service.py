@@ -129,7 +129,10 @@ def create_internal_bot_service_blueprint(
 
         if (
             not isinstance(payload, dict)
-            or set(payload) != {"method", "args", "kwargs"}
+            or set(payload) not in (
+                {"method", "args", "kwargs"},
+                {"method", "args", "kwargs", "principal"},
+            )
             or not isinstance(payload.get("kwargs"), dict)
             or payload.get("kwargs") != {}
             or not isinstance(payload.get("args"), list)
@@ -138,6 +141,16 @@ def create_internal_bot_service_blueprint(
 
         method_name = payload.get("method")
         args = payload["args"]
+        principal = payload.get("principal")
+        if principal is not None and (
+            not isinstance(principal, dict)
+            or set(principal) != {"type", "user_id"}
+            or principal.get("type") != "discord_user"
+            or not isinstance(principal.get("user_id"), str)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", principal["user_id"]) is None
+            or int(principal["user_id"]) > (2**64 - 1)
+        ):
+            return jsonify({"error": "unsupported internal principal"}), 403
         if not isinstance(method_name, str):
             return jsonify({"error": "unsupported internal operation"}), 403
 
@@ -155,9 +168,18 @@ def create_internal_bot_service_blueprint(
             )
 
         if method_name in {"is_guild_owner", "is_guild_admin"}:
-            if len(args) != 2 or not all(valid_guild_id(value) for value in args):
-                return jsonify({"error": "unsupported internal operation"}), 403
-            operations[method_name] = (getattr(service, method_name, None), args)
+            if (
+                len(args) != 1
+                or not valid_guild_id(args[0])
+                or principal is None
+            ):
+                return jsonify({"error": "authenticated principal required"}), 403
+            # The caller cannot choose the user ID. It is taken exclusively from
+            # the signed principal extracted from the Worker session.
+            operations[method_name] = (
+                getattr(service, method_name, None),
+                (args[0], principal["user_id"]),
+            )
         elif method_name in {"api_claim_appeal_by_case", "api_release_appeal_claim_by_case"}:
             if len(args) != 2 or not valid_guild_id(args[0]) or type(args[1]) is not int or not 1 <= args[1] <= (2**63 - 1):
                 return jsonify({"error": "unsupported internal operation"}), 403
