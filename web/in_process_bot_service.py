@@ -349,7 +349,10 @@ class InProcessBotService(BotService):
                 for channel in guild.voice_channels
             ],
             "roles": [
-                {"id": str(role.id), "name": role.name}
+                {
+                    "id": str(role.id), "name": role.name,
+                    "safe_for_assignment": is_safe_self_service_role(role, guild.me),
+                }
                 for role in guild.roles if not role.is_default()
             ],
         }
