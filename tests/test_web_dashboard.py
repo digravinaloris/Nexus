@@ -698,6 +698,39 @@ def test_settings_save_returns_generic_503_when_service_fails(
     assert b"private settings save transport details" not in response.data
 
 
+def test_settings_save_reports_partial_success_when_later_write_fails(dash, monkeypatch):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class PartiallyBrokenSettingsService:
+        def dashboard_update_resource_settings(self, *_args, **_kwargs):
+            raise RuntimeError("private resource settings transport details")
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(
+        dashboard, "get_bot_service", lambda: PartiallyBrokenSettingsService()
+    )
+    response = dash.client.post(
+        dash.url("/settings/quarantine"),
+        data={
+            "quarantine_hold_minutes": "45",
+            "quarantine_role_id": "9",
+            "quarantine_channel_id": "56",
+        },
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("#sec-quarantine")
+    assert dash.cfg()["quarantine_hold_minutes"] == 45
+    assert dash.cfg().get("quarantine_role_id") is None
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("Some settings were saved before another update failed" in message for message in messages)
+    assert all("private resource settings transport details" not in message for message in messages)
+
+
 def test_settings_save_succeeds_when_audit_service_fails(dash, monkeypatch):
     from web import dashboard
 
