@@ -165,7 +165,7 @@ class _LazyFlaskWSGI:
         session_interface = D1SessionInterface(
             db_getter=_db,
             awaiter=run_sync,
-            key_getter=lambda version: _session_key(version, worker_env),
+            key_getter=lambda version, env=worker_env: _session_key(version, env),
             active_key_version=int(active_key_version),
         )
         # Validate the active key before serving the Flask app. Otherwise a
