@@ -60,8 +60,17 @@ class MongoServerSideSession(CallbackDict, SessionMixin):
         self.idle_expires_at = idle_expires_at
         self.new = new
         self.invalid_cookie = invalid_cookie
+        self.suppress_save = False
         self.modified = False
-        self.permanent = True
+
+    @property
+    def permanent(self):
+        # Permanent-session refresh is an interface behavior, not payload data.
+        return True
+
+    @permanent.setter
+    def permanent(self, _value):
+        pass
 
 
 class MongoSessionInterface(SessionInterface):
@@ -286,6 +295,11 @@ class MongoSessionInterface(SessionInterface):
         httponly = self.get_cookie_httponly(app)
         samesite = self.get_cookie_samesite(app)
 
+        if session.suppress_save:
+            # A competing OAuth callback may already have consumed this state.
+            # Do not let the losing response revoke or overwrite the winner's ID.
+            return
+
         if not session:
             if session.sid:
                 self._storage(
@@ -335,7 +349,6 @@ class MongoSessionInterface(SessionInterface):
         ):
             return False
 
-        previous = dict(session)
         session.pop("oauth_state", None)
         session.pop("oauth_state_created_at", None)
         session.pop("oauth_code_verifier", None)
@@ -360,7 +373,7 @@ class MongoSessionInterface(SessionInterface):
             now=now,
         )
         if next_revision is None:
-            session.clear()
+            session.suppress_save = True
             session.modified = False
             return False
         session.revision = next_revision
