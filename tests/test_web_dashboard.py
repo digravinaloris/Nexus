@@ -664,7 +664,7 @@ def test_dashboard_owner_guard_uses_trusted_guild_snapshot(dash, monkeypatch, is
             assert guild_id == GID
             assert ticket_category_id is None
             return {
-                "owner_id": OWNER_ID if is_owner else "345678901234567890",
+                "owner_id": int(OWNER_ID) if is_owner else "345678901234567890",
             }
 
     monkeypatch.setattr(dashboard, "get_bot_service", lambda: FakeBotService())
