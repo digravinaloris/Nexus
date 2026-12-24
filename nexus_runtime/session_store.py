@@ -188,8 +188,11 @@ class MongoSessionStore:
 
         None means another request changed, revoked, or expired the record.
         """
-        if not isinstance(session_hash, str) or len(session_hash) != 64:
-            raise ValueError("session_hash must be a SHA-256 hex digest")
+        if (
+            not isinstance(session_hash, str)
+            or re.fullmatch(r"[0-9a-f]{64}", session_hash) is None
+        ):
+            raise ValueError("session_hash must be a canonical lowercase SHA-256 digest")
         if type(expected_revision) is not int or expected_revision < 0:
             raise ValueError("expected_revision must be a non-negative integer")
         if type(expected_idle_expires_at) is not int or expected_idle_expires_at < 1:
