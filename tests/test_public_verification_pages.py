@@ -128,3 +128,67 @@ def test_verification_completion_failure_logs_exception_type_only(monkeypatch, c
     assert response.status_code == 500
     assert "[VERIFY] completion failed (RuntimeError)" in output
     assert "sensitive-provider-response" not in output
+
+
+
+def test_verification_snapshot_and_form_failures_return_generic_503(monkeypatch, caplog):
+    from web import verify
+    from web.app_factory import create_web_app
+
+    class BrokenSnapshotService:
+        def verify_challenge_form_snapshot(self, token):
+            raise RuntimeError("private verification transport details")
+
+    app = create_web_app(config={"SECRET_KEY": "test-secret"}, environ={})
+    monkeypatch.setattr(verify, "_turnstile_is_configured", lambda: True)
+    monkeypatch.setattr(verify, "get_bot_service", lambda: BrokenSnapshotService())
+
+    client = app.test_client()
+    for method in ("get", "post"):
+        response = getattr(client, method)("/verify/challenge-token")
+        assert response.status_code == 503
+        assert "temporarily unavailable" in response.get_data(as_text=True).lower()
+        assert "private verification transport details" not in response.get_data(as_text=True)
+    assert "private verification transport details" not in caplog.text
+
+    class GuildLookupFailure:
+        def verify_challenge_form_snapshot(self, token):
+            return {"guild_id": "123", "attempts_left": 2}
+
+        def guild_name(self, guild_id):
+            raise RuntimeError("private guild lookup details")
+
+    monkeypatch.setattr(verify, "get_bot_service", lambda: GuildLookupFailure())
+    response = client.get("/verify/challenge-token")
+    assert response.status_code == 503
+    assert "private guild lookup details" not in response.get_data(as_text=True)
+
+
+def test_failed_verification_attempt_storage_failure_returns_generic_503(monkeypatch, caplog):
+    from web import verify
+    from web.app_factory import create_web_app
+
+    class BrokenService:
+        def verify_challenge_form_snapshot(self, token):
+            return {"guild_id": "123", "attempts_left": 2}
+
+        def verify_record_failed_attempt(self, token):
+            raise RuntimeError("private attempt storage details")
+
+        def guild_name(self, guild_id):
+            return "Test Server"
+
+    app = create_web_app(config={"SECRET_KEY": "test-secret"}, environ={})
+    monkeypatch.setattr(verify, "_turnstile_is_configured", lambda: True)
+    monkeypatch.setattr(verify, "_turnstile_settings", lambda: ("site-key", "secret-key", "https://nexus.example"))
+    monkeypatch.setattr(verify, "check_turnstile", lambda *args, **kwargs: (False, "invalid"))
+    monkeypatch.setattr(verify, "get_bot_service", lambda: BrokenService())
+
+    response = app.test_client().post(
+        "/verify/challenge-token",
+        data={"cf-turnstile-response": "invalid-turnstile-token"},
+    )
+    assert response.status_code == 503
+    assert "temporarily unavailable" in response.get_data(as_text=True).lower()
+    assert "private attempt storage details" not in response.get_data(as_text=True)
+    assert "private attempt storage details" not in caplog.text
