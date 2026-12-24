@@ -94,6 +94,25 @@ def test_home_reports_components(env):
     assert body["discord_gateway"] == "disconnected" and body["guild_count"] == 0
 
 
+@pytest.mark.parametrize("path", ["/", "/status"])
+def test_public_health_and_status_handle_service_outages(env, monkeypatch, caplog, path):
+    def fail():
+        raise RuntimeError("private status transport details")
+
+    monkeypatch.setattr("web.public.get_bot_service", fail)
+    response = env.client.get(path)
+
+    assert response.status_code == 503
+    assert "private status transport details" not in response.get_data(as_text=True)
+    assert "private status transport details" not in caplog.text
+    assert "unavailable" in response.get_data(as_text=True).lower()
+    if path == "/":
+        assert response.is_json
+        assert response.get_json() == {"status": "unavailable"}
+    else:
+        assert response.mimetype == "text/plain"
+
+
 def test_favicon_is_served_from_repo_root(env):
     resp = env.client.get("/favicon.ico")
     assert resp.status_code == 200 and resp.mimetype == "image/png"
