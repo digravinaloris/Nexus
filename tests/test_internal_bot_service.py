@@ -387,6 +387,47 @@ def test_signed_dispatch_rejects_invalid_audit_record_arguments(args):
     assert service.calls == []
 
 
+def test_signed_dispatch_rejects_guild_scoped_generic_audit_write():
+    client, service = _client()
+    body = _request_body({
+        "method": "api_record_audit",
+        "args": ["123", "42", "Member", "Forged guild event", ""],
+        "kwargs": {},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("actor_id,include_principal", [
+    ("43", True),
+    ("42", False),
+])
+def test_signed_dispatch_rejects_global_audit_actor_not_bound_to_principal(actor_id, include_principal):
+    client, service = _client()
+    body = _request_body({
+        "method": "api_record_audit",
+        "args": ["global", actor_id, "Member", "Dashboard login", "Discord OAuth"],
+        "kwargs": {},
+    }, include_principal=include_principal)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_allows_anonymous_global_system_audit():
+    client, service = _client()
+    service.api_record_audit = lambda *args: service.calls.append(("api_record_audit", *args))
+    body = _request_body({
+        "method": "api_record_audit",
+        "args": ["global", None, "Unknown (IP 192.0.2.1)", "Opened kill-switch page", ""],
+        "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert service.calls == [("api_record_audit", "global", None, "Unknown (IP 192.0.2.1)", "Opened kill-switch page", "")]
+
+
 def test_signed_dispatch_rejects_non_null_audit_record_result():
     client, service = _client()
     service.api_record_audit = lambda *_args: True
