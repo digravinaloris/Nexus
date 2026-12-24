@@ -1453,6 +1453,7 @@ def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(met
 ])
 def test_signed_dispatch_rejects_case_appeal_actions_for_non_admins(method, args):
     client, service = _client()
+    setattr(service, method, lambda *values: True)
     body = _request_body({
         "method": method,
         "args": args,
