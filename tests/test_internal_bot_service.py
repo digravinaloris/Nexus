@@ -1506,6 +1506,77 @@ def test_signed_dispatch_projects_private_appeal_fields_out_of_public_dto():
 
 
 
+def test_signed_dispatch_completes_verification_using_only_the_token():
+    client, service = _client()
+    service.verify_complete = lambda token: (
+        service.calls.append(("verify_complete", token)) or {"granted": True, "error": None}
+    )
+    body = _request_body(
+        {"method": "verify_complete", "args": ["unguessable-token"], "kwargs": {}},
+        include_principal=False,
+    )
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": {"granted": True, "error": None}}
+    assert service.calls == [("verify_complete", "unguessable-token")]
+
+
+@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\\nvalue"], ["x" * 257], [123], ["token", "extra"]])
+def test_signed_dispatch_rejects_invalid_verification_completion_arguments(args):
+    client, service = _client()
+    service.verify_complete = lambda *_args: pytest.fail("invalid operation must not dispatch")
+    body = _request_body({"method": "verify_complete", "args": args, "kwargs": {}}, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("result", [
+    {"granted": 1, "error": None},
+    {"granted": True, "error": "unexpected"},
+    {"granted": False, "error": None},
+    {"granted": False, "error": "x" * 501},
+    {"granted": True, "error": None, "user_id": "spoofed"},
+])
+def test_signed_dispatch_rejects_malformed_verification_completion_result(result):
+    client, service = _client()
+    service.verify_complete = lambda _token: result
+    body = _request_body(
+        {"method": "verify_complete", "args": ["unguessable-token"], "kwargs": {}},
+        include_principal=False,
+    )
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "internal service unavailable"}
+
+
+def test_signed_dispatch_counts_failed_verification_attempt_without_principal():
+    client, service = _client()
+    service.verify_record_failed_attempt = lambda token: (
+        service.calls.append(("verify_record_failed_attempt", token)) or 2
+    )
+    body = _request_body(
+        {"method": "verify_record_failed_attempt", "args": ["unguessable-token"], "kwargs": {}},
+        include_principal=False,
+    )
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": 2}
+    assert service.calls == [("verify_record_failed_attempt", "unguessable-token")]
+
+
+@pytest.mark.parametrize("result", [0, 11, True, "2", None])
+def test_signed_dispatch_rejects_invalid_failed_verification_attempt_count(result):
+    client, service = _client()
+    service.verify_record_failed_attempt = lambda _token: result
+    body = _request_body(
+        {"method": "verify_record_failed_attempt", "args": ["unguessable-token"], "kwargs": {}},
+        include_principal=False,
+    )
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+
+
 def test_signed_dispatch_returns_allowlisted_verification_form_snapshot():
     client, service = _client()
     service.verify_challenge_form_snapshot = lambda token: {
