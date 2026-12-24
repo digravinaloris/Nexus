@@ -113,3 +113,23 @@ The following 35 route-used operations remain outside the Worker capability allo
 `account_complete_pending_google_link`, `account_consume_pending_google_login`, `account_create_pending_google_link`, `account_create_pending_google_login`, `account_google_link_status`, `account_pending_google_code_verifier`, `account_pending_google_discord_user_id`, `account_pending_google_login_code_verifier`, `account_pending_google_login_nonce_digest`, `account_pending_google_nonce_digest`, `account_refresh_discord_credentials`, `account_resolve_google_identity`, `account_unlink_google_for_discord_user`, `api_accept_appeal`, `api_claim_appeal_by_case`, `api_grant_verified`, `api_handle_github_release`, `api_log_dashboard_action`, `api_notify_appeal_result`, `api_release_appeal_claim_by_case`, `api_resolve_appeal_by_case`, `api_update_config`, `dashboard_add_command_role`, `dashboard_apply_template_snapshot`, `dashboard_remove_command_role`, `notify_owner_bruteforce`, `notify_owner_killswitch`, `public_get_killswitch_token`, `public_increment_killswitch_attempts`, `public_mark_killswitch_token_used`, `public_set_global_lock`, `set_guild_locked`, `verify_get_valid_challenge`, `verify_mark_used`, `verify_record_failed_attempt`.
 
 PR #761 adds the narrowly scoped `api_record_audit` write to both signed transports and the Worker allowlist. It accepts only a global or snowflake guild scope, an optional snowflake actor ID, bounded actor/action/details strings, and a null result; it remains protected by the signed request and replay nonce. The updated route-used coverage is 25/60. This is name-level coverage only. It does not establish behavioral parity, session binding, guild authorization, or production readiness. Keep the Worker isolated and default-deny; do not expose the remaining operations as generic forwards. Each future slice still needs its own authorization, DTO, replay/idempotency, rate-limit, error, and regression review.
+
+## Security transport follow-up (2026-12-24 — after PR #769)
+
+The earlier route-use and Worker overlap counts in this document are historical. The route-to-service scan has **not** been rerun after the recent route and security changes, so the former 60-operation union and 25/60 overlap must not be used as current coverage figures.
+
+The Worker capability allowlist now contains **42 operations**. The increase reflects narrowly scoped security contracts, not broad method forwarding:
+
+- `dashboard_record_audit`: guild-scoped dashboard audit writes; the bot host derives the actor from the signed session principal and enforces guild-admin authorization.
+- `api_record_audit`: generic Worker writes are global-only; non-null actors must match the signed principal. Anonymous global system events remain allowed.
+- `verify_challenge_form_snapshot`: returns only the guild ID and remaining attempts needed to render the public form.
+- `verify_record_failed_attempt`: accepts only the challenge token and increments attempts atomically, capped at the configured maximum.
+- `verify_complete`: accepts only the challenge token. The bot host atomically consumes the live challenge, derives guild/member IDs from the stored record, grants verification roles, and writes the audit event.
+
+The `web/verify.py` route now uses the minimal form snapshot and token-only completion. It no longer reads the full challenge document in the Worker or sends caller-supplied guild/member IDs to role-grant or audit operations. The former route sequence using `verify_get_valid_challenge`, `verify_mark_used`, and `api_grant_verified` is not used by this route.
+
+These are explicit transport contracts, not proof of full route parity. Keep the Worker default-deny and isolated. Before publishing a new coverage percentage, rerun the route-to-service inventory against the current `main` and compare method names, DTO behavior, authorization, persistence, replay handling, and side effects.
+
+PRs #763–#769 add principal binding, bot-side dashboard authorization, trusted audit attribution, global audit restrictions, and token-bound Turnstile completion. PR #769 passed all eight checks on its exact head SHA and was squash-merged as `e2eb1b617039859e8d43a7b8116023b61e76e09f`.
+
+No deployment, Cloudflare resource creation, secret provisioning, DNS change, or production cutover was performed.
