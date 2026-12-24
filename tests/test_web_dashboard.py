@@ -398,8 +398,8 @@ def test_guild_page_post_rejects_risky_autorole(dash):
 
 @pytest.mark.parametrize(("data", "failing_operation"), [
     ({"autorole": "none"}, "dashboard_set_autorole"),
-    ({"log_dashboard_actions": "on"}, "dashboard_set_feature_toggles"),
-    ({"logs_channel": "56"}, "dashboard_set_logs_channel"),
+    ({"autorole": "invalid", "log_dashboard_actions": "on"}, "dashboard_set_feature_toggles"),
+    ({"autorole": "invalid", "logs_channel": "56"}, "dashboard_set_logs_channel"),
 ])
 def test_guild_page_post_returns_generic_503_when_config_write_fails(
     dash, monkeypatch, data, failing_operation
