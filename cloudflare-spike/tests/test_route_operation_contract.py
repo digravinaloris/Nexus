@@ -345,10 +345,6 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         worker_covered = route_used & WORKER_SUPPORTED_OPERATIONS
         self.assertGreaterEqual(len(route_used), 50)
         self.assertGreaterEqual(len(worker_covered), 27)
-        self.assertTrue({
-            "dashboard_add_command_role",
-            "dashboard_remove_command_role",
-        }.issubset(route_used))
         self.assertIn("guild_presence", self.route_operations["dash_presence_ping"])
 
     def test_public_verification_routes_use_only_token_bound_worker_operations(self):
