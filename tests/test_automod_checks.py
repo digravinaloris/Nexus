@@ -232,3 +232,46 @@ def test_automod_thresholds_accept_numeric_strings_and_clamp_large_values(monkey
 
     # A huge threshold is capped, so tracker storage remains bounded.
     assert automod_checks._bounded_int(10**100, 10, 1, 1000) == 1000
+
+
+def test_raid_assessment_uses_safe_defaults_for_malformed_config(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 1500.0)
+    monkeypatch.setattr(automod_checks, "_recent_raid_assessments", OrderedDict())
+    cfg = {
+        "automod_raid_count": "not-a-number",
+        "automod_raid_window": float("inf"),
+        "automod_raid_young_account_days": float("nan"),
+        "automod_raid_signal_ratio": float("nan"),
+    }
+
+    for member_id in range(1, automod_checks.RAID_JOIN_COUNT):
+        assert automod_checks.record_join_and_assess_raid(
+            96, member_id, 100, cfg=cfg
+        ) is None
+
+    result = automod_checks.record_join_and_assess_raid(96, 5, 100, cfg=cfg)
+    assert result is not None
+    assert result["join_count"] == automod_checks.RAID_JOIN_COUNT
+    assert result["window_seconds"] == automod_checks.RAID_WINDOW_SECONDS
+    assert result["young_account_count"] == 0
+    assert result["signals"] == []
+    assert result["risk_level"] == "burst"
+
+
+def test_raid_assessment_clamps_extreme_numeric_config(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 1600.0)
+    monkeypatch.setattr(automod_checks, "_recent_raid_assessments", OrderedDict())
+    cfg = {
+        "automod_raid_count": -100,
+        "automod_raid_window": -5,
+        "automod_raid_young_account_days": 999999,
+        "automod_raid_signal_ratio": 0,
+    }
+    result = None
+    for member_id in range(1, 3):
+        result = automod_checks.record_join_and_assess_raid(
+            97, member_id, 100, cfg=cfg
+        )
+    assert result is not None
+    assert result["join_count"] == 2
+    assert result["window_seconds"] == 2.0
