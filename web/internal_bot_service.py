@@ -281,6 +281,12 @@ def create_internal_bot_service_blueprint(
                 getattr(service, method_name, None),
                 (args[0], args[1], submitted_at),
             )
+        elif method_name == "verify_record_failed_attempt":
+            if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "verify_complete":
             if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
                 or not 1 <= len(args[0]) <= 256
@@ -494,6 +500,10 @@ def create_internal_bot_service_blueprint(
         try:
             result = operation(*operation_args)
             if method_name == "public_global_lock_state" and type(result) is not bool:
+                return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "verify_record_failed_attempt" and (
+                type(result) is not int or not 1 <= result <= 10
+            ):
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "verify_complete" and result is not None and (
                 not isinstance(result, dict)
