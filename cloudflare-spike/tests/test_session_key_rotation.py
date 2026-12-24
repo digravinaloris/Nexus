@@ -83,6 +83,37 @@ class SessionKeyRotationTests(unittest.TestCase):
             cookies={"__Host-nexus_session": self.sid}
         )
 
+    def test_validate_active_key_checks_configured_version(self):
+        requested_versions = []
+        interface = D1SessionInterface(
+            db_getter=lambda: self.database,
+            awaiter=lambda value: value,
+            key_getter=lambda version: (
+                requested_versions.append(version) or b"k" * 32
+            ),
+            active_key_version=3,
+        )
+
+        interface.validate_active_key()
+
+        self.assertEqual(requested_versions, [3])
+
+    def test_validate_active_key_rejects_missing_or_malformed_key(self):
+        for key_getter in (
+            lambda _version: None,
+            lambda _version: b"k" * 31,
+            lambda _version: "k" * 32,
+        ):
+            interface = D1SessionInterface(
+                db_getter=lambda: self.database,
+                awaiter=lambda value: value,
+                key_getter=key_getter,
+                active_key_version=3,
+            )
+            with self.subTest(key_getter=key_getter):
+                with self.assertRaises(ValueError):
+                    interface.validate_active_key()
+
     def test_old_key_session_is_reencrypted_with_active_key_version(self):
         requested_versions = []
 

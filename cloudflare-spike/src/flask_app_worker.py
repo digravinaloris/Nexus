@@ -55,8 +55,11 @@ def _db():
     return _worker_env().DB
 
 
-def _session_key(version: int) -> bytes:
-    raw = _string_setting(_worker_env(), f"NEXUS_SESSION_ENCRYPTION_KEY_V{version}")
+def _session_key(version: int, worker_env=None) -> bytes:
+    # Startup validation runs before Flask has a request context, so use the
+    # Worker bindings captured by the lazy WSGI builder when provided.
+    env = _worker_env() if worker_env is None else worker_env
+    raw = _string_setting(env, f"NEXUS_SESSION_ENCRYPTION_KEY_V{version}")
     try:
         key = bytes.fromhex(raw)
     except ValueError as exc:
@@ -162,9 +165,12 @@ class _LazyFlaskWSGI:
         session_interface = D1SessionInterface(
             db_getter=_db,
             awaiter=run_sync,
-            key_getter=_session_key,
+            key_getter=lambda version: _session_key(version, worker_env),
             active_key_version=int(active_key_version),
         )
+        # Validate the active key before serving the Flask app. Otherwise a
+        # missing secret is discovered only when a session is first persisted.
+        session_interface.validate_active_key()
         app = create_cloudflare_web_app(
             session_interface=session_interface,
             environ=runtime_env,
