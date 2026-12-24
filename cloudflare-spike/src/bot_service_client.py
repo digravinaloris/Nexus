@@ -29,6 +29,14 @@ INTERNAL_DISPATCH_PATH = "/internal/v1/dispatch"
 MAX_RESPONSE_BYTES = 65_536
 _KEY_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
+_FEATURE_TOGGLE_CONFIG_KEYS = frozenset({
+    "detailed_logs_enabled", "antinuke_enabled", "weekly_digest_enabled",
+    "log_dashboard_actions", "anti_link_global_enabled", "welcome_banner_enabled",
+    "verification_enabled", "quarantine_enabled", "anti_mention_spam_enabled",
+    "anti_media_flood_enabled", "auto_slowmode_enabled", "anti_doxx_enabled",
+    "raid_pattern_alert_enabled", "remindme_enabled", "serverinfo_visual_enabled",
+    "trap_channel_enabled",
+})
 
 
 class CloudflareBotServiceError(RuntimeError):
@@ -246,6 +254,19 @@ class CloudflareFetchBotService:
                 or not 0 < args[2] <= (2**64 - 1)
             ):
                 raise ValueError("Invalid dashboard command-role arguments")
+        elif method == "dashboard_set_feature_toggles":
+            if (
+                expected_type is not type(None)
+                or len(args) != 2
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(args[1], dict)
+                or not args[1]
+                or len(args[1]) > len(_FEATURE_TOGGLE_CONFIG_KEYS)
+                or not set(args[1]).issubset(_FEATURE_TOGGLE_CONFIG_KEYS)
+                or any(type(value) is not bool for value in args[1].values())
+            ):
+                raise ValueError("Invalid dashboard feature toggle arguments")
         elif method == "dashboard_set_automod_exempt_roles":
             if (
                 expected_type is not type(None)
@@ -1444,6 +1465,9 @@ class CloudflareFetchBotService:
 
     def dashboard_set_automod_exempt_roles(self, guild_id: str, role_ids: list[int]) -> None:
         return self._dispatch("dashboard_set_automod_exempt_roles", [guild_id, role_ids], type(None))
+
+    def dashboard_set_feature_toggles(self, guild_id: str, updates: dict[str, bool]) -> None:
+        return self._dispatch("dashboard_set_feature_toggles", [guild_id, updates], type(None))
 
     def dashboard_audit_export_records(self, guild_id: str) -> list:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:

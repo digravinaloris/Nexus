@@ -67,6 +67,37 @@ class FakeMongo:
         self.admin = FakeMongoAdmin(error)
 
 
+def test_dashboard_set_feature_toggles_updates_only_known_boolean_fields(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    InProcessBotService().dashboard_set_feature_toggles(
+        "123", {"antinuke_enabled": True, "remindme_enabled": False}
+    )
+
+    assert calls == [("123", {"antinuke_enabled": True, "remindme_enabled": False})]
+
+
+@pytest.mark.parametrize("updates", [
+    {}, {"api_key": True}, {"antinuke_enabled": 1}, {"antinuke_enabled": "true"},
+    {"antinuke_enabled": True, "unknown_toggle": False},
+])
+def test_dashboard_set_feature_toggles_rejects_unknown_or_non_boolean_updates(monkeypatch, updates):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises((ValueError, RuntimeError)):
+        InProcessBotService().dashboard_set_feature_toggles("123", updates)
+
+    assert calls == []
+
+
 def test_dashboard_set_automod_exempt_roles_replaces_only_real_guild_roles(monkeypatch):
     import web.in_process_bot_service as service_module
 

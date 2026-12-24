@@ -181,7 +181,7 @@ def dash_features_page(guild_id):
             FEATURE_TOGGLES, cfg, submitted_keys, FEATURE_DEFAULT_ENABLED
         )
         if updates:
-            service.api_update_config(guild_id, dict(updates))
+            service.dashboard_set_feature_toggles(guild_id, dict(updates))
         if enabled_now or disabled_now:
             parts = []
             if enabled_now:

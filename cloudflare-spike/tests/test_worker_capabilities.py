@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 45)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 46)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_is_a_subset_of_worker_client_public_methods(self):
@@ -46,6 +46,9 @@ class WorkerCapabilityTests(unittest.TestCase):
 
     def test_dashboard_audit_write_is_explicitly_allowlisted(self):
         self.assertIn("dashboard_record_audit", WORKER_SUPPORTED_OPERATIONS)
+
+    def test_admin_only_feature_toggle_mutation_is_explicitly_allowlisted(self):
+        self.assertIn("dashboard_set_feature_toggles", WORKER_SUPPORTED_OPERATIONS)
 
     def test_admin_only_automod_exemption_mutation_is_explicitly_allowlisted(self):
         self.assertIn("dashboard_set_automod_exempt_roles", WORKER_SUPPORTED_OPERATIONS)

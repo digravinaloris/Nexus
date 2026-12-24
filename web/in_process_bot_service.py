@@ -14,6 +14,7 @@ import time
 
 from nexus_runtime import core
 import discord
+from catalogs.features import FEATURE_TOGGLES
 from services.template_ops import _apply_template_base_config
 from services.role_permissions import is_safe_self_service_role
 from stores.template_store import get_public_template_by_code, list_public_templates
@@ -779,6 +780,26 @@ class InProcessBotService(BotService):
         if any(role_id not in guild_role_ids for role_id in role_ids):
             raise ValueError("AutoMod exemption role does not belong to this guild")
         update_config_fields(guild_id, {"allowed_roles": list(role_ids)})
+
+    def dashboard_set_feature_toggles(self, guild_id: str, updates: Dict[str, bool]) -> None:
+        allowed_keys = {meta["config_key"] for meta in FEATURE_TOGGLES.values()}
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or not isinstance(updates, dict)
+            or not updates
+            or len(updates) > len(allowed_keys)
+            or not set(updates).issubset(allowed_keys)
+            or any(type(value) is not bool for value in updates.values())
+        ):
+            raise ValueError("Invalid dashboard feature toggle arguments")
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        if bot.get_guild(int(guild_id)) is None:
+            raise RuntimeError("Discord guild is unavailable")
+        update_config_fields(guild_id, dict(updates))
 
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         return get_sanction_stats(guild_id, days=days)

@@ -623,6 +623,8 @@ def mock_internal_bot_service():
         return jsonify({"ok": True, "result": results[method]})
     if method == "dashboard_set_automod_exempt_roles" and args == ["123", [321, 654]]:
         return jsonify({"ok": True, "result": None})
+    if method == "dashboard_set_feature_toggles" and args == ["123", {"antinuke_enabled": True, "remindme_enabled": False}]:
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_settings_snapshot" and args == ["123"]:
         if key_id == "spike-dashboard-settings-malformed":
             malformed = dict(results[method])
@@ -1060,6 +1062,12 @@ def exercise_fetch_bot_service_client(method):
             result = client.dashboard_set_automod_exempt_roles("123", [321, 654])
         elif method == "dashboard_set_automod_exempt_roles_invalid_args":
             try: client._dispatch("dashboard_set_automod_exempt_roles", ["123", [True]], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "dashboard_set_feature_toggles":
+            result = client.dashboard_set_feature_toggles("123", {"antinuke_enabled": True, "remindme_enabled": False})
+        elif method == "dashboard_set_feature_toggles_invalid_args":
+            try: client._dispatch("dashboard_set_feature_toggles", ["123", {"unknown_toggle": True}], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "dashboard_public_templates_snapshot":

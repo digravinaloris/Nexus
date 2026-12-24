@@ -100,6 +100,37 @@ class SessionMetadataTests(unittest.TestCase):
             "dashboard_record_audit", ["123", "Changed settings", "welcome=true"], type(None)
         )
 
+    def test_worker_client_dispatches_feature_toggle_mutation(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        updates = {"antinuke_enabled": True, "remindme_enabled": False}
+        with patch.object(client, "_dispatch", return_value=None) as dispatch:
+            self.assertIsNone(client.dashboard_set_feature_toggles("123", updates))
+        dispatch.assert_called_once_with(
+            "dashboard_set_feature_toggles", ["123", updates], type(None)
+        )
+
+    def test_worker_client_rejects_invalid_feature_toggle_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        invalid = (
+            ["bad", {"antinuke_enabled": True}],
+            ["123", {}],
+            ["123", {"unknown_toggle": True}],
+            ["123", {"antinuke_enabled": 1}],
+            ["123", {"antinuke_enabled": True, "unknown": False}],
+        )
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid dashboard feature toggle arguments"):
+                    client._dispatch("dashboard_set_feature_toggles", args, type(None))
+
     def test_worker_client_dispatches_automod_exempt_role_mutation(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
