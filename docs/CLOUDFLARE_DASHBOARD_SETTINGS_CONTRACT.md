@@ -24,7 +24,7 @@ Return `null` when the bot is offline or the guild is not present. Otherwise ret
   "owner_id": "234567890123456789",
   "text_channels": [{"id": "345678901234567890", "name": "general"}],
   "voice_channels": [{"id": "456789012345678901", "name": "General"}],
-  "roles": [{"id": "567890123456789012", "name": "Moderator"}]
+  "roles": [{"id": "567890123456789012", "name": "Moderator", "safe_for_assignment": true}]
 }
 ```
 
@@ -33,9 +33,9 @@ Return `null` when the bot is offline or the guild is not present. Otherwise ret
 - The top-level object must contain exactly `id`, `name`, `owner_id`, `text_channels`, `voice_channels`, and `roles`.
 - Guild and owner IDs, plus every channel and role ID, must be valid positive unsigned 64-bit decimal snowflakes.
 - Guild name is a non-empty string of at most 256 characters.
-- Channel and role names are non-empty strings of at most 100 characters.
+- Channel and role names are non-empty strings of at most 100 characters. `safe_for_assignment` must be a strict boolean and is false for managed, default, privileged, or bot-unmanageable roles.
 - Each of the three arrays is a list of at most 500 entries.
-- Each channel/role entry must contain exactly `id` and `name`.
+- Each channel entry must contain exactly `id` and `name`; each role entry must additionally contain the boolean `safe_for_assignment` flag, computed from the bot role hierarchy and blocked permissions.
 - Reject booleans, numbers, malformed IDs, extra fields, oversized arrays, and malformed nested values. Do not silently coerce values.
 
 ## Data minimization and security
