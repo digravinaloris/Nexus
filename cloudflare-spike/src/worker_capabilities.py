@@ -56,4 +56,3 @@ def require_worker_operation(method_name: str) -> None:
         raise ServiceUnavailable(
             description="This operation is not enabled on the Cloudflare Worker."
         )
-}
