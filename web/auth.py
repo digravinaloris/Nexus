@@ -187,7 +187,11 @@ def dash_guild_admin_required(f):
         admin_guild_ids = {g_["id"] for g_ in admin_guilds}
         if guild_id not in admin_guild_ids:
             return jsonify({"error": "Forbidden"}), 403
-        presence = get_bot_service().guild_presence(guild_id)
+        try:
+            presence = get_bot_service().guild_presence(guild_id)
+        except Exception:
+            current_app.logger.warning("Dashboard guild presence check unavailable")
+            return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
         if not presence["bot_ready"] or not presence["guild_present"]:
             return jsonify({"error": "Bot not present on this server"}), 403
         return f(guild_id, *args, **kwargs)
