@@ -346,7 +346,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         self.assertGreaterEqual(len(route_used), 50)
         self.assertGreaterEqual(len(worker_covered), 27)
         self.assertGreaterEqual(
-            len(route_used - WORKER_SUPPORTED_OPERATIONS), 21
+            len(route_used - WORKER_SUPPORTED_OPERATIONS), 23
         )
         self.assertIn("guild_presence", self.route_operations["dash_presence_ping"])
 

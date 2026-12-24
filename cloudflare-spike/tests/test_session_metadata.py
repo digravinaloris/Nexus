@@ -70,45 +70,6 @@ class SessionMetadataTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     client.verify_record_failed_attempt(token)
 
-    def test_worker_client_dispatches_owner_bound_command_role_operations(self):
-        client = CloudflareFetchBotService(
-            base_url="https://bot.example.com",
-            key_id="test-key",
-            secret=b"k" * 32,
-            principal_getter=lambda: {"type": "discord_user", "user_id": "42"},
-        )
-        with patch.object(client, "_dispatch", return_value=None) as dispatch:
-            self.assertIsNone(client.dashboard_add_command_role("123", "ban", 456))
-            self.assertIsNone(client.dashboard_remove_command_role("123", "ban", 456))
-        self.assertEqual(
-            [call.args for call in dispatch.call_args_list],
-            [
-                ("dashboard_add_command_role", ["123", "ban", 456], type(None)),
-                ("dashboard_remove_command_role", ["123", "ban", 456], type(None)),
-            ],
-        )
-
-    def test_worker_client_rejects_invalid_command_role_arguments(self):
-        client = CloudflareFetchBotService(
-            base_url="https://bot.example.com",
-            key_id="test-key",
-            secret=b"k" * 32,
-        )
-        for args in (
-            ("bad", "ban", 456),
-            ("123", "ban.field", 456),
-            ("123", "$set", 456),
-            ("123", "x" * 65, 456),
-            ("123", "ban", True),
-            ("123", "ban", 0),
-            ("123", "ban", 2**64),
-        ):
-            with self.subTest(args=args):
-                with self.assertRaises(ValueError):
-                    client.dashboard_add_command_role(*args)
-                with self.assertRaises(ValueError):
-                    client.dashboard_remove_command_role(*args)
-
     def test_worker_client_dispatches_bounded_global_audit_event(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
