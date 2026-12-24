@@ -37,6 +37,42 @@ from d1_session_interface import (
 
 
 class SessionMetadataTests(unittest.TestCase):
+    def test_worker_client_dispatches_bounded_global_audit_event(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        with patch.object(client, "_dispatch", return_value=None) as dispatch:
+            self.assertIsNone(
+                client.api_record_audit(
+                    "global", "42", "Loris", "Dashboard login", "Discord OAuth"
+                )
+            )
+        dispatch.assert_called_once_with(
+            "api_record_audit",
+            ["global", "42", "Loris", "Dashboard login", "Discord OAuth"],
+            type(None),
+        )
+
+    def test_worker_client_rejects_invalid_audit_record_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        invalid = (
+            ["invalid", None, "Loris", "Login", ""],
+            ["123", "invalid", "Loris", "Login", ""],
+            ["123", None, "", "Login", ""],
+            ["123", None, "Loris", "", ""],
+            ["123", None, "Loris", "Login", "x" * 501],
+        )
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid audit record arguments"):
+                    client._dispatch("api_record_audit", args, type(None))
+
     def test_worker_client_accepts_valid_dns_and_ip_origins(self):
         for base_url in (
             "https://bot.example.com",
