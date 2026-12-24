@@ -194,3 +194,47 @@ The latest route/service inventory and transport boundary were rechecked on `mai
 - No deployment, Cloudflare resource creation, secret provisioning, DNS change, OAuth redirect change, or traffic cutover was performed.
 
 The remaining transport work must continue one operation at a time. In particular, do not expose dashboard mutations, Google-account state, verification challenges, or public kill-switch operations until the Worker request is cryptographically bound to the authenticated user and the bot host independently enforces the relevant guild/user authorization. The MongoDB session backend also remains opt-in and requires real staging validation before any activation decision.
+
+## Security and verification transport checkpoint (2026-12-24 — after PR #769)
+
+This checkpoint supersedes the earlier PR #761 transport summary above. The following security changes are merged on `main`:
+
+- PR #763 disabled Worker identity checks until they could be bound to a trusted principal.
+- PR #765 added the authenticated Discord principal to the HMAC-signed Worker request envelope; the bot host derives the principal from the server-side session.
+- PR #766 added bot-side guild authorization for dashboard snapshots and operations, failing closed when the principal or permission check is unavailable.
+- PR #767 moved dashboard audit attribution to the signed principal on the bot host.
+- PR #768 restricted generic Worker `api_record_audit` writes to global events. A non-null actor must match the signed principal; anonymous global system events remain supported.
+- PR #769 completed the Turnstile verification transport with token-only host-side completion and bounded failed-attempt counting.
+
+### Current verification contract
+
+The public verification route now uses the minimal `verify_challenge_form_snapshot` DTO for page rendering. After a successful Turnstile check, it calls `verify_complete(token)` only. The bot host:
+
+1. Loads the authoritative challenge record from storage.
+2. Atomically consumes the still-live, unused challenge with attempts remaining.
+3. Derives the guild and member IDs exclusively from that stored record.
+4. Applies the verification roles and records the audit event on the host.
+
+The Worker does not submit guild/member IDs for role assignment or audit attribution. Replayed, expired, exhausted, or malformed challenges fail closed. Failed Turnstile attempts use the token-only `verify_record_failed_attempt` operation, and the storage update is bounded by the challenge's configured maximum. The Worker response is a strict, minimal result DTO.
+
+### Current Worker boundary
+
+- The explicit Worker capability allowlist contains **42 operations**, verified by the Worker capability test. This is a raw allowlist size, not a route coverage percentage.
+- Dashboard audit writes use `dashboard_record_audit`; the host derives the actor from the signed principal and enforces the admin check.
+- Generic `api_record_audit` is global-only on the Worker. Guild-scoped audit writes must use a dedicated host-validated operation.
+- Public verification is exposed only through token-bound operations. The older raw challenge lookup, mark-used, and caller-supplied role-grant sequence are no longer used by `web/verify.py`.
+- The previous inventory's 60 route-used method count and 25/60 Worker overlap were recorded before the latest route and security changes. Do not present that percentage as current; rerun the complete route-to-service scan before publishing new coverage counts.
+
+### Remaining release blockers
+
+The security work above does **not** make the Cloudflare migration production-ready:
+
+- The production app still uses the in-process BotService adapter; the Worker Fetch client remains isolated.
+- The MongoDB server-side session backend remains opt-in and has not been validated in a real staging environment.
+- No production session key has been provisioned.
+- Full route/template/static-asset parity, deployment configuration, monitoring, backups, rollback, and operational readiness remain unproven.
+- Other privileged mutations and public security flows remain outside the Worker allowlist unless explicitly reviewed and given their own identity, authorization, DTO, replay/idempotency, and regression contract.
+
+PR #769 passed Tests, Cloudflare Worker Spike, and Security and Code Quality on its exact head SHA. `main` is at merge commit `e2eb1b617039859e8d43a7b8116023b61e76e09f`. There were no open PRs immediately after the merge.
+
+No deployment, Cloudflare resource creation, secret provisioning, DNS change, OAuth redirect change, or traffic cutover was performed.
