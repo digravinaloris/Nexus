@@ -1262,3 +1262,19 @@ def test_dashboard_home_returns_generic_503_when_bot_service_is_unavailable(dash
     assert response.status_code == 503
     assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
     assert b"private bot transport details" not in response.data
+
+
+def test_dashboard_lock_toggle_succeeds_when_audit_recording_fails(dash, monkeypatch):
+    from web import dashboard
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard, "dash_log_action", fail_audit)
+    response = dash.client.post(dash.url("/lock"))
+
+    assert response.status_code == 302
+    assert int(GID) in dash.nexus.bot.locked_guilds
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
