@@ -22,6 +22,7 @@ from worker_routes import (
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 ROUTE_MODULES = (
     "web/auth.py",
+    "web/account.py",
     "web/dashboard.py",
     "web/public.py",
     "web/verify.py",
@@ -185,6 +186,25 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         self.assertEqual(
             self.route_operations["github_release_webhook"],
             {"api_handle_github_release"},
+        )
+
+    def test_google_account_routes_are_inventoried_and_stay_disabled(self):
+        google_account_routes = {
+            "account_settings",
+            "account_google_link_start",
+            "account_google_unlink",
+            "login_google_start",
+            "account_google_callback",
+        }
+        self.assertTrue(google_account_routes.issubset(self.route_operations))
+        self.assertTrue(google_account_routes.isdisjoint(self.worker_routes))
+        self.assertEqual(
+            self.route_operations["account_settings"],
+            {"account_google_link_status"},
+        )
+        self.assertIn(
+            "account_create_pending_google_login",
+            self.route_operations["login_google_start"],
         )
 
     def test_worker_route_names_exist_in_real_flask_route_modules(self):
