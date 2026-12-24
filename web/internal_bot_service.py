@@ -281,6 +281,12 @@ def create_internal_bot_service_blueprint(
                 getattr(service, method_name, None),
                 (args[0], args[1], submitted_at),
             )
+        elif method_name == "verify_complete":
+            if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "verify_challenge_form_snapshot":
             if (len(args) != 1 or not isinstance(args[0], str) or not args[0].isascii()
                 or not 1 <= len(args[0]) <= 256
@@ -488,6 +494,21 @@ def create_internal_bot_service_blueprint(
         try:
             result = operation(*operation_args)
             if method_name == "public_global_lock_state" and type(result) is not bool:
+                return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "verify_complete" and result is not None and (
+                not isinstance(result, dict)
+                or set(result) != {"granted", "error"}
+                or type(result.get("granted")) is not bool
+                or (
+                    result.get("error") is not None
+                    and (
+                        not isinstance(result.get("error"), str)
+                        or not 1 <= len(result["error"]) <= 500
+                    )
+                )
+                or (result.get("granted") is True and result.get("error") is not None)
+                or (result.get("granted") is False and result.get("error") is None)
+            ):
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name in {"api_record_audit", "dashboard_record_audit"} and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
