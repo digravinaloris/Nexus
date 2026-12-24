@@ -41,3 +41,11 @@ def test_dashboard_forms_use_async_saves_and_refined_controls():
     assert 'input[type="search"]' in layout
     assert "color-mix(in srgb, var(--raspberry) 20%, transparent)" in layout
     assert "button.is-loading" in layout
+
+
+def test_dashboard_settings_writes_use_only_dedicated_bot_service_operations():
+    dashboard = (ROOT / "web" / "dashboard.py").read_text(encoding="utf-8")
+
+    assert "api_update_config" not in dashboard
+    assert "dashboard_update_numeric_settings" in dashboard
+    assert "dashboard_update_resource_settings" in dashboard
