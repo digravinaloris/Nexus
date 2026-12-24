@@ -483,6 +483,21 @@ def test_signed_dispatch_rejects_invalid_resource_settings_arguments(args):
     assert service.authorization_calls == []
 
 
+
+def test_signed_dispatch_rejects_resource_settings_for_non_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_resource_settings",
+        "args": ["123", {"welcome_channel_id": 456}], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "44"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
+    assert service.calls == []
+
+
+
 def test_signed_dispatch_rejects_resource_settings_without_admin_principal():
     client, service = _client()
     body = _request_body({
