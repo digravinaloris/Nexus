@@ -690,7 +690,11 @@ def dash_automod(guild_id):
         current_app.logger.warning("Dashboard anti-raid exemption update unavailable")
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     role_names = ", ".join(f"@{role['name']}" for role in roles if int(role["id"]) in clean) or "none"
-    dash_log_action(guild_id, "Updated anti-raid exemptions", f"exempt roles: {role_names}")
+    try:
+        dash_log_action(guild_id, "Updated anti-raid exemptions", f"exempt roles: {role_names}")
+    except Exception:
+        current_app.logger.warning("Dashboard anti-raid exemption audit unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     flash("Anti-raid exemptions updated." if current_lang() == "en" else "Exemptions anti-raid mises à jour.")
     return redirect(url_for("dash_guild_page", guild_id=guild_id))
 
