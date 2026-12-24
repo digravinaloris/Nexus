@@ -31,7 +31,6 @@ from nexus_runtime.session_store import (
 _COOKIE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _SESSION_SERIALIZER = TaggedJSONSerializer()
 _NONCE_SIZE = 12
-_TAG_SIZE = 16
 
 
 class MongoServerSideSession(CallbackDict, SessionMixin):
@@ -123,13 +122,6 @@ class MongoSessionInterface(SessionInterface):
         self.idle_timeout = idle_timeout
         self.absolute_timeout = absolute_timeout
         self.clock = clock
-
-    @staticmethod
-    def _now() -> int:
-        value = int(time.time())
-        if value < 1:
-            raise ServiceUnavailable("Session clock is unavailable")
-        return value
 
     def _timestamp(self) -> int:
         try:
