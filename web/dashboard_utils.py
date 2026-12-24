@@ -66,6 +66,7 @@ def validate_role_selection(raw, guild):
                 and role_id != default_role_id
                 and role.get("name") != "@everyone"
                 and role.get("is_default") is not True
+                and role.get("safe_for_assignment") is not False
             ):
                 return role_id
         else:
