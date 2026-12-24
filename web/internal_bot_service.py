@@ -673,6 +673,8 @@ def create_internal_bot_service_blueprint(
                         stamp = stamp.astimezone(timezone.utc)
                     linked_at = stamp.isoformat().replace("+00:00", "Z")
                 elif isinstance(linked_at, str):
+                    if not 1 <= len(linked_at) <= 64:
+                        return jsonify({"error": "internal service unavailable"}), 503
                     try:
                         stamp = datetime.fromisoformat(linked_at.replace("Z", "+00:00"))
                     except ValueError:
