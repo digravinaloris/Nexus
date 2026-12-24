@@ -409,15 +409,30 @@ def _current_user_owns_guild(snapshot):
     user = session.get("dash_user")
     user_id = user.get("id") if isinstance(user, dict) else None
     owner_id = snapshot.get("owner_id") if isinstance(snapshot, dict) else None
-    valid_id = lambda value: (
-        isinstance(value, str)
-        and value.isascii()
-        and value.isdecimal()
-        and 17 <= len(value) <= 20
-    )
+
+    def canonical_id(value):
+        # Discord's guild snapshot exposes owner_id as an integer, while OAuth
+        # session IDs are strings. Normalize both without accepting bools,
+        # signs, whitespace, Unicode digits, or zero.
+        if type(value) is int:
+            if value <= 0:
+                return None
+            value = str(value)
+        if (
+            not isinstance(value, str)
+            or not value.isascii()
+            or not value.isdecimal()
+            or not 1 <= len(value) <= 20
+            or value.startswith("0")
+        ):
+            return None
+        return value
+
+    user_id = canonical_id(user_id)
+    owner_id = canonical_id(owner_id)
     return (
-        valid_id(user_id)
-        and valid_id(owner_id)
+        user_id is not None
+        and owner_id is not None
         and secrets.compare_digest(user_id, owner_id)
     )
 
