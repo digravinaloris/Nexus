@@ -258,6 +258,7 @@
     </form>
   </div>
 
+  {% if is_owner %}
   <div class="panel danger" style="animation-delay:.18s">
     <div class="panel-head"><h2>{{ t('panel_lockdown_title') }}</h2><span class="badge owner">{{ t('badge_owner') }}</span></div>
     <div class="desc">
@@ -272,6 +273,7 @@
       {% endif %}
     </form>
   </div>
+  {% endif %}
 
   <div class="panel" style="animation-delay:.205s">
     <div class="panel-head"><h2>{{ t('panel_stats_title') }}</h2><span class="badge admin">{{ t('badge_admin') }}</span></div>
