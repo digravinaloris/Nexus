@@ -163,6 +163,7 @@ class CloudflareFetchBotService:
         key_id: str,
         secret: bytes,
         allow_local_http: bool = False,
+        principal_getter=None,
     ):
         if isinstance(base_url, str) and any(
             character == "\\" or ord(character) <= 0x20 or ord(character) == 0x7F
@@ -202,6 +203,7 @@ class CloudflareFetchBotService:
         self._base_url = f"{parsed.scheme}://{parsed.netloc}"
         self._key_id = key_id
         self._secret = secret
+        self._principal_getter = principal_getter
 
     def _dispatch(self, method: str, args: list, expected_type: type):
         valid_id = lambda value: (
@@ -261,12 +263,8 @@ class CloudflareFetchBotService:
             ):
                 raise ValueError("Invalid verification form snapshot arguments")
         elif method in {"is_guild_owner", "is_guild_admin"}:
-            if (
-                expected_type is not bool
-                or len(args) != 2
-                or not all(valid_id(value) for value in args)
-            ):
-                raise ValueError("Invalid guild owner check arguments")
+            if expected_type is not bool or len(args) != 1 or not valid_id(args[0]):
+                raise ValueError("Invalid guild authorization arguments")
         elif method in {"guild_presence", "guild_name"}:
             expected = dict if method == "guild_presence" else str
             if expected_type != expected or len(args) != 1 or not valid_id(args[0]):
@@ -422,8 +420,20 @@ class CloudflareFetchBotService:
         else:
             raise ValueError("Unsupported internal BotService operation")
 
+        principal = self._principal_getter() if callable(self._principal_getter) else None
+        if principal is not None and (
+            not isinstance(principal, dict)
+            or set(principal) != {"type", "user_id"}
+            or principal.get("type") != "discord_user"
+            or not valid_id(principal.get("user_id"))
+            or not 0 < int(principal["user_id"]) <= (2**64 - 1)
+        ):
+            raise CloudflareBotServiceError("Worker session principal is invalid")
+        if method in {"is_guild_owner", "is_guild_admin"} and principal is None:
+            raise CloudflareBotServiceError("Authenticated Worker principal is required")
+
         body = json.dumps(
-            {"method": method, "args": args, "kwargs": {}},
+            {"method": method, "args": args, "kwargs": {}, "principal": principal},
             separators=(",", ":"),
             ensure_ascii=True,
         ).encode("utf-8")
@@ -1144,11 +1154,11 @@ class CloudflareFetchBotService:
     def public_global_lock_state(self) -> bool:
         return self._dispatch("public_global_lock_state", [], bool)
 
-    def is_guild_owner(self, guild_id: str, user_id: str) -> bool:
-        return self._dispatch("is_guild_owner", [guild_id, user_id], bool)
+    def is_guild_owner(self, guild_id: str) -> bool:
+        return self._dispatch("is_guild_owner", [guild_id], bool)
 
-    def is_guild_admin(self, guild_id: str, user_id: str) -> bool:
-        return self._dispatch("is_guild_admin", [guild_id, user_id], bool)
+    def is_guild_admin(self, guild_id: str) -> bool:
+        return self._dispatch("is_guild_admin", [guild_id], bool)
 
     def guild_presence(self, guild_id: str) -> dict:
         return self._dispatch("guild_presence", [guild_id], dict)
