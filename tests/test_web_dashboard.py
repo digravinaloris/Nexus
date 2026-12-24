@@ -427,6 +427,39 @@ def test_audit_exports(dash):
     assert resp.headers["Content-Disposition"] == f"attachment; filename=audit_{GID}.pdf"
 
 
+@pytest.mark.parametrize(("path", "failing_operation"), [
+    ("/audit/export.csv", "dashboard_audit_export_records"),
+    ("/audit/export.pdf", "guild_name"),
+    ("/audit/export.pdf", "dashboard_audit_export_records"),
+    ("/lock", "api_health_snapshot"),
+    ("/lock", "set_guild_locked"),
+])
+def test_dashboard_audit_exports_and_lock_return_generic_503_on_service_outage(
+    dash, monkeypatch, path, failing_operation
+):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class BrokenDashboardService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*_args, **_kwargs):
+                    raise RuntimeError("private audit and lock transport details")
+                return fail
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenDashboardService())
+    if path == "/lock":
+        response = dash.client.post(dash.url(path))
+    else:
+        response = dash.client.get(dash.url(path))
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private audit and lock transport details" not in response.data
+
+
 # ------------------------------------------------------------------- features
 
 @pytest.mark.parametrize("failing_operation", ["guild_name", "dashboard_config_snapshot"])
