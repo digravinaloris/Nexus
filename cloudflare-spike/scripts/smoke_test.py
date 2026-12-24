@@ -1530,7 +1530,7 @@ def main():
         "id": "123", "name": "Spike Test Server", "owner_id": "42",
         "text_channels": [{"id": "456", "name": "general"}],
         "voice_channels": [{"id": "789", "name": "Lobby"}],
-        "roles": [{"id": "321", "name": "Moderator"}],
+        "roles": [{"id": "321", "name": "Moderator", "safe_for_assignment": True}],
     }
     require(status == 200 and fetch_dashboard_settings.get("result") == expected_dashboard_settings, f"Signed dashboard settings snapshot failed: {fetch_dashboard_settings}")
     status, invalid_dashboard_settings = call("/__spike/fetch-client/dashboard_settings_snapshot_invalid", "POST", {})
