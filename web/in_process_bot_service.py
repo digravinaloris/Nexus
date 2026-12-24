@@ -780,6 +780,8 @@ class InProcessBotService(BotService):
         guild_role_ids = {role.id for role in guild.roles}
         if any(role_id not in guild_role_ids for role_id in role_ids):
             raise ValueError("AutoMod exemption role does not belong to this guild")
+        if guild.id in role_ids:
+            raise ValueError("The @everyone role cannot be exempted from AutoMod")
         update_config_fields(guild_id, {"allowed_roles": list(role_ids)})
 
     def dashboard_set_feature_toggles(self, guild_id: str, updates: Dict[str, bool]) -> None:
