@@ -49,8 +49,9 @@ def install_static_asset_cache_policy(app):
         return response
 
 
-def _killswitch_token_doc(token):
-    doc = get_bot_service().public_get_killswitch_token(token)
+def _killswitch_token_doc(token, service=None):
+    service = get_bot_service() if service is None else service
+    doc = service.public_get_killswitch_token(token)
     if not doc:
         return None
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -71,19 +72,25 @@ def get_client_ip():
 @routes.route("/admin/kill-switch/<token>", methods=["GET"])
 def killswitch_confirm_page(token):
     ip = get_client_ip()
-    if _killswitch_token_doc(token) is None:
-        get_bot_service().api_record_audit(
+    try:
+        service = get_bot_service()
+        if _killswitch_token_doc(token, service) is None:
+            service.api_record_audit(
+                "global", None, f"Unknown (IP {ip})",
+                "Viewed an invalid/expired kill-switch link",
+            )
+            return render_template("killswitch_invalid.html"), 410
+        service.api_record_audit(
             "global", None, f"Unknown (IP {ip})",
-            "Viewed an invalid/expired kill-switch link",
+            "Opened the kill-switch confirmation page",
         )
-        return render_template("killswitch_invalid.html"), 410
-    get_bot_service().api_record_audit(
-        "global", None, f"Unknown (IP {ip})",
-        "Opened the kill-switch confirmation page",
-    )
+        locked = service.public_global_lock_state()
+    except Exception:
+        current_app.logger.warning("Kill-switch confirmation unavailable")
+        return "Service temporarily unavailable", 503
     return render_template(
         "killswitch_confirm.html",
-        locked=get_bot_service().public_global_lock_state(),
+        locked=locked,
         error=False,
     )
 
@@ -91,7 +98,12 @@ def killswitch_confirm_page(token):
 @routes.route("/admin/kill-switch/<token>", methods=["POST"])
 def killswitch_submit(token):
     ip = get_client_ip()
-    doc = _killswitch_token_doc(token)
+    try:
+        service = get_bot_service()
+        doc = _killswitch_token_doc(token, service)
+    except Exception:
+        current_app.logger.warning("Kill-switch submission unavailable")
+        return "Service temporarily unavailable", 503
     if doc is None:
         return render_template("killswitch_invalid.html"), 410
 
@@ -102,39 +114,48 @@ def killswitch_submit(token):
     )
 
     if not valid:
-        new_attempts = get_bot_service().public_increment_killswitch_attempts(token)
-        if new_attempts is None:
-            return render_template("killswitch_invalid.html"), 410
-        attempts_left = max(0, 5 - new_attempts)
-        get_bot_service().api_record_audit(
-            "global", None, f"Unknown (IP {ip})",
-            "Failed kill-switch code attempt", f"{new_attempts}/5 attempts used",
-        )
+        try:
+            new_attempts = service.public_increment_killswitch_attempts(token)
+            if new_attempts is None:
+                return render_template("killswitch_invalid.html"), 410
+            attempts_left = max(0, 5 - new_attempts)
+            service.api_record_audit(
+                "global", None, f"Unknown (IP {ip})",
+                "Failed kill-switch code attempt", f"{new_attempts}/5 attempts used",
+            )
+            locked = service.public_global_lock_state()
+        except Exception:
+            current_app.logger.warning("Kill-switch submission unavailable")
+            return "Service temporarily unavailable", 503
         if new_attempts >= 5:
             try:
-                get_bot_service().notify_owner_bruteforce(ip)
+                service.notify_owner_bruteforce(ip)
             except Exception:
                 current_app.logger.warning(
                     "Kill-switch brute-force notification delivery failed"
                 )
         return render_template(
             "killswitch_confirm.html",
-            locked=get_bot_service().public_global_lock_state(),
+            locked=locked,
             error=True,
             attempts_left=attempts_left,
         )
 
     # Consume the one-time token before applying the global state change.
-    if not get_bot_service().public_mark_killswitch_token_used(token):
-        return render_template("killswitch_invalid.html"), 410
-    new_state = not get_bot_service().public_global_lock_state()
-    get_bot_service().public_set_global_lock(new_state)
-    get_bot_service().api_record_audit(
-        "global", None, f"Owner (email + authenticator, IP {ip})",
-        "Locked bot globally" if new_state else "Unlocked bot globally",
-    )
     try:
-        get_bot_service().notify_owner_killswitch(new_state)
+        if not service.public_mark_killswitch_token_used(token):
+            return render_template("killswitch_invalid.html"), 410
+        new_state = not service.public_global_lock_state()
+        service.public_set_global_lock(new_state)
+        service.api_record_audit(
+            "global", None, f"Owner (email + authenticator, IP {ip})",
+            "Locked bot globally" if new_state else "Unlocked bot globally",
+        )
+    except Exception:
+        current_app.logger.warning("Kill-switch submission unavailable")
+        return "Service temporarily unavailable", 503
+    try:
+        service.notify_owner_killswitch(new_state)
     except Exception:
         current_app.logger.warning("Kill-switch notification delivery failed")
 
