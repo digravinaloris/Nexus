@@ -296,8 +296,8 @@ def account_google_callback():
     state, code = states[0], codes[0]
     if not is_valid_oauth_code(code):
         return "Invalid Google OAuth code", 400
-    service = get_bot_service()
     try:
+        service = get_bot_service()
         pending_link_user_id = service.account_pending_google_discord_user_id(state)
     except Exception:
         return "Google OAuth is temporarily unavailable", 503

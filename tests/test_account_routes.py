@@ -483,3 +483,19 @@ def test_account_settings_has_mobile_safe_layout_and_accessible_controls():
     assert '@media(max-width:480px)' in page
     assert '.account-card form button { width:100%; }' in page
     assert 'outline-offset:3px;' in page
+
+
+def test_google_callback_returns_503_when_bot_service_is_unavailable(monkeypatch):
+    from web import account
+
+    app = make_app()
+    monkeypatch.setattr(
+        account, "get_bot_service",
+        lambda: (_ for _ in ()).throw(RuntimeError("private service details")),
+    )
+    response = app.test_client().get(
+        "/account/google/callback?state=pending-state&code=google-code"
+    )
+    assert response.status_code == 503
+    assert b"temporarily unavailable" in response.data
+    assert b"private service details" not in response.data
