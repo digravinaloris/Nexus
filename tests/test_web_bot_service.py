@@ -67,6 +67,32 @@ class FakeMongo:
         self.admin = FakeMongoAdmin(error)
 
 
+def test_dashboard_set_language_requires_supported_language_and_live_guild(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    InProcessBotService().dashboard_set_language("123", "fr")
+
+    assert calls == [("123", {"language": "fr"})]
+
+
+@pytest.mark.parametrize("language", ["de", "", None, True, "FR"])
+def test_dashboard_set_language_rejects_unsupported_language(monkeypatch, language):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises((ValueError, RuntimeError)):
+        InProcessBotService().dashboard_set_language("123", language)
+
+    assert calls == []
+
+
 def test_dashboard_set_logs_channel_requires_live_guild_text_channel(monkeypatch):
     import types
     import web.in_process_bot_service as service_module
