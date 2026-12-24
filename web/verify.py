@@ -121,12 +121,22 @@ def verify_submit(token):
         # Exception messages may contain request, provider, or credential data.
         # Keep the diagnostic useful without writing the exception payload to logs.
         print(f"[VERIFY] completion failed ({type(exc).__name__})", flush=True)
-        return _message("Verification failed", "Something went wrong while giving you access. Please contact a moderator.", 500)
+        return _message(
+            "Verification failed",
+            "The verification attempt could not finish. Return to Discord and request a new verification link. "
+            "If the problem continues, contact a moderator.",
+            500,
+        )
     if result is None:
         return _message("Link expired", "This verification link was already used.", 410)
     if result.get("granted") is not True:
         error = result.get("error")
         if not isinstance(error, str) or not 1 <= len(error) <= 500:
             error = "Something went wrong while giving you access. Please contact a moderator."
-        return _message("Verification failed", error, 500)
+        return _message(
+            "Verification failed",
+            f"{error} Return to Discord and request a new verification link. "
+            "If the problem continues, contact a moderator.",
+            500,
+        )
     return _message("You're verified ✅", "You can close this tab and go back to Discord: the server is now unlocked.")
