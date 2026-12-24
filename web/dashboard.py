@@ -12,7 +12,7 @@ import secrets
 import threading
 import time
 
-from flask import flash, jsonify, redirect, render_template, request, session, url_for
+from flask import current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
 from audit_helpers.visuals import build_sparkline_svg
 from audit_helpers.export_utils import _build_audit_csv_bytes, _build_audit_pdf_bytes
@@ -477,7 +477,11 @@ def _current_user_owns_guild(snapshot):
 def dash_owner_required(f):
     @wraps(f)
     def wrapper(guild_id, *args, **kwargs):
-        snapshot = get_bot_service().dashboard_overview_snapshot(guild_id)
+        try:
+            snapshot = get_bot_service().dashboard_overview_snapshot(guild_id)
+        except Exception:
+            current_app.logger.warning("Dashboard guild owner check unavailable")
+            return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
         if not _current_user_owns_guild(snapshot):
             return jsonify({"error": "Server owner required"}), 403
         return f(guild_id, *args, **kwargs)

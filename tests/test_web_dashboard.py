@@ -706,6 +706,28 @@ def test_dashboard_owner_guard_rejects_malformed_snapshot_owner_id(dash, monkeyp
         assert status == 403
         assert response.get_json() == {"error": "Server owner required"}
 
+
+def test_dashboard_owner_guard_returns_generic_503_when_bot_service_is_unavailable(dash, monkeypatch):
+    from flask import session
+    from web import dashboard
+
+    class BrokenBotService:
+        def dashboard_overview_snapshot(self, guild_id, ticket_category_id=None):
+            raise RuntimeError("private bot transport details")
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenBotService())
+
+    @dashboard.dash_owner_required
+    def protected(guild_id):
+        pytest.fail("Protected owner-only view must not run when BotService is unavailable")
+
+    with dash.nexus.api.test_request_context(dash.url()):
+        session["dash_user"] = {"id": OWNER_ID}
+        response, status = protected(GID)
+
+    assert status == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+
 def test_read_only_dashboard_pages_use_guild_name_service(dash, monkeypatch):
     import web.dashboard as dashboard_module
 
