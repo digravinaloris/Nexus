@@ -98,6 +98,9 @@ class FakeBotService:
     def dashboard_set_moderation_lists(self, guild_id, words, domains):
         self.calls.append(("dashboard_set_moderation_lists", guild_id, words, domains))
 
+    def dashboard_update_numeric_settings(self, guild_id, updates):
+        self.calls.append(("dashboard_update_numeric_settings", guild_id, updates))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
@@ -377,6 +380,54 @@ def test_signed_dispatch_rejects_moderation_list_write_without_admin_principal()
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
     assert service.calls == []
+
+
+
+def test_signed_dispatch_updates_numeric_settings_only_for_signed_admin():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_numeric_settings",
+        "args": ["123", {"automod_spam_count": 25, "warn_escalation_enabled": True}],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "43")]
+    assert service.calls == [
+        ("dashboard_update_numeric_settings", "123", {"automod_spam_count": 25, "warn_escalation_enabled": True})
+    ]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", {"automod_spam_count": 10}], ["123", {}],
+    ["123", {"api_key": "secret"}], ["123", {"automod_spam_count": True}],
+    ["123", {"automod_spam_count": 1001}], ["123", {"automod_caps_ratio": float("nan")}],
+    ["123", {"warn_escalation_enabled": 1}],
+])
+def test_signed_dispatch_rejects_invalid_numeric_dashboard_settings(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_numeric_settings", "args": args, "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_numeric_settings_without_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_numeric_settings",
+        "args": ["123", {"automod_spam_count": 25}], "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
 
 
 def test_signed_dispatch_sets_language_only_for_signed_owner():
