@@ -499,3 +499,24 @@ def test_google_callback_returns_503_when_bot_service_is_unavailable(monkeypatch
     assert response.status_code == 503
     assert b"temporarily unavailable" in response.data
     assert b"private service details" not in response.data
+
+
+
+def test_login_page_remains_available_when_bot_server_selection_service_is_unavailable(monkeypatch):
+    from web import auth
+
+    app = make_app()
+    monkeypatch.setattr(
+        auth, "get_user_admin_guilds",
+        lambda: [{"id": "123456789012345678", "name": "Test server"}],
+    )
+    monkeypatch.setattr(
+        auth, "get_bot_service",
+        lambda: (_ for _ in ()).throw(RuntimeError("private service details")),
+    )
+    client = app.test_client()
+    authenticate(client)
+    response = client.get("/login")
+    assert response.status_code == 200
+    assert b"temporarily unavailable" in response.data
+    assert b"private service details" not in response.data
