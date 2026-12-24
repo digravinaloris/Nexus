@@ -9,6 +9,7 @@ back_all_servers: '&larr; Tous les serveurs'
 config_eyebrow: Configuration
 status_locked: verrouillé
 status_active: actif
+status_unknown: état indisponible
 status_text_channels: salons texte
 status_roles: rôles
 status_owner: Tu es propriétaire
