@@ -295,7 +295,6 @@ def test_invalid_key_configuration_is_rejected(kwargs):
 def test_storage_outage_blocks_route_before_authenticated_logic_runs():
     app, _database, interface, _clock = make_app()
     client = https_client(app)
-    client.get("/set", base_url="https://localhost")
     side_effects = []
 
     @app.get("/guarded")
@@ -303,6 +302,8 @@ def test_storage_outage_blocks_route_before_authenticated_logic_runs():
         session.get("access_token")
         side_effects.append("executed")
         return jsonify({"ok": True})
+
+    client.get("/set", base_url="https://localhost")
 
     def unavailable_database():
         raise RuntimeError("MongoDB is unavailable")
