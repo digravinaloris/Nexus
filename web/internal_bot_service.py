@@ -377,6 +377,29 @@ def create_internal_bot_service_blueprint(
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_set_moderation_lists":
+            if (
+                len(args) != 3
+                or not valid_guild_id(args[0])
+                or (args[1] is None and args[2] is None)
+                or any(
+                    values is not None and (
+                        not isinstance(values, list)
+                        or len(values) > maximum
+                        or any(
+                            not isinstance(item, str)
+                            or not item
+                            or len(item) > max_length
+                            for item in values
+                        )
+                        or len(set(values)) != len(values)
+                        or values != sorted(values)
+                    )
+                    for values, maximum, max_length in ((args[1], 1000, 100), (args[2], 500, 253))
+                )
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "dashboard_set_autorole":
             if (
                 len(args) != 2
