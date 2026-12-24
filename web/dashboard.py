@@ -800,8 +800,18 @@ def dash_permission_remove(guild_id):
         if command and role_id.isdigit():
             service.dashboard_remove_command_role(guild_id, command, int(role_id))
             role = roles.get(int(role_id))
-            dash_log_action(guild_id, "Removed command permission", f"/{command} for {'@' + role['name'] if role else role_id}")
-            flash(f"Permission removed for /{command}." if current_lang() == "en" else f"Permission retirée pour /{command}.")
+            try:
+                dash_log_action(guild_id, "Removed command permission", f"/{command} for {'@' + role['name'] if role else role_id}")
+            except Exception:
+                current_app.logger.warning("Dashboard command permission removal audit unavailable")
+                flash(
+                    "Permission removed, but the audit log is temporarily unavailable."
+                    if current_lang() == "en"
+                    else "Permission retirée, mais le journal d'audit est temporairement indisponible.",
+                    "warning",
+                )
+            else:
+                flash(f"Permission removed for /{command}." if current_lang() == "en" else f"Permission retirée pour /{command}.")
     except Exception:
         current_app.logger.warning("Dashboard command permission removal unavailable")
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
