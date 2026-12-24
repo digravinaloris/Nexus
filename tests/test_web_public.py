@@ -519,6 +519,37 @@ def test_appeal_submit_failure_logs_no_transport_details(env, monkeypatch, caplo
     assert "Public appeal submission unavailable" in caplog.text
 
 
+@pytest.mark.parametrize("failure_point", ["snapshot", "guild_name"])
+def test_appeal_submit_preparation_failure_returns_generic_503(env, monkeypatch, caplog, failure_point):
+    from types import SimpleNamespace
+
+    def fail(*_args):
+        raise RuntimeError("private appeal preparation details")
+
+    service = SimpleNamespace(
+        public_appeal_form_snapshot=(
+            fail if failure_point == "snapshot" else lambda _token: {
+                "status": "pending",
+                "guild_id": str(GUILD),
+                "case_id": 12,
+                "ban_reason": "test",
+            }
+        ),
+        guild_name=fail,
+    )
+    monkeypatch.setattr("web.public.get_bot_service", lambda: service)
+
+    response = env.client.post(
+        "/appeal/private-token",
+        data=_csrf_data(env, appeal_text="Please review this case."),
+    )
+
+    assert response.status_code == 503
+    assert "private appeal preparation details" not in response.get_data(as_text=True)
+    assert "private appeal preparation details" not in caplog.text
+    assert "Public appeal submission unavailable" in caplog.text
+
+
 def test_appeal_submit_validates_saves_and_posts_for_review(env):
     from compat.config_store import update_config
     channel = FakeChannel(55, "appeals")

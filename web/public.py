@@ -183,13 +183,18 @@ def appeal_form_page(token):
 
 @routes.route("/appeal/<token>", methods=["POST"])
 def appeal_form_submit(token):
-    service = get_bot_service()
-    appeal = service.public_appeal_form_snapshot(token)
-    if not appeal or appeal["status"] != "pending":
-        return render_template("appeal_invalid.html"), 404
+    try:
+        service = get_bot_service()
+        appeal = service.public_appeal_form_snapshot(token)
+        if not appeal or appeal["status"] != "pending":
+            return render_template("appeal_invalid.html"), 404
 
-    appeal_text = request.form.get("appeal_text", "").strip()[:1000]
-    guild_name = service.guild_name(appeal["guild_id"])
+        appeal_text = request.form.get("appeal_text", "").strip()[:1000]
+        guild_name = service.guild_name(appeal["guild_id"])
+    except Exception:
+        current_app.logger.warning("Public appeal submission unavailable")
+        return "Service temporarily unavailable", 503
+
     if not appeal_text:
         return render_template(
             "appeal_form.html",
