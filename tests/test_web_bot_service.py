@@ -101,7 +101,7 @@ def test_verify_complete_consumes_token_and_uses_stored_identity_for_grant_and_a
     assert calls == [
         ("consume", "secret-token"),
         ("grant", "123", "456"),
-        ("audit", "123", "456", "Member (web verification)", "Verified via Cloudflare Turnstile", ""),
+        ("audit", "123", "456", "Member (web verification)", "Verified via Cloudflare Turnstile"),
     ]
 
 
