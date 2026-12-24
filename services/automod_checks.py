@@ -137,12 +137,11 @@ def record_join_and_assess_raid(
     opt into signal-gated automatic locking with automod_raid_require_signal.
     """
     cfg = cfg or get_config(guild_id)
-    try:
-        threshold = _bounded_int(cfg.get("automod_raid_count", RAID_JOIN_COUNT), RAID_JOIN_COUNT, 2, 500)
-        window = _bounded_window(cfg.get("automod_raid_window", RAID_WINDOW_SECONDS), RAID_WINDOW_SECONDS)
-        young_days = _bounded_int(cfg.get("automod_raid_young_account_days", 7), 7, 0, 3650)
-        signal_ratio = _bounded_ratio(cfg.get("automod_raid_signal_ratio", 0.6), 0.6)
-        age_days = _bounded_int(account_age_days, 0, 0, 36500)
+    threshold = _bounded_int(cfg.get("automod_raid_count", RAID_JOIN_COUNT), RAID_JOIN_COUNT, 2, 500)
+    window = _bounded_window(cfg.get("automod_raid_window", RAID_WINDOW_SECONDS), RAID_WINDOW_SECONDS)
+    young_days = _bounded_int(cfg.get("automod_raid_young_account_days", 7), 7, 0, 3650)
+    signal_ratio = _bounded_ratio(cfg.get("automod_raid_signal_ratio", 0.6), 0.6)
+    age_days = _bounded_int(account_age_days, 0, 0, 36500)
 
     if member_id is None:
         return None
