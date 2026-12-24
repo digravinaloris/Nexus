@@ -1529,6 +1529,13 @@ class CloudflareFetchBotService:
     def dashboard_set_language(self, guild_id: str, language: str) -> None:
         return self._dispatch("dashboard_set_language", [guild_id, language], type(None))
 
+    def dashboard_set_moderation_lists(
+        self, guild_id: str, banned_words: list[str] | None, banned_domains: list[str] | None
+    ) -> None:
+        return self._dispatch(
+            "dashboard_set_moderation_lists", [guild_id, banned_words, banned_domains], type(None)
+        )
+
     def dashboard_audit_export_records(self, guild_id: str) -> list:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:
             raise ValueError("Invalid guild ID")
