@@ -316,6 +316,47 @@ def test_signed_dispatch_rejects_non_null_dashboard_presence_heartbeat_result():
     assert response.get_json() == {"error": "internal service unavailable"}
 
 
+def test_signed_dispatch_records_dashboard_audit_using_signed_principal():
+    client, service = _client()
+    service.api_record_audit = lambda *args: service.calls.append(("api_record_audit", *args))
+    body = _request_body({
+        "method": "dashboard_record_audit",
+        "args": ["123", "Changed settings", "welcome=true"],
+        "kwargs": {},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == [("api_record_audit", "123", "42", "Discord user 42", "Changed settings", "welcome=true")]
+
+
+def test_signed_dispatch_rejects_dashboard_audit_without_principal():
+    client, service = _client()
+    service.api_record_audit = lambda *_args: pytest.fail("audit must not dispatch")
+    body = _request_body({
+        "method": "dashboard_record_audit",
+        "args": ["123", "Changed settings", ""],
+        "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", "Action", ""], ["123", "", ""], ["123", "x" * 201, ""],
+    ["123", "Action", "x" * 501], ["123", "Action", "", "extra"],
+])
+def test_signed_dispatch_rejects_invalid_dashboard_audit_arguments(args):
+    client, service = _client()
+    service.api_record_audit = lambda *_args: pytest.fail("invalid audit must not dispatch")
+    body = _request_body({"method": "dashboard_record_audit", "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
 def test_signed_dispatch_records_bounded_global_audit_event():
     client, service = _client()
     service.api_record_audit = lambda *args: service.calls.append(("api_record_audit", *args))

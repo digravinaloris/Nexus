@@ -627,6 +627,9 @@ class InProcessBotService(BotService):
     def api_record_audit(self, guild_id: str, actor_id: str, actor_name: str, action: str, details: str = "") -> None:
         record_audit(guild_id, actor_id, actor_name, action, details)
 
+    def dashboard_record_audit(self, guild_id: str, actor_id: str, actor_name: str, action: str, details: str = "") -> None:
+        self.api_record_audit(guild_id, actor_id, actor_name, action, details)
+
     def api_member_warnings(self, guild_id: str, user_id: str) -> int:
         return get_warns(guild_id, user_id)
 

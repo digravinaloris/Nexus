@@ -750,7 +750,7 @@ def test_dashboard_discord_log_failures_redact_sensitive_details(dash, monkeypat
     sensitive = "https://discord.com/api/webhooks/123/private-secret"
 
     class FakeService:
-        def api_record_audit(self, *_args):
+        def dashboard_record_audit(self, *_args):
             return None
 
         def api_log_dashboard_action(self, *_args):

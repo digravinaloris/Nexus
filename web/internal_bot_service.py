@@ -84,6 +84,7 @@ class MongoNonceStore:
 
 _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_config_snapshot",
+    "dashboard_record_audit",
     "dashboard_overview_snapshot",
     "dashboard_presence_ping",
     "dashboard_presence_viewers",
@@ -300,6 +301,22 @@ def create_internal_bot_service_blueprint(
             if len(args) != 1 or not valid_guild_id(args[0]):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_record_audit":
+            if (
+                len(args) != 3
+                or not valid_guild_id(args[0])
+                or not isinstance(args[1], str) or not 1 <= len(args[1].strip()) <= 200
+                or not isinstance(args[2], str) or len(args[2]) > 500
+                or principal is None
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            # The dashboard actor ID and display label are derived on the bot host
+            # from the signed session principal, never from Worker-supplied fields.
+            actor_id = principal["user_id"]
+            operations[method_name] = (
+                getattr(service, "api_record_audit", None),
+                (args[0], actor_id, f"Discord user {actor_id}", args[1], args[2]),
+            )
         elif method_name == "api_record_audit":
             if (
                 len(args) != 5
@@ -465,7 +482,7 @@ def create_internal_bot_service_blueprint(
             result = operation(*operation_args)
             if method_name == "public_global_lock_state" and type(result) is not bool:
                 return jsonify({"error": "internal service unavailable"}), 503
-            if method_name == "api_record_audit" and result is not None:
+            if method_name in {"api_record_audit", "dashboard_record_audit"} and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_ping" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503

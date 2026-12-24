@@ -376,7 +376,7 @@ def dash_log_action(guild_id, action, details=""):
     """Persist the audit event immediately; send the optional Discord copy in the background."""
     actor_id, actor_name = dash_actor()
     service = get_bot_service()
-    service.api_record_audit(guild_id, actor_id, actor_name, action, details)
+    service.dashboard_record_audit(guild_id, actor_id, actor_name, action, details)
 
     def post_discord_log():
         try:
@@ -778,8 +778,7 @@ def dash_appeal_accept(guild_id, case_id):
         _release_dashboard_appeal_claim(service, guild_id, case_id)
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
-    actor_id, actor_name = dash_actor()
-    service.api_record_audit(guild_id, actor_id, actor_name, "Accepted appeal (via dashboard)", f"Case #{case_id} ({sanction_type}) — {result}")
+    service.dashboard_record_audit(guild_id, *dash_actor(), "Accepted appeal (via dashboard)", f"Case #{case_id} ({sanction_type}) — {result}")
     service.api_notify_appeal_result(guild_id, str(appeal["user_id"]), str(case_id), True, result)
     flash(f"Case #{case_id} accepted — {result}.")
     return redirect(url_for("dash_appeals_page", guild_id=guild_id))
@@ -804,8 +803,7 @@ def dash_appeal_deny(guild_id, case_id):
         _release_dashboard_appeal_claim(service, guild_id, case_id)
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
-    actor_id, actor_name = dash_actor()
-    service.api_record_audit(guild_id, actor_id, actor_name, "Denied appeal (via dashboard)", f"Case #{case_id}")
+    service.dashboard_record_audit(guild_id, *dash_actor(), "Denied appeal (via dashboard)", f"Case #{case_id}")
     service.api_notify_appeal_result(guild_id, str(appeal["user_id"]), str(case_id), False, None)
     flash(f"Case #{case_id} denied.")
     return redirect(url_for("dash_appeals_page", guild_id=guild_id))

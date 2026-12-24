@@ -96,6 +96,10 @@ class BotService:
         """Persist a bounded audit event for a guild or the global web surface."""
         raise NotImplementedError
 
+    def dashboard_record_audit(self, guild_id: str, actor_id: Optional[str], actor_name: str, action: str, details: str = "") -> None:
+        """Persist a dashboard audit event; remote adapters must derive actor identity from the signed session."""
+        raise NotImplementedError
+
     def api_member_warnings(self, guild_id: str, user_id: str) -> int:
         """Return the persisted warning count for one member."""
         raise NotImplementedError
