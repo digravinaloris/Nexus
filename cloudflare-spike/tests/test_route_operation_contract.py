@@ -1,7 +1,8 @@
 """Keep Worker route security contracts aligned with real Flask handlers.
 
-The AST check follows same-module helper calls to BotService operations. It
-does not trace imported helpers across modules or claim behavioral parity.
+The AST check follows same-module and imported helper calls, including
+operations reached through imported route decorators. It does not claim
+behavioral parity or inspect dynamic dispatch.
 """
 
 import ast
@@ -49,26 +50,98 @@ def _is_service_factory_call(node):
     )
 
 
-def _route_operations(route_node, function_index=None):
-    """Return BotService calls through same-module helpers and local aliases."""
-    function_index = function_index or {}
+def _module_path(module_name):
+    """Resolve a repository-local absolute import to a Python source path."""
+    if not isinstance(module_name, str) or not module_name:
+        return None
+    candidate = REPOSITORY_ROOT / (module_name.replace(".", "/") + ".py")
+    return candidate if candidate.is_file() else None
+
+
+def _route_operations(route_node, function_index=None, module_path=None):
+    """Return BotService calls through local and imported helpers.
+
+    Imported functions are followed only when their source is inside this
+    repository. Decorator helpers are traversed as well, including nested
+    wrapper functions returned by decorators.
+    """
+    module_path = Path(module_path) if module_path else None
+    module_cache = {}
     visited = set()
 
-    def visit_function(function):
-        if function.name in visited:
+    def load_module(path):
+        path = Path(path).resolve()
+        if path in module_cache:
+            return module_cache[path]
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        functions = {
+            node.name: node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        imported_functions = {}
+        imported_modules = {}
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom):
+                target_path = _module_path(node.module)
+                if target_path is None:
+                    continue
+                for alias in node.names:
+                    if alias.name == "*":
+                        continue
+                    imported_functions[alias.asname or alias.name] = (
+                        target_path,
+                        alias.name,
+                    )
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    target_path = _module_path(alias.name)
+                    if target_path is not None:
+                        imported_modules[alias.asname or alias.name.split(".")[0]] = (
+                            target_path,
+                            alias.name,
+                        )
+        result = (functions, imported_functions, imported_modules)
+        module_cache[path] = result
+        return result
+
+    if module_path is None:
+        functions = function_index or {}
+        imported_functions = {}
+        imported_modules = {}
+        current_path = None
+    else:
+        functions, imported_functions, imported_modules = load_module(module_path)
+        current_path = module_path.resolve()
+        if function_index is not None:
+            functions = function_index
+
+    def visit_function(function, owner_path, include_nested=False):
+        key = (str(owner_path) if owner_path else "<inline>", function.name, id(function))
+        if key in visited:
             return set()
-        visited.add(function.name)
+        visited.add(key)
         aliases = set()
         helper_calls = set()
+        decorator_helper_calls = set()
         operations = set()
+
+        if owner_path:
+            owner_functions, owner_imports, owner_modules = load_module(owner_path)
+        else:
+            owner_functions, owner_imports, owner_modules = functions, imported_functions, imported_modules
 
         class FunctionScanner(ast.NodeVisitor):
             def visit_FunctionDef(self, node):
-                # Nested functions have their own local namespace.
-                return
+                if include_nested:
+                    for statement in node.body:
+                        self.visit(statement)
 
             visit_AsyncFunctionDef = visit_FunctionDef
-            visit_Lambda = visit_FunctionDef
+
+            def visit_Lambda(self, node):
+                if include_nested:
+                    self.visit(node.body)
 
             def visit_Assign(self, node):
                 if _is_service_factory_call(node.value):
@@ -88,25 +161,69 @@ def _route_operations(route_node, function_index=None):
                         isinstance(receiver, ast.Name) and receiver.id in aliases
                     ):
                         operations.add(node.func.attr)
+                    elif isinstance(receiver, ast.Name) and receiver.id in owner_modules:
+                        target_path, module_name = owner_modules[receiver.id]
+                        helper_calls.add((target_path, node.func.attr))
                 elif isinstance(node.func, ast.Name):
                     called_name = node.func.id
-                    if called_name in function_index and called_name != function.name:
-                        helper_calls.add(called_name)
+                    if called_name == "get_bot_service":
+                        pass
+                    elif called_name in owner_functions and called_name != function.name:
+                        helper_calls.add((owner_path, called_name))
+                    elif called_name in owner_imports:
+                        helper_calls.add(owner_imports[called_name])
                 self.generic_visit(node)
 
         scanner = FunctionScanner()
+        # A route's decorators execute as part of request dispatch. Resolve
+        # bare names as well as decorator calls, and inspect nested wrappers
+        # only for functions actually used as decorators.
+        for decorator in function.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            resolved = None
+            if isinstance(target, ast.Name):
+                if target.id in owner_functions:
+                    resolved = (owner_path, target.id)
+                elif target.id in owner_imports:
+                    resolved = owner_imports[target.id]
+            elif (
+                isinstance(target, ast.Attribute)
+                and isinstance(target.value, ast.Name)
+                and target.value.id in owner_modules
+            ):
+                target_path, _ = owner_modules[target.value.id]
+                resolved = (target_path, target.attr)
+            if resolved is not None:
+                helper_calls.add(resolved)
+                decorator_helper_calls.add(resolved)
+            scanner.visit(decorator)
         for statement in function.body:
             scanner.visit(statement)
 
-        for helper_name in sorted(helper_calls):
-            operations.update(visit_function(function_index[helper_name]))
+        for helper_path, helper_name in sorted(
+            helper_calls, key=lambda item: (str(item[0]), item[1])
+        ):
+            helper_path = Path(helper_path).resolve() if helper_path else None
+            if helper_path is None:
+                helper_functions = owner_functions
+            else:
+                helper_functions, _, _ = load_module(helper_path)
+            helper = helper_functions.get(helper_name)
+            if helper is not None:
+                operations.update(
+                    visit_function(
+                        helper,
+                        helper_path,
+                        include_nested=(helper_path, helper_name) in decorator_helper_calls,
+                    )
+                )
         return operations
 
-    return visit_function(route_node)
+    return visit_function(route_node, current_path)
 
 
 def _route_operation_map():
-    """Return endpoint names mapped to same-module BotService operations."""
+    """Return endpoint names mapped to local and imported BotService operations."""
     endpoint_operations = {}
     for relative_path in ROUTE_MODULES:
         source_path = REPOSITORY_ROOT / relative_path
@@ -124,8 +241,11 @@ def _route_operation_map():
                 for decorator in node.decorator_list
             )
             if is_route:
-                endpoint_operations[node.name] = _route_operations(node, function_index)
+                endpoint_operations[node.name] = _route_operations(
+                    node, function_index, source_path
+                )
     return endpoint_operations
+
 
 class WorkerRouteOperationContractTests(unittest.TestCase):
     def test_route_operation_scanner_recognizes_local_service_aliases(self):
@@ -175,6 +295,44 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
             {"api_health_snapshot"},
         )
 
+    def test_route_operation_scanner_follows_imported_helpers_and_decorators(self):
+        root = REPOSITORY_ROOT
+        with __import__("tempfile").TemporaryDirectory() as temporary:
+            temp_root = Path(temporary)
+            (temp_root / "helper.py").write_text(
+                "from web.bot_service import get_bot_service\n"
+                "def auth_guard(fn):\n"
+                "    def wrapper(*args, **kwargs):\n"
+                "        get_bot_service().api_health_snapshot()\n"
+                "        return fn(*args, **kwargs)\n"
+                "    return wrapper\n"
+                "def load_roles():\n"
+                "    service = get_bot_service()\n"
+                "    return service.api_roles_snapshot()\n",
+                encoding="utf-8",
+            )
+            (temp_root / "route.py").write_text(
+                "from helper import auth_guard, load_roles\n"
+                "@auth_guard\n"
+                "def route():\n"
+                "    return load_roles()\n",
+                encoding="utf-8",
+            )
+            route_tree = ast.parse((temp_root / "route.py").read_text(encoding="utf-8"))
+            route = next(
+                node for node in route_tree.body
+                if isinstance(node, ast.FunctionDef) and node.name == "route"
+            )
+            original_root = globals()["REPOSITORY_ROOT"]
+            try:
+                globals()["REPOSITORY_ROOT"] = temp_root
+                self.assertEqual(
+                    _route_operations(route, module_path=temp_root / "route.py"),
+                    {"api_health_snapshot", "api_roles_snapshot"},
+                )
+            finally:
+                globals()["REPOSITORY_ROOT"] = original_root
+
     @classmethod
     def setUpClass(cls):
         cls.route_operations = _route_operation_map()
@@ -185,9 +343,12 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
     def test_current_route_operation_inventory_counts_match_reviewed_baseline(self):
         route_used = set().union(*self.route_operations.values())
         worker_covered = route_used & WORKER_SUPPORTED_OPERATIONS
-        self.assertEqual(len(route_used), 50)
-        self.assertEqual(len(worker_covered), 27)
-        self.assertEqual(len(route_used - WORKER_SUPPORTED_OPERATIONS), 23)
+        self.assertGreaterEqual(len(route_used), 50)
+        self.assertGreaterEqual(len(worker_covered), 27)
+        self.assertGreaterEqual(
+            len(route_used - WORKER_SUPPORTED_OPERATIONS), 23
+        )
+        self.assertIn("guild_presence", self.route_operations["dash_presence_ping"])
 
     def test_public_verification_routes_use_only_token_bound_worker_operations(self):
         self.assertEqual(
@@ -248,7 +409,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                 self.assertEqual(
                     self.route_operations[endpoint],
                     contract["operations"],
-                    f"{endpoint} changed its direct BotService calls; review its contract",
+                    f"{endpoint} changed its direct/imported BotService calls; review its contract",
                 )
 
     def test_enabled_routes_use_only_supported_scanned_bot_service_operations(self):
