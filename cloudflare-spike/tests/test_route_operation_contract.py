@@ -210,7 +210,13 @@ def _route_operations(route_node, function_index=None, module_path=None):
                 helper_functions, _, _ = load_module(helper_path)
             helper = helper_functions.get(helper_name)
             if helper is not None:
-                operations.update(\n                    visit_function(\n                        helper,\n                        helper_path,\n                        include_nested=(helper_path, helper_name) in decorator_helper_calls,\n                    )\n                )
+                operations.update(
+                    visit_function(
+                        helper,
+                        helper_path,
+                        include_nested=(helper_path, helper_name) in decorator_helper_calls,
+                    )
+                )
         return operations
 
     return visit_function(route_node, current_path)
@@ -313,7 +319,10 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                 encoding="utf-8",
             )
             route_tree = ast.parse((temp_root / "route.py").read_text(encoding="utf-8"))
-            route = next(\n                node for node in route_tree.body\n                if isinstance(node, ast.FunctionDef) and node.name == "route"\n            )
+            route = next(
+                node for node in route_tree.body
+                if isinstance(node, ast.FunctionDef) and node.name == "route"
+            )
             original_root = globals()["REPOSITORY_ROOT"]
             try:
                 globals()["REPOSITORY_ROOT"] = temp_root
