@@ -613,6 +613,33 @@ def test_dashboard_guild_guard_allows_present_guild_through_bot_service(env, mon
 
 
 
+
+
+
+def test_dashboard_guild_guard_returns_generic_503_when_bot_service_is_unavailable(env, monkeypatch):
+    from flask import session
+
+    class BrokenBotService:
+        def guild_presence(self, guild_id):
+            raise RuntimeError("private bot transport details")
+
+    monkeypatch.setattr(auth, "get_user_admin_guilds", lambda: [
+        {"id": "123456789012345678", "permissions": "8"}
+    ])
+    monkeypatch.setattr(auth, "get_bot_service", lambda: BrokenBotService())
+
+    @auth.dash_guild_admin_required
+    def protected(guild_id):
+        pytest.fail("Protected view must not run when BotService is unavailable")
+
+    with env.nexus.api.test_request_context("/dashboard/123456789012345678"):
+        session["access_token"] = "valid-access-token"
+        response, status = protected("123456789012345678")
+
+    assert status == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+
+
 def test_callback_uses_app_injected_discord_http_client(env, monkeypatch):
     class Response:
         def __init__(self, status_code, payload):
