@@ -47,6 +47,7 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "dashboard_add_command_role",
     "dashboard_remove_command_role",
     "dashboard_set_automod_exempt_roles",
+    "dashboard_set_feature_toggles",
     "dashboard_audit_export_records",
     "dashboard_overview_snapshot",
     "dashboard_sanction_stats_snapshot",

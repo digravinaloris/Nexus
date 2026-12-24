@@ -11,6 +11,7 @@ from typing import Any, Callable, Mapping, Protocol
 from flask import Blueprint, jsonify, request
 
 from web.template_transport import project_public_template
+from catalogs.features import FEATURE_TOGGLES
 
 from web.bot_service_signing import (
     BotServiceAuthError,
@@ -93,6 +94,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_sanction_types_snapshot",
     "dashboard_settings_snapshot",
     "dashboard_set_automod_exempt_roles",
+    "dashboard_set_feature_toggles",
     "dashboard_submitted_appeals_snapshot",
     "api_member_warnings",
     "api_warnlist_snapshot",
@@ -353,6 +355,19 @@ def create_internal_bot_service_blueprint(
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_set_feature_toggles":
+            allowed_keys = {meta["config_key"] for meta in FEATURE_TOGGLES.values()}
+            if (
+                len(args) != 2
+                or not valid_guild_id(args[0])
+                or not isinstance(args[1], dict)
+                or not args[1]
+                or len(args[1]) > len(allowed_keys)
+                or not set(args[1]).issubset(allowed_keys)
+                or any(type(value) is not bool for value in args[1].values())
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_record_audit":
             # Generic Worker audit writes are global-only. Guild audit events
             # must use a dedicated operation that derives its identity from
@@ -544,7 +559,7 @@ def create_internal_bot_service_blueprint(
                 or (result.get("granted") is False and result.get("error") is None)
             ):
                 return jsonify({"error": "internal service unavailable"}), 503
-            if method_name in {"api_record_audit", "dashboard_record_audit", "dashboard_add_command_role", "dashboard_remove_command_role", "dashboard_set_automod_exempt_roles"} and result is not None:
+            if method_name in {"api_record_audit", "dashboard_record_audit", "dashboard_add_command_role", "dashboard_remove_command_role", "dashboard_set_automod_exempt_roles", "dashboard_set_feature_toggles"} and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_ping" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503

@@ -244,6 +244,10 @@ class BotService:
         """Replace the guild's bounded AutoMod exemption role list."""
         raise NotImplementedError
 
+    def dashboard_set_feature_toggles(self, guild_id: str, updates: Dict[str, bool]) -> None:
+        """Apply a bounded allowlist of dashboard feature toggle changes."""
+        raise NotImplementedError
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         """Return the dashboard sanction activity series."""
         raise NotImplementedError
