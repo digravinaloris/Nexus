@@ -1198,7 +1198,4 @@ def test_cloudflare_factory_without_bot_service_returns_json_503():
 
     assert response.status_code == 503
     assert response.is_json
-    assert response.get_json() == {
-        "status": "unavailable",
-        "error": "BotService is not configured",
-    }
+    assert response.get_json() == {"status": "unavailable"}

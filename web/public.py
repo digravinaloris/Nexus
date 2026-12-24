@@ -2,7 +2,7 @@
 import datetime
 import os
 
-from flask import current_app, jsonify, render_template, request, send_from_directory
+from flask import Response, current_app, jsonify, render_template, request, send_from_directory
 import pyotp
 
 from web.bot_service import get_bot_service
@@ -16,7 +16,12 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 @routes.route('/')
 def home():
     # Keep the historical JSON health endpoint for hosting and uptime checks.
-    return jsonify(get_bot_service().health_snapshot())
+    try:
+        snapshot = get_bot_service().health_snapshot()
+    except Exception:
+        current_app.logger.warning("Public health snapshot unavailable")
+        return jsonify({"status": "unavailable"}), 503
+    return jsonify(snapshot)
 
 
 @routes.route('/favicon.ico')
@@ -246,7 +251,11 @@ def appeal_form_submit(token):
 
 @routes.route("/status")
 def public_status_page():
-    snapshot = get_bot_service().public_status_snapshot()
+    try:
+        snapshot = get_bot_service().public_status_snapshot()
+    except Exception:
+        current_app.logger.warning("Public status snapshot unavailable")
+        return Response("Service temporarily unavailable", status=503, mimetype="text/plain")
     if not snapshot["online"]:
         return render_template("status_page.html", online=False), 503
     return render_template(
