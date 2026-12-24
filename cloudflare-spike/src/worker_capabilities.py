@@ -2,6 +2,8 @@
 
 This is an interim operation allowlist, not proof of route or behavioral parity.
 Only methods implemented by CloudflareFetchBotService may cross this boundary.
+Identity-based authorization checks stay disabled until a trusted authenticated
+principal is bound to the signed request and independently checked by the bot.
 """
 
 from werkzeug.exceptions import ServiceUnavailable
@@ -14,8 +16,6 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "public_submit_appeal",
     "verify_challenge_form_snapshot",
     "public_global_lock_state",
-    "is_guild_owner",
-    "is_guild_admin",
     "guild_presence",
     "guild_name",
     "api_health_snapshot",
@@ -56,3 +56,4 @@ def require_worker_operation(method_name: str) -> None:
         raise ServiceUnavailable(
             description="This operation is not enabled on the Cloudflare Worker."
         )
+}
