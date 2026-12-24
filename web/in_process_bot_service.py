@@ -937,7 +937,7 @@ class InProcessBotService(BotService):
             config = get_config(guild_id)
             verified = updates.get("verified_role_id", config.get("verified_role_id"))
             unverified = updates.get("unverified_role_id", config.get("unverified_role_id"))
-            if verified is not None and verified == unverified:
+            if verified is not None and unverified is not None and str(verified) == str(unverified):
                 raise ValueError("Verification roles must be different")
         update_config_fields(guild_id, dict(updates))
 
