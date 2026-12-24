@@ -257,6 +257,17 @@ def create_internal_bot_service_blueprint(
             if len(args) != 1 or not valid_guild_id(args[0]):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "api_record_audit":
+            if (
+                len(args) != 5
+                or (args[0] != "global" and not valid_guild_id(args[0]))
+                or (args[1] is not None and not valid_guild_id(args[1]))
+                or not isinstance(args[2], str) or not 1 <= len(args[2].strip()) <= 128
+                or not isinstance(args[3], str) or not 1 <= len(args[3].strip()) <= 200
+                or not isinstance(args[4], str) or len(args[4]) > 500
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_audit_snapshot":
             if len(args) != 2 or not valid_guild_id(args[0]) or type(args[1]) is not int or not 1 <= args[1] <= 100:
                 return jsonify({"error": "unsupported internal operation"}), 403
@@ -376,6 +387,8 @@ def create_internal_bot_service_blueprint(
         try:
             result = operation(*operation_args)
             if method_name == "public_global_lock_state" and type(result) is not bool:
+                return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "api_record_audit" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_ping" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503

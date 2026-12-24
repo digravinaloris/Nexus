@@ -594,6 +594,10 @@ def mock_internal_bot_service():
             ]
             return jsonify({"ok": True, "result": oversized})
         return jsonify({"ok": True, "result": results[method]})
+    if method == "api_record_audit" and args == ["global", "42", "Loris", "Dashboard login", "Discord OAuth"]:
+        if key_id == "spike-api-record-audit-malformed":
+            return jsonify({"ok": True, "result": True})
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_presence_ping" and args == ["123", "42", "Loris"]:
         if key_id == "spike-presence-ping-malformed":
             return jsonify({"ok": True, "result": {"unexpected": True}})

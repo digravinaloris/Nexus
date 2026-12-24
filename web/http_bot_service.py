@@ -97,6 +97,7 @@ class SignedHttpBotService(BotService):
             "dashboard_sanction_types_snapshot": 1,
             "api_sanction_cases_snapshot": 3,
             "api_audit_snapshot": 2,
+            "api_record_audit": 5,
             "api_member_warnings": 2,
             "api_warnlist_snapshot": 1,
             "api_authenticate_key": (1, 2),
@@ -131,6 +132,16 @@ class SignedHttpBotService(BotService):
         )
         if not valid_count:
             raise ValueError("Invalid internal BotService arguments")
+        if method == "api_record_audit":
+            guild_id, actor_id, actor_name, action, details = args
+            if (
+                (guild_id != "global" and not self._valid_guild_id(guild_id))
+                or (actor_id is not None and not self._valid_guild_id(actor_id))
+                or not isinstance(actor_name, str) or not 1 <= len(actor_name.strip()) <= 128
+                or not isinstance(action, str) or not 1 <= len(action.strip()) <= 200
+                or not isinstance(details, str) or len(details) > 500
+            ):
+                raise ValueError("Invalid audit record arguments")
         if method == "public_submit_appeal":
             if (
                 not isinstance(args[0], str) or not args[0].isascii()
@@ -1036,6 +1047,11 @@ class SignedHttpBotService(BotService):
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("Invalid audit limit")
         return self._dispatch_snapshot("api_audit_snapshot", (guild_id, limit))
+
+    def api_record_audit(self, guild_id: str, actor_id: str = None, actor_name: str = "", action: str = "", details: str = "") -> None:
+        result = self._dispatch_snapshot("api_record_audit", (guild_id, actor_id, actor_name, action, details))
+        if result is not None:
+            raise BotServiceTransportError("Internal BotService returned an invalid audit record result")
 
     def dashboard_submitted_appeals_snapshot(self, guild_id: str, limit: int = 100):
         if not self._valid_guild_id(guild_id):

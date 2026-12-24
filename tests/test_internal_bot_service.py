@@ -286,6 +286,44 @@ def test_signed_dispatch_rejects_non_null_dashboard_presence_heartbeat_result():
     assert response.get_json() == {"error": "internal service unavailable"}
 
 
+def test_signed_dispatch_records_bounded_global_audit_event():
+    client, service = _client()
+    service.api_record_audit = lambda *args: service.calls.append(("api_record_audit", *args))
+    body = _request_body({
+        "method": "api_record_audit",
+        "args": ["global", "42", "Loris", "Dashboard login", "Discord OAuth"],
+        "kwargs": {},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.calls == [("api_record_audit", "global", "42", "Loris", "Dashboard login", "Discord OAuth")]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad-guild", "42", "Loris", "Login", ""],
+    ["123", "bad-user", "Loris", "Login", ""],
+    ["123", None, "", "Login", ""],
+    ["123", None, "Loris", "", ""],
+    ["123", None, "Loris", "Login", "x" * 501],
+    ["123", None, "Loris", "Login", "", "extra"],
+])
+def test_signed_dispatch_rejects_invalid_audit_record_arguments(args):
+    client, service = _client()
+    body = _request_body({"method": "api_record_audit", "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_rejects_non_null_audit_record_result():
+    client, service = _client()
+    service.api_record_audit = lambda *_args: True
+    body = _request_body({"method": "api_record_audit", "args": ["global", None, "Loris", "Login", ""], "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 503
+
+
 def test_signed_dispatch_returns_dashboard_presence_viewers():
     client, service = _client()
     body = _request_body({

@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 38)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 39)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_matches_the_worker_client_public_methods(self):
@@ -33,6 +33,9 @@ class WorkerCapabilityTests(unittest.TestCase):
             and not node.name.startswith("_")
         }
         self.assertEqual(WORKER_SUPPORTED_OPERATIONS, client_operations)
+
+    def test_audit_record_write_is_explicitly_allowlisted(self):
+        self.assertIn("api_record_audit", WORKER_SUPPORTED_OPERATIONS)
 
     def test_public_appeal_submission_is_explicitly_allowlisted(self):
         self.assertIn("public_submit_appeal", WORKER_SUPPORTED_OPERATIONS)
@@ -53,7 +56,6 @@ class WorkerCapabilityTests(unittest.TestCase):
         for method_name in (
             "api_ban_member",
             "api_update_config",
-            "api_record_audit",
             "api_claim_appeal_by_case",
             "dashboard_calendar_insert_event",
             "dashboard_calendar_has_duplicate_event",

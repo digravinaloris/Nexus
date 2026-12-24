@@ -92,8 +92,8 @@ class BotService:
         """Return filtered sanction cases for the mobile API."""
         raise NotImplementedError
 
-    def api_record_audit(self, guild_id: str, actor_id: str, actor_name: str, action: str, details: str = "") -> None:
-        """Persist a mobile API audit event."""
+    def api_record_audit(self, guild_id: str, actor_id: Optional[str], actor_name: str, action: str, details: str = "") -> None:
+        """Persist a bounded audit event for a guild or the global web surface."""
         raise NotImplementedError
 
     def api_member_warnings(self, guild_id: str, user_id: str) -> int:
