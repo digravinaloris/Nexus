@@ -1415,7 +1415,7 @@ def test_signed_dispatch_allows_dashboard_roles_snapshot_and_rejects_bad_dto():
 
 
 
-def test_signed_dispatch_allows_guild_scoped_case_appeal_actions():
+def test_signed_dispatch_allows_guild_scoped_case_appeal_actions_for_admins():
     for method, args in [
         ("api_claim_appeal_by_case", ["123", 12]),
         ("api_release_appeal_claim_by_case", ["123", 12]),
@@ -1426,6 +1426,43 @@ def test_signed_dispatch_allows_guild_scoped_case_appeal_actions():
         body = _request_body({"method": method, "args": args, "kwargs": {}})
         response = client.post(PATH, data=body, headers=_signed_headers(body, nonce=(method + "nonce").ljust(24, "x")))
         assert response.status_code == 200 and response.get_json() == {"ok": True, "result": True}
+        assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+
+
+@pytest.mark.parametrize("method,args", [
+    ("api_claim_appeal_by_case", ["123", 12]),
+    ("api_release_appeal_claim_by_case", ["123", 12]),
+    ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
+])
+def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(method, args):
+    client, service = _client()
+    body = _request_body(
+        {"method": method, "args": args, "kwargs": {}},
+        include_principal=False,
+    )
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce=(method + "noidentity").ljust(24, "x")))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+@pytest.mark.parametrize("method,args", [
+    ("api_claim_appeal_by_case", ["123", 12]),
+    ("api_release_appeal_claim_by_case", ["123", 12]),
+    ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
+])
+def test_signed_dispatch_rejects_case_appeal_actions_for_non_admins(method, args):
+    client, service = _client()
+    body = _request_body({
+        "method": method,
+        "args": args,
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "44"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce=(method + "nonadmin").ljust(24, "x")))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
 
 
 @pytest.mark.parametrize(("method", "args"), [
