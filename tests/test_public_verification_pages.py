@@ -63,6 +63,43 @@ def test_verification_uses_token_bound_form_and_completion(monkeypatch):
     assert "You're verified" in response.get_data(as_text=True)
 
 
+def test_failed_turnstile_check_counts_attempt_and_refreshes_safe_snapshot(monkeypatch):
+    from web import verify
+    from web.app_factory import create_web_app
+
+    calls = []
+
+    class Service:
+        def verify_challenge_form_snapshot(self, token):
+            calls.append(("snapshot", token))
+            return {"guild_id": "123", "attempts_left": 1}
+
+        def verify_record_failed_attempt(self, token):
+            calls.append(("failed", token))
+            return 2
+
+        def guild_name(self, guild_id):
+            return "Test Server"
+
+    app = create_web_app(config={"SECRET_KEY": "test-secret"}, environ={})
+    monkeypatch.setattr(verify, "_turnstile_is_configured", lambda: True)
+    monkeypatch.setattr(verify, "_turnstile_settings", lambda: ("site-key", "secret-key", "https://nexus.example"))
+    monkeypatch.setattr(verify, "check_turnstile", lambda *args, **kwargs: (False, "invalid"))
+    monkeypatch.setattr(verify, "get_bot_service", lambda: Service())
+
+    response = app.test_client().post(
+        "/verify/challenge-token",
+        data={"cf-turnstile-response": "invalid-turnstile-token"},
+    )
+    assert response.status_code == 400
+    assert "The check failed" in response.get_data(as_text=True)
+    assert calls == [
+        ("snapshot", "challenge-token"),
+        ("failed", "challenge-token"),
+        ("snapshot", "challenge-token"),
+    ]
+
+
 def test_verification_completion_failure_logs_exception_type_only(monkeypatch, capsys):
     from web import verify
     from web.app_factory import create_web_app
