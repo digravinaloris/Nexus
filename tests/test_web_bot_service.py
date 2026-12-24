@@ -105,6 +105,79 @@ def test_dashboard_set_moderation_lists_rejects_unbounded_or_unnormalized_values
 
 
 
+
+def test_dashboard_update_resource_settings_validates_guild_channels_and_roles(monkeypatch):
+    import types
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    guild = FakeGuild(123, [789, 790])
+    guild.me = object()
+    guild.text_channels = [types.SimpleNamespace(id=456)]
+    guild.voice_channels = [types.SimpleNamespace(id=457)]
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
+    monkeypatch.setattr(service_module, "is_safe_self_service_role", lambda role, bot_member: role.id in {789, 790} and bot_member is guild.me)
+    monkeypatch.setattr(service_module, "get_config", lambda _guild_id: {"verified_role_id": None, "unverified_role_id": None})
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    updates = {
+        "welcome_channel_id": 456,
+        "member_count_channel_id": 457,
+        "verified_role_id": 789,
+        "unverified_role_id": 790,
+        "quarantine_role_id": None,
+        "quarantine_channel_id": None,
+    }
+    InProcessBotService().dashboard_update_resource_settings("123", updates)
+
+    assert calls == [("123", updates)]
+
+
+@pytest.mark.parametrize("updates", [
+    {}, {"api_key": 123}, {"welcome_channel_id": True},
+    {"welcome_channel_id": 999}, {"member_count_channel_id": 456},
+    {"verified_role_id": 123}, {"quarantine_role_id": "789"},
+])
+def test_dashboard_update_resource_settings_rejects_invalid_resources(monkeypatch, updates):
+    import types
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    guild = FakeGuild(123, [789, 790])
+    guild.me = object()
+    guild.text_channels = [types.SimpleNamespace(id=456)]
+    guild.voice_channels = [types.SimpleNamespace(id=457)]
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
+    monkeypatch.setattr(service_module, "is_safe_self_service_role", lambda *_args: False)
+    monkeypatch.setattr(service_module, "get_config", lambda _guild_id: {"verified_role_id": None, "unverified_role_id": None})
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises((ValueError, RuntimeError)):
+        InProcessBotService().dashboard_update_resource_settings("123", updates)
+
+    assert calls == []
+
+
+def test_dashboard_update_resource_settings_rejects_duplicate_verification_roles(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    guild = FakeGuild(123, [789])
+    guild.me = object()
+    guild.text_channels = []
+    guild.voice_channels = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
+    monkeypatch.setattr(service_module, "is_safe_self_service_role", lambda *_args: True)
+    monkeypatch.setattr(service_module, "get_config", lambda _guild_id: {"verified_role_id": 789, "unverified_role_id": None})
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises(ValueError, match="different"):
+        InProcessBotService().dashboard_update_resource_settings("123", {"unverified_role_id": 789})
+
+    assert calls == []
+
+
+
 def test_dashboard_update_numeric_settings_validates_allowlisted_values(monkeypatch):
     import web.in_process_bot_service as service_module
 
@@ -1014,15 +1087,9 @@ def test_api_config_snapshot_and_updates_use_config_store(monkeypatch):
     calls = []
     monkeypatch.setattr(service_module, "get_config", lambda guild_id: {"guild_id": guild_id, "api_key": "secret"})
 
-    def fake_update_fields(guild_id, updates):
-        calls.append((guild_id, updates))
-
-    monkeypatch.setattr(service_module, "update_config_fields", fake_update_fields)
     service = InProcessBotService()
     assert service.api_config_snapshot("123") == {"guild_id": "123", "api_key": "secret"}
-    updates = {"language": "fr", "autorole": 9}
-    service.api_update_config("123", updates)
-    assert calls == [("123", updates)]
+    assert not hasattr(service, "api_update_config")
 
 
 def test_api_guild_stats_snapshot_serializes_guild_metrics(monkeypatch):
@@ -1881,6 +1948,7 @@ def test_dashboard_settings_snapshot_serializes_guild_data(monkeypatch):
         id = 123
         name = "Test server"
         owner_id = 456
+        me = type("BotMember", (), {"top_role": Role(100, "Bot top")})()
         text_channels = [Channel(10, "general")]
         voice_channels = [Channel(11, "voice")]
         roles = [Role(1, "@everyone", True), Role(2, "Moderator")]
@@ -1899,7 +1967,7 @@ def test_dashboard_settings_snapshot_serializes_guild_data(monkeypatch):
         "owner_id": "456",
         "text_channels": [{"id": "10", "name": "general"}],
         "voice_channels": [{"id": "11", "name": "voice"}],
-        "roles": [{"id": "2", "name": "Moderator"}],
+        "roles": [{"id": "2", "name": "Moderator", "safe_for_assignment": True}],
     }
 
 

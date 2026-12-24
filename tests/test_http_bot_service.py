@@ -694,7 +694,7 @@ def test_dashboard_settings_snapshot_dispatch_and_validates_dto():
         "id": "123456789012345678", "name": "Nexus", "owner_id": "234567890123456789",
         "text_channels": [{"id": "345678901234567890", "name": "general"}],
         "voice_channels": [{"id": "456789012345678901", "name": "General"}],
-        "roles": [{"id": "567890123456789012", "name": "Moderator"}],
+        "roles": [{"id": "567890123456789012", "name": "Moderator", "safe_for_assignment": True}],
     }
     session = FakeSession(response=FakeResponse(payload={"ok": True, "result": dto}))
     client = _client(session)

@@ -101,6 +101,9 @@ class FakeBotService:
     def dashboard_update_numeric_settings(self, guild_id, updates):
         self.calls.append(("dashboard_update_numeric_settings", guild_id, updates))
 
+    def dashboard_update_resource_settings(self, guild_id, updates):
+        self.calls.append(("dashboard_update_resource_settings", guild_id, updates))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
@@ -438,6 +441,68 @@ def test_signed_dispatch_rejects_numeric_settings_without_admin_principal():
     body = _request_body({
         "method": "dashboard_update_numeric_settings",
         "args": ["123", {"automod_spam_count": 25}], "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+
+
+def test_signed_dispatch_updates_resource_settings_only_for_signed_admin():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_resource_settings",
+        "args": ["123", {"welcome_channel_id": 456, "verified_role_id": 789}],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "43")]
+    assert service.calls == [
+        ("dashboard_update_resource_settings", "123", {"welcome_channel_id": 456, "verified_role_id": 789})
+    ]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", {"welcome_channel_id": 456}], ["123", {}],
+    ["123", {"api_key": 123}], ["123", {"welcome_channel_id": True}],
+    ["123", {"welcome_channel_id": 2**64}],
+])
+def test_signed_dispatch_rejects_invalid_resource_settings_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_resource_settings", "args": args, "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+
+def test_signed_dispatch_rejects_resource_settings_for_non_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_resource_settings",
+        "args": ["123", {"welcome_channel_id": 456}], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "44"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
+    assert service.calls == []
+
+
+
+def test_signed_dispatch_rejects_resource_settings_without_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_update_resource_settings",
+        "args": ["123", {"welcome_channel_id": 456}], "kwargs": {},
     }, include_principal=False)
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
@@ -1394,7 +1459,7 @@ def test_signed_dispatch_allows_dashboard_settings_snapshot_with_valid_dto():
         "id": "123", "name": "Test Server", "owner_id": "42",
         "text_channels": [{"id": "111", "name": "general"}],
         "voice_channels": [{"id": "112", "name": "General"}],
-        "roles": [{"id": "222", "name": "Admin"}],
+        "roles": [{"id": "222", "name": "Admin", "safe_for_assignment": True}],
     }
     client, service = _client()
     service.dashboard_settings_snapshot = lambda guild_id: dto

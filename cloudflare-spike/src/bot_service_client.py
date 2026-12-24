@@ -274,6 +274,25 @@ class CloudflareFetchBotService:
                 or args[1] not in {"en", "fr"}
             ):
                 raise ValueError("Invalid dashboard language arguments")
+        elif method == "dashboard_update_resource_settings":
+            allowed_keys = {
+                "welcome_channel_id", "appeal_channel_id", "boost_channel_id",
+                "trap_channel_id", "quarantine_channel_id", "member_count_channel_id",
+                "jtc_channel_id", "quarantine_role_id", "verified_role_id", "unverified_role_id",
+            }
+            updates = args[1] if len(args) == 2 else None
+            if (
+                expected_type is not type(None) or len(args) != 2
+                or not valid_id(args[0]) or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(updates, dict) or not updates
+                or len(updates) > len(allowed_keys)
+                or not set(updates).issubset(allowed_keys)
+                or any(
+                    value is not None and (type(value) is not int or not 0 < value <= (2**64 - 1))
+                    for value in updates.values()
+                )
+            ):
+                raise ValueError("Invalid dashboard resource settings arguments")
         elif method == "dashboard_update_numeric_settings":
             bounds = {
                 "automod_spam_count": (1, 1000), "automod_spam_window": (1, 3600),
@@ -1189,6 +1208,15 @@ class CloudflareFetchBotService:
                     and isinstance(item["name"], str)
                     and 1 <= len(item["name"]) <= 100
                 )
+            def valid_setting_role(item):
+                return (
+                    isinstance(item, dict)
+                    and set(item) == {"id", "name", "safe_for_assignment"}
+                    and valid_id(item["id"])
+                    and isinstance(item["name"], str)
+                    and 1 <= len(item["name"]) <= 100
+                    and type(item["safe_for_assignment"]) is bool
+                )
             if (
                 not isinstance(result, dict)
                 or set(result) != {"id", "name", "owner_id", "text_channels", "voice_channels", "roles"}
@@ -1201,8 +1229,12 @@ class CloudflareFetchBotService:
                     or len(result[key]) > 500
                     or not all(valid_setting_item(item) for item in result[key])
                     or len({item["id"] for item in result[key]}) != len(result[key])
-                    for key in ("text_channels", "voice_channels", "roles")
+                    for key in ("text_channels", "voice_channels")
                 )
+                or not isinstance(result["roles"], list)
+                or len(result["roles"]) > 500
+                or not all(valid_setting_role(item) for item in result["roles"])
+                or len({item["id"] for item in result["roles"]}) != len(result["roles"])
                 or len(json.dumps(result, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 60 * 1024
             ):
                 raise CloudflareBotServiceError("Internal BotService returned invalid dashboard settings")
@@ -1551,6 +1583,9 @@ class CloudflareFetchBotService:
 
     def dashboard_update_numeric_settings(self, guild_id: str, updates: dict[str, object]) -> None:
         return self._dispatch("dashboard_update_numeric_settings", [guild_id, updates], type(None))
+
+    def dashboard_update_resource_settings(self, guild_id: str, updates: dict[str, object]) -> None:
+        return self._dispatch("dashboard_update_resource_settings", [guild_id, updates], type(None))
 
     def dashboard_set_autorole(self, guild_id: str, role_id: int | None) -> None:
         return self._dispatch("dashboard_set_autorole", [guild_id, role_id], type(None))

@@ -349,7 +349,10 @@ class InProcessBotService(BotService):
                 for channel in guild.voice_channels
             ],
             "roles": [
-                {"id": str(role.id), "name": role.name}
+                {
+                    "id": str(role.id), "name": role.name,
+                    "safe_for_assignment": is_safe_self_service_role(role, guild.me),
+                }
                 for role in guild.roles if not role.is_default()
             ],
         }
@@ -604,9 +607,6 @@ class InProcessBotService(BotService):
         }
         config = get_config(guild_id)
         return {key: config[key] for key in allowed_fields if key in config}
-
-    def api_update_config(self, guild_id: str, updates: Dict[str, object]) -> None:
-        update_config_fields(guild_id, updates)
 
     def api_faq_snapshot(self, guild_id: str) -> Optional[Dict[str, object]]:
         return get_faq(guild_id)
@@ -898,6 +898,50 @@ class InProcessBotService(BotService):
             raise RuntimeError("Discord bot is unavailable")
         if bot.get_guild(int(guild_id)) is None:
             raise RuntimeError("Discord guild is unavailable")
+        update_config_fields(guild_id, dict(updates))
+
+    def dashboard_update_resource_settings(self, guild_id: str, updates: Dict[str, object]) -> None:
+        text_channel_keys = {
+            "welcome_channel_id", "appeal_channel_id", "boost_channel_id",
+            "trap_channel_id", "quarantine_channel_id",
+        }
+        voice_channel_keys = {"member_count_channel_id", "jtc_channel_id"}
+        role_keys = {"quarantine_role_id", "verified_role_id", "unverified_role_id"}
+        allowed_keys = text_channel_keys | voice_channel_keys | role_keys
+        if (
+            not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or not isinstance(updates, dict) or not updates
+            or len(updates) > len(allowed_keys)
+            or not set(updates).issubset(allowed_keys)
+            or any(value is not None and (type(value) is not int or not 0 < value <= (2**64 - 1)) for value in updates.values())
+        ):
+            raise ValueError("Invalid dashboard resource settings arguments")
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        guild = bot.get_guild(int(guild_id))
+        if guild is None:
+            raise RuntimeError("Discord guild is unavailable")
+        text_channel_ids = {channel.id for channel in guild.text_channels}
+        voice_channel_ids = {channel.id for channel in guild.voice_channels}
+        for key, value in updates.items():
+            if value is None:
+                continue
+            if key in text_channel_keys and value not in text_channel_ids:
+                raise ValueError("Dashboard text channel does not belong to this guild")
+            if key in voice_channel_keys and value not in voice_channel_ids:
+                raise ValueError("Dashboard voice channel does not belong to this guild")
+            if key in role_keys:
+                role = guild.get_role(value)
+                if role is None or not is_safe_self_service_role(role, guild.me):
+                    raise ValueError("Dashboard role is not safe for bot assignment")
+        if "verified_role_id" in updates or "unverified_role_id" in updates:
+            config = get_config(guild_id)
+            verified = updates.get("verified_role_id", config.get("verified_role_id"))
+            unverified = updates.get("unverified_role_id", config.get("unverified_role_id"))
+            if verified is not None and unverified is not None and str(verified) == str(unverified):
+                raise ValueError("Verification roles must be different")
         update_config_fields(guild_id, dict(updates))
 
     def dashboard_set_moderation_lists(

@@ -31,7 +31,7 @@ class DashGuild(FakeGuild):
         super().__init__(int(GID), "Test Guild")
         self.owner_id = int(OWNER_ID)
         self.roles = [PermRole(int(GID), "@everyone", default=True), PermRole(9, "Mods"),
-                      PermRole(10, "Admins", admin=True)]
+                      PermRole(10, "Admins", admin=True), PermRole(11, "Verified")]
         self.text_channels = [FakeChannel(55, "general"), FakeChannel(56, "logs")]
         self.voice_channels = [FakeChannel(66, "voice")]
         self.unbanned = []
@@ -467,8 +467,10 @@ def test_settings_channels_and_roles_are_validated_against_the_server(dash):
     assert dash.cfg()["quarantine_role_id"] == 9
     _post(dash, "verification", {"verified_role_id": "9", "unverified_role_id": "9"})  # même rôle : refusé
     assert dash.cfg().get("verified_role_id") is None
-    _post(dash, "verification", {"verified_role_id": "9", "unverified_role_id": "10"})
-    assert dash.cfg()["verified_role_id"] == 9 and dash.cfg()["unverified_role_id"] == 10
+    _post(dash, "verification", {"verified_role_id": "9", "unverified_role_id": "10"})  # rôle admin : refusé
+    assert dash.cfg().get("verified_role_id") is None
+    _post(dash, "verification", {"verified_role_id": "9", "unverified_role_id": "11"})
+    assert dash.cfg()["verified_role_id"] == 9 and dash.cfg()["unverified_role_id"] == 11
 
 
 def test_settings_lists_and_language(dash):

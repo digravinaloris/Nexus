@@ -64,10 +64,6 @@ class BotService:
         """Return an allowlisted dashboard configuration read model."""
         raise NotImplementedError
 
-    def api_update_config(self, guild_id: str, updates: Dict[str, object]) -> None:
-        """Persist validated API config updates inside the bot service."""
-        raise NotImplementedError
-
     def api_faq_snapshot(self, guild_id: str) -> Optional[Dict[str, object]]:
         """Return a guild FAQ document for the API service."""
         raise NotImplementedError
@@ -258,6 +254,10 @@ class BotService:
 
     def dashboard_update_numeric_settings(self, guild_id: str, updates: Dict[str, object]) -> None:
         """Apply allowlisted, bounded numeric dashboard settings on the bot host."""
+        raise NotImplementedError
+
+    def dashboard_update_resource_settings(self, guild_id: str, updates: Dict[str, object]) -> None:
+        """Apply guild-local dashboard channel/role selections after bot-side validation."""
         raise NotImplementedError
 
     def dashboard_set_language(self, guild_id: str, language: str) -> None:

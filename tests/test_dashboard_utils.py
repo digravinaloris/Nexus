@@ -3,6 +3,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from web.dashboard_utils import (
@@ -60,6 +62,22 @@ def test_channel_selection_rejects_unknown_and_non_numeric():
             pass
         else:
             raise AssertionError(f"Expected invalid channel: {raw}")
+
+
+
+def test_role_selection_dict_rejects_roles_marked_unsafe_for_bot_assignment():
+    guild = {
+        "id": "10",
+        "roles": [
+            {"id": "10", "name": "@everyone"},
+            {"id": "20", "name": "Mods", "safe_for_assignment": True},
+            {"id": "30", "name": "Admins", "safe_for_assignment": False},
+        ],
+    }
+    assert validate_role_selection("20", guild) == 20
+    with pytest.raises(ValueError):
+        validate_role_selection("30", guild)
+
 
 
 def test_role_selection_dict_rejects_unknown_and_accepts_real_role():

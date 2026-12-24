@@ -283,11 +283,12 @@ def dash_settings_save(guild_id, section):
         return redirect(url_for("dash_settings_page", guild_id=guild_id) + f"#sec-{section}")
 
     writes, changes = build_settings_update_plan(updates, cfg, SETTINGS_DEFAULTS)
-    if "language" in writes:
-        service.dashboard_set_language(guild_id, writes.pop("language"))
-    if "banned_words" in writes or "banned_domains" in writes:
+    write_map = dict(writes)
+    if "language" in write_map:
+        service.dashboard_set_language(guild_id, write_map.pop("language"))
+    if "banned_words" in write_map or "banned_domains" in write_map:
         service.dashboard_set_moderation_lists(
-            guild_id, writes.pop("banned_words", None), writes.pop("banned_domains", None)
+            guild_id, write_map.pop("banned_words", None), write_map.pop("banned_domains", None)
         )
     numeric_keys = {
         "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
@@ -298,12 +299,12 @@ def dash_settings_save(guild_id, section):
         "warn_kick_threshold", "min_account_age_days", "antinuke_threshold",
         "quarantine_suspicion_days", "quarantine_hold_minutes",
     }
-    numeric_updates = {key: value for key, value in writes if key in numeric_keys}
-    remaining_updates = {key: value for key, value in writes if key not in numeric_keys}
+    numeric_updates = {key: value for key, value in write_map.items() if key in numeric_keys}
+    remaining_updates = {key: value for key, value in write_map.items() if key not in numeric_keys}
     if numeric_updates:
         service.dashboard_update_numeric_settings(guild_id, numeric_updates)
     if remaining_updates:
-        service.api_update_config(guild_id, remaining_updates)
+        service.dashboard_update_resource_settings(guild_id, remaining_updates)
     if changes:
         dash_log_action(guild_id, f"Updated settings ({section})", "; ".join(changes)[:900])
     flash(t("flash_settings_saved"), section)
@@ -551,8 +552,6 @@ def dash_guild_page(guild_id):
             )
         if logs_channel_to_set is not None:
             service.dashboard_set_logs_channel(guild_id, logs_channel_to_set)
-        if updates:
-            service.api_update_config(guild_id, updates)
         if changes:
             dash_log_action(guild_id, "Updated general config", "; ".join(changes))
 

@@ -401,7 +401,7 @@ def mock_internal_bot_service():
             "owner_id": "42",
             "text_channels": [{"id": "456", "name": "general"}],
             "voice_channels": [{"id": "789", "name": "Lobby"}],
-            "roles": [{"id": "321", "name": "Moderator"}],
+            "roles": [{"id": "321", "name": "Moderator", "safe_for_assignment": True}],
         },
         "dashboard_public_templates_snapshot": [{
             "code": "AbC_123-x",
@@ -626,6 +626,8 @@ def mock_internal_bot_service():
     if method == "dashboard_set_feature_toggles" and args == ["123", {"antinuke_enabled": True, "remindme_enabled": False}]:
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_update_numeric_settings" and args == ["123", {"automod_spam_count": 25, "warn_escalation_enabled": True}]:
+        return jsonify({"ok": True, "result": None})
+    if method == "dashboard_update_resource_settings" and args == ["123", {"welcome_channel_id": 456, "verified_role_id": 789}]:
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_autorole" and args in (["123", 456], ["123", None]):
         return jsonify({"ok": True, "result": None})
@@ -1086,6 +1088,12 @@ def exercise_fetch_bot_service_client(method):
             result = client.dashboard_update_numeric_settings("123", {"automod_spam_count": 25, "warn_escalation_enabled": True})
         elif method == "dashboard_update_numeric_settings_invalid_args":
             try: client._dispatch("dashboard_update_numeric_settings", ["123", {"automod_spam_count": 1001}], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "dashboard_update_resource_settings":
+            result = client.dashboard_update_resource_settings("123", {"welcome_channel_id": 456, "verified_role_id": 789})
+        elif method == "dashboard_update_resource_settings_invalid_args":
+            try: client._dispatch("dashboard_update_resource_settings", ["123", {"unknown_channel_id": 456}], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "dashboard_set_moderation_lists":

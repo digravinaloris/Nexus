@@ -657,6 +657,15 @@ class SignedHttpBotService(BotService):
                         and isinstance(item["name"], str)
                         and 1 <= len(item["name"]) <= 100
                     )
+                def valid_role(item):
+                    return (
+                        isinstance(item, dict)
+                        and set(item) == {"id", "name", "safe_for_assignment"}
+                        and self._valid_guild_id(item["id"])
+                        and isinstance(item["name"], str)
+                        and 1 <= len(item["name"]) <= 100
+                        and type(item["safe_for_assignment"]) is bool
+                    )
                 if (
                     not isinstance(result, dict)
                     or set(result) != {"id", "name", "owner_id", "text_channels", "voice_channels", "roles"}
@@ -668,8 +677,11 @@ class SignedHttpBotService(BotService):
                         not isinstance(result[key], list)
                         or len(result[key]) > 500
                         or not all(valid_item(item) for item in result[key])
-                        for key in ("text_channels", "voice_channels", "roles")
+                        for key in ("text_channels", "voice_channels")
                     )
+                    or not isinstance(result["roles"], list)
+                    or len(result["roles"]) > 500
+                    or not all(valid_role(item) for item in result["roles"])
                 ):
                     raise BotServiceTransportError("Internal BotService returned an invalid response")
         elif method == "dashboard_overview_snapshot":

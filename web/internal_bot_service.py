@@ -99,6 +99,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_set_logs_channel",
     "dashboard_set_moderation_lists",
     "dashboard_update_numeric_settings",
+    "dashboard_update_resource_settings",
     "dashboard_submitted_appeals_snapshot",
     "api_claim_appeal_by_case",
     "api_release_appeal_claim_by_case",
@@ -378,6 +379,25 @@ def create_internal_bot_service_blueprint(
                 or not valid_guild_id(args[0])
                 or not isinstance(args[1], str)
                 or args[1] not in {"en", "fr"}
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_update_resource_settings":
+            allowed_keys = {
+                "welcome_channel_id", "appeal_channel_id", "boost_channel_id",
+                "trap_channel_id", "quarantine_channel_id", "member_count_channel_id",
+                "jtc_channel_id", "quarantine_role_id", "verified_role_id", "unverified_role_id",
+            }
+            updates = args[1] if len(args) == 2 else None
+            if (
+                len(args) != 2 or not valid_guild_id(args[0])
+                or not isinstance(updates, dict) or not updates
+                or len(updates) > len(allowed_keys)
+                or not set(updates).issubset(allowed_keys)
+                or any(
+                    value is not None and (type(value) is not int or not 0 < value <= (2**64 - 1))
+                    for value in updates.values()
+                )
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
@@ -942,6 +962,15 @@ def create_internal_bot_service_blueprint(
                         and isinstance(item["name"], str)
                         and 1 <= len(item["name"]) <= 100
                     )
+                def valid_settings_role(item):
+                    return (
+                        isinstance(item, dict)
+                        and set(item) == {"id", "name", "safe_for_assignment"}
+                        and valid_guild_id(item["id"])
+                        and isinstance(item["name"], str)
+                        and 1 <= len(item["name"]) <= 100
+                        and type(item["safe_for_assignment"]) is bool
+                    )
                 if (
                     not isinstance(result, dict)
                     or set(result) != {"id", "name", "owner_id", "text_channels", "voice_channels", "roles"}
@@ -953,8 +982,11 @@ def create_internal_bot_service_blueprint(
                         not isinstance(result.get(key), list)
                         or len(result[key]) > 500
                         or not all(valid_settings_item(item) for item in result[key])
-                        for key in ("text_channels", "voice_channels", "roles")
+                        for key in ("text_channels", "voice_channels")
                     )
+                    or not isinstance(result.get("roles"), list)
+                    or len(result["roles"]) > 500
+                    or not all(valid_settings_role(item) for item in result["roles"])
                 ):
                     return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_overview_snapshot" and result is not None:
