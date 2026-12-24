@@ -248,6 +248,10 @@ class BotService:
         """Apply a bounded allowlist of dashboard feature toggle changes."""
         raise NotImplementedError
 
+    def dashboard_set_autorole(self, guild_id: str, role_id: Optional[int]) -> None:
+        """Set or clear the guild's safe automatic assignment role."""
+        raise NotImplementedError
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         """Return the dashboard sanction activity series."""
         raise NotImplementedError

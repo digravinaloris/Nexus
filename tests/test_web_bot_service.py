@@ -67,6 +67,43 @@ class FakeMongo:
         self.admin = FakeMongoAdmin(error)
 
 
+def test_dashboard_set_autorole_validates_safe_guild_role_and_clear(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    guild = FakeGuild(123, [456])
+    guild.me = object()
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
+    monkeypatch.setattr(service_module, "is_safe_self_service_role", lambda role, bot_member: role.id == 456 and bot_member is guild.me)
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    service = InProcessBotService()
+    service.dashboard_set_autorole("123", 456)
+    service.dashboard_set_autorole("123", None)
+
+    assert calls == [
+        ("123", {"autorole": 456}),
+        ("123", {"autorole": None}),
+    ]
+
+
+@pytest.mark.parametrize("role_id", ["456", True, 0, 2**64, 999])
+def test_dashboard_set_autorole_rejects_invalid_or_unsafe_roles(monkeypatch, role_id):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    guild = FakeGuild(123, [456])
+    guild.me = object()
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
+    monkeypatch.setattr(service_module, "is_safe_self_service_role", lambda *_args: False)
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises((ValueError, RuntimeError)):
+        InProcessBotService().dashboard_set_autorole("123", role_id)
+
+    assert calls == []
+
+
 def test_dashboard_set_feature_toggles_updates_only_known_boolean_fields(monkeypatch):
     import web.in_process_bot_service as service_module
 

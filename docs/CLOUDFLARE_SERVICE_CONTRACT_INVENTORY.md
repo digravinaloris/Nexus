@@ -45,6 +45,7 @@ This is an inventory of method names and call sites, not proof that each method'
 - `dashboard_remove_command_role`
 - `dashboard_set_automod_exempt_roles`
 - `dashboard_set_feature_toggles`
+- `dashboard_set_autorole`
 - `dashboard_roles_snapshot`
 - `dashboard_sanction_stats_snapshot`
 - `dashboard_sanction_types_snapshot`
