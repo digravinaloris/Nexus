@@ -1443,6 +1443,11 @@ def main():
     status, invalid_autorole_args = call("/__spike/fetch-client/dashboard_set_autorole_invalid_args", "POST", {})
     require(status == 200 and invalid_autorole_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid autorole arguments: {invalid_autorole_args}")
 
+    status, language_write = call("/__spike/fetch-client/dashboard_set_language", "POST", {})
+    require(status == 200 and language_write.get("result") is None, f"Signed owner language mutation failed: {language_write}")
+    status, invalid_language_args = call("/__spike/fetch-client/dashboard_set_language_invalid_args", "POST", {})
+    require(status == 200 and invalid_language_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid language arguments: {invalid_language_args}")
+
     status, logs_channel_write = call("/__spike/fetch-client/dashboard_set_logs_channel", "POST", {})
     require(status == 200 and logs_channel_write.get("result") is None, f"Signed logs channel mutation failed: {logs_channel_write}")
     status, invalid_logs_channel_args = call("/__spike/fetch-client/dashboard_set_logs_channel_invalid_args", "POST", {})
