@@ -625,6 +625,8 @@ def mock_internal_bot_service():
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_feature_toggles" and args == ["123", {"antinuke_enabled": True, "remindme_enabled": False}]:
         return jsonify({"ok": True, "result": None})
+    if method == "dashboard_update_numeric_settings" and args == ["123", {"automod_spam_count": 25, "warn_escalation_enabled": True}]:
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_autorole" and args in (["123", 456], ["123", None]):
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_language" and args == ["123", "fr"]:
