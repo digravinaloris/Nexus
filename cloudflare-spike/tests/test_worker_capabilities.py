@@ -50,6 +50,9 @@ class WorkerCapabilityTests(unittest.TestCase):
     def test_admin_only_logs_channel_mutation_is_explicitly_allowlisted(self):
         self.assertIn("dashboard_set_logs_channel", WORKER_SUPPORTED_OPERATIONS)
 
+    def test_admin_only_moderation_list_mutation_is_explicitly_allowlisted(self):
+        self.assertIn("dashboard_set_moderation_lists", WORKER_SUPPORTED_OPERATIONS)
+
     def test_owner_only_language_mutation_is_explicitly_allowlisted(self):
         self.assertIn("dashboard_set_language", WORKER_SUPPORTED_OPERATIONS)
 
