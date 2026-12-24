@@ -303,7 +303,7 @@ def dash_settings_save(guild_id, section):
     if numeric_updates:
         service.dashboard_update_numeric_settings(guild_id, numeric_updates)
     if remaining_updates:
-        service.api_update_config(guild_id, remaining_updates)
+        service.dashboard_update_resource_settings(guild_id, remaining_updates)
     if changes:
         dash_log_action(guild_id, f"Updated settings ({section})", "; ".join(changes)[:900])
     flash(t("flash_settings_saved"), section)
@@ -551,8 +551,6 @@ def dash_guild_page(guild_id):
             )
         if logs_channel_to_set is not None:
             service.dashboard_set_logs_channel(guild_id, logs_channel_to_set)
-        if updates:
-            service.api_update_config(guild_id, updates)
         if changes:
             dash_log_action(guild_id, "Updated general config", "; ".join(changes))
 
