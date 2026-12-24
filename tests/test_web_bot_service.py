@@ -82,6 +82,66 @@ def test_verify_challenge_form_snapshot_rejects_malformed_records(monkeypatch, c
         InProcessBotService().verify_challenge_form_snapshot("safe-token")
 
 
+def test_verify_complete_consumes_token_and_uses_stored_identity_for_grant_and_audit(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    challenge = {"guild_id": "123", "user_id": "456"}
+    calls = []
+    monkeypatch.setattr(service_module, "get_valid_challenge", lambda token: challenge if token == "secret-token" else None)
+    monkeypatch.setattr(service_module, "mark_used", lambda token: calls.append(("consume", token)) or True)
+    service = InProcessBotService()
+    service.api_grant_verified = lambda guild_id, user_id: (
+        calls.append(("grant", guild_id, user_id)) or (True, None)
+    )
+    service.api_record_audit = lambda *args: calls.append(("audit", *args))
+
+    result = service.verify_complete("secret-token")
+
+    assert result == {"granted": True, "error": None}
+    assert calls == [
+        ("consume", "secret-token"),
+        ("grant", "123", "456"),
+        ("audit", "123", "456", "Member (web verification)", "Verified via Cloudflare Turnstile", ""),
+    ]
+
+
+def test_verify_complete_rejects_replayed_or_missing_challenge(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(service_module, "get_valid_challenge", lambda _token: {"guild_id": "123", "user_id": "456"})
+    monkeypatch.setattr(service_module, "mark_used", lambda token: calls.append(("consume", token)) or False)
+    service = InProcessBotService()
+    service.api_grant_verified = lambda *_args: pytest.fail("replayed challenge must not grant roles")
+    service.api_record_audit = lambda *_args: pytest.fail("replayed challenge must not be audited")
+
+    assert service.verify_complete("secret-token") is None
+    assert calls == [("consume", "secret-token")]
+
+
+def test_verify_complete_rejects_malformed_stored_identity(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(service_module, "get_valid_challenge", lambda _token: {"guild_id": "123", "user_id": "not-a-snowflake"})
+    monkeypatch.setattr(service_module, "mark_used", lambda token: calls.append(("consume", token)) or True)
+    service = InProcessBotService()
+    service.api_grant_verified = lambda *_args: pytest.fail("malformed challenge identity must not grant roles")
+    service.api_record_audit = lambda *_args: pytest.fail("malformed challenge identity must not be audited")
+
+    result = service.verify_complete("secret-token")
+    assert result == {"granted": False, "error": "The verification link is invalid. Please request a new one."}
+    assert calls == [("consume", "secret-token")]
+
+
+def test_verify_complete_validates_token_before_store_access(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(service_module, "get_valid_challenge", lambda _token: pytest.fail("invalid token must not query storage"))
+    with pytest.raises(ValueError, match="Invalid verification completion token"):
+        InProcessBotService().verify_complete("bad token")
+
+
 def test_public_template_snapshot_exposes_only_marketplace_metadata(monkeypatch):
     import datetime
     from web import in_process_bot_service
