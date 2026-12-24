@@ -49,3 +49,5 @@ def test_dashboard_settings_writes_use_only_dedicated_bot_service_operations():
     assert "api_update_config" not in dashboard
     assert "dashboard_update_numeric_settings" in dashboard
     assert "dashboard_update_resource_settings" in dashboard
+    template = (ROOT / "templates" / "settings.html").read_text(encoding="utf-8")
+    assert "safe_for_assignment" in template
