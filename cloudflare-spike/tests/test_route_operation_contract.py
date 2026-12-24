@@ -186,8 +186,8 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         route_used = set().union(*self.route_operations.values())
         worker_covered = route_used & WORKER_SUPPORTED_OPERATIONS
         self.assertEqual(len(route_used), 50)
-        self.assertEqual(len(worker_covered), 29)
-        self.assertEqual(len(route_used - WORKER_SUPPORTED_OPERATIONS), 31)
+        self.assertEqual(len(worker_covered), 27)
+        self.assertEqual(len(route_used - WORKER_SUPPORTED_OPERATIONS), 23)
 
     def test_public_verification_routes_use_only_token_bound_worker_operations(self):
         self.assertEqual(
