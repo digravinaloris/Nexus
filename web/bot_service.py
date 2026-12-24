@@ -256,6 +256,10 @@ class BotService:
         """Set the guild's log channel using a live text-channel ID."""
         raise NotImplementedError
 
+    def dashboard_update_numeric_settings(self, guild_id: str, updates: Dict[str, object]) -> None:
+        """Apply allowlisted, bounded numeric dashboard settings on the bot host."""
+        raise NotImplementedError
+
     def dashboard_set_language(self, guild_id: str, language: str) -> None:
         """Set the guild's dashboard language; only the owner may invoke this."""
         raise NotImplementedError
