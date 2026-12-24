@@ -49,7 +49,7 @@ class FakeBot:
         return self.ready
 
     def get_guild(self, guild_id):
-        return next((guild for guild in self.guilds if guild.id == guild_id), None)
+        return next((guild for guild in self.guilds if getattr(guild, "id", None) == guild_id), None)
 
 
 class FakeMongoAdmin:
@@ -77,6 +77,19 @@ def test_dashboard_add_command_role_validates_owner_selected_role_and_command(mo
     InProcessBotService().dashboard_add_command_role("123", "ban", 456)
 
     assert calls == [("123", "ban", 456)]
+
+
+def test_dashboard_add_command_role_rejects_everyone_role(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123, [123])]))
+    monkeypatch.setattr(service_module, "add_command_role", lambda *args: calls.append(args))
+
+    with pytest.raises(ValueError, match="does not belong"):
+        InProcessBotService().dashboard_add_command_role("123", "ban", 123)
+
+    assert calls == []
 
 
 def test_dashboard_add_command_role_rejects_role_outside_guild(monkeypatch):
