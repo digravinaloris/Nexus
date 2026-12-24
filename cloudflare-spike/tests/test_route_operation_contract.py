@@ -174,9 +174,21 @@ def _route_operations(route_node, function_index=None, module_path=None):
                 self.generic_visit(node)
 
         scanner = FunctionScanner()
-        # A route's decorators execute as part of request dispatch. The
-        # imported decorator implementation and its returned wrapper matter.
+        # A route's decorators execute as part of request dispatch. Bare
+        # imported decorators are ast.Name nodes rather than ast.Call nodes.
         for decorator in function.decorator_list:
+            if isinstance(decorator, ast.Name):
+                if decorator.id in owner_functions:
+                    helper_calls.add((owner_path, decorator.id))
+                elif decorator.id in owner_imports:
+                    helper_calls.add(owner_imports[decorator.id])
+            elif (
+                isinstance(decorator, ast.Attribute)
+                and isinstance(decorator.value, ast.Name)
+                and decorator.value.id in owner_modules
+            ):
+                target_path, _ = owner_modules[decorator.value.id]
+                helper_calls.add((target_path, decorator.attr))
             scanner.visit(decorator)
         for statement in function.body:
             scanner.visit(statement)
