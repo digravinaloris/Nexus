@@ -15,6 +15,7 @@ import time
 from nexus_runtime import core
 import discord
 from catalogs.features import FEATURE_TOGGLES
+from localization.i18n import TRANSLATIONS
 from services.template_ops import _apply_template_base_config
 from services.role_permissions import is_safe_self_service_role
 from stores.template_store import get_public_template_by_code, list_public_templates
