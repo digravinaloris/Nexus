@@ -343,11 +343,19 @@ def dash_template_import(guild_id, code):
             return redirect(url_for("dash_template_import", guild_id=guild_id, code=code))
 
         service.dashboard_apply_template_snapshot(guild_id, snapshot)
-        current_command_roles = service.dashboard_config_snapshot(guild_id).get("command_roles", {})
+        current_command_roles = service.dashboard_config_snapshot(guild_id).get("command_roles", {}) or {}
         new_command_roles = build_template_command_role_mapping(
             command_roles_by_name, submitted_mappings, guild.get("roles", []), current_command_roles
         )
-        service.api_update_config(guild_id, {"command_roles": new_command_roles})
+        # Apply permission changes through the dedicated, owner-authorized
+        # operations. Never pass a command_roles mapping through generic config writes.
+        for command in sorted(set(current_command_roles) | set(new_command_roles)):
+            current_role_ids = {int(role_id) for role_id in current_command_roles.get(command, [])}
+            new_role_ids = {int(role_id) for role_id in new_command_roles.get(command, [])}
+            for role_id in sorted(current_role_ids - new_role_ids):
+                service.dashboard_remove_command_role(guild_id, command, role_id)
+            for role_id in sorted(new_role_ids - current_role_ids):
+                service.dashboard_add_command_role(guild_id, command, role_id)
         dash_log_action(guild_id, f"Imported template '{doc.get('name', doc['code'])}' from {doc['created_guild_name']}")
         flash("Template applied." if current_lang() == "en" else "Template appliqué.")
         return redirect(url_for("dash_guild_page", guild_id=guild_id))
