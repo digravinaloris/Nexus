@@ -388,6 +388,8 @@ def create_internal_bot_service_blueprint(
             result = operation(*operation_args)
             if method_name == "public_global_lock_state" and type(result) is not bool:
                 return jsonify({"error": "internal service unavailable"}), 503
+            if method_name == "api_record_audit" and result is not None:
+                return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_ping" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_viewers":
