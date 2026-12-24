@@ -217,10 +217,15 @@ def dash_features_page(guild_id):
 @dash_login_required
 @dash_guild_admin_required
 def dash_settings_page(guild_id):
-    snapshot = get_bot_service().dashboard_settings_snapshot(guild_id)
-    if snapshot is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
+    try:
+        service = get_bot_service()
+        snapshot = service.dashboard_settings_snapshot(guild_id)
+        if snapshot is None:
+            return jsonify({"error": "Bot not present on this server"}), 403
+        cfg = service.dashboard_config_snapshot(guild_id)
+    except Exception:
+        current_app.logger.warning("Dashboard settings snapshot unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     values = {key: cfg.get(key, default) for key, default in SETTINGS_DEFAULTS.items()}
     user_id = (session.get("dash_user") or {}).get("id")
     return render_template(
