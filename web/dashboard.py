@@ -344,12 +344,26 @@ def dash_settings_save(guild_id, section):
             service.dashboard_update_numeric_settings(guild_id, numeric_updates)
         if remaining_updates:
             service.dashboard_update_resource_settings(guild_id, remaining_updates)
-        if changes:
-            dash_log_action(guild_id, f"Updated settings ({section})", "; ".join(changes)[:900])
     except Exception:
         current_app.logger.warning("Dashboard settings save unavailable")
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
-    flash(t("flash_settings_saved"), section)
+    if changes:
+        try:
+            dash_log_action(guild_id, f"Updated settings ({section})", "; ".join(changes)[:900])
+        except Exception:
+            # Settings have already been persisted; a failed audit write must not
+            # turn the successful save into a retry-inducing service error.
+            current_app.logger.warning("Dashboard settings audit unavailable")
+            flash(
+                "Settings saved, but the audit log is temporarily unavailable."
+                if current_lang() == "en"
+                else "Paramètres enregistrés, mais le journal d'audit est temporairement indisponible.",
+                "warning",
+            )
+        else:
+            flash(t("flash_settings_saved"), section)
+    else:
+        flash(t("flash_settings_saved"), section)
     return redirect(url_for("dash_settings_page", guild_id=guild_id) + f"#sec-{section}")
 
 
