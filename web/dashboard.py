@@ -806,10 +806,15 @@ def dash_toggle_lock(guild_id):
 @dash_login_required
 @dash_guild_admin_required
 def dash_cases_page(guild_id):
-    guild_name = get_bot_service().guild_name(guild_id)
-    filter_type = request.args.get("type", "")
-    cases = get_bot_service().api_sanction_cases_snapshot(guild_id, filter_type, 200)
-    all_types = get_bot_service().dashboard_sanction_types_snapshot(guild_id)
+    try:
+        service = get_bot_service()
+        guild_name = service.guild_name(guild_id)
+        filter_type = request.args.get("type", "")
+        cases = service.api_sanction_cases_snapshot(guild_id, filter_type, 200)
+        all_types = service.dashboard_sanction_types_snapshot(guild_id)
+    except Exception:
+        current_app.logger.warning("Dashboard cases page snapshot unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return render_template("cases.html", guild_id=guild_id, guild_name=guild_name, cases=cases,
         all_types=all_types, filter_type=filter_type, user=session.get("dash_user"),
     )
@@ -819,8 +824,13 @@ def dash_cases_page(guild_id):
 @dash_login_required
 @dash_guild_admin_required
 def dash_appeals_page(guild_id):
-    guild_name = get_bot_service().guild_name(guild_id)
-    appeals = get_bot_service().dashboard_submitted_appeals_snapshot(guild_id, 100)
+    try:
+        service = get_bot_service()
+        guild_name = service.guild_name(guild_id)
+        appeals = service.dashboard_submitted_appeals_snapshot(guild_id, 100)
+    except Exception:
+        current_app.logger.warning("Dashboard appeals page snapshot unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return render_template("appeals_review.html", guild_id=guild_id, guild_name=guild_name,
         appeals=appeals, user=session.get("dash_user"))
 
