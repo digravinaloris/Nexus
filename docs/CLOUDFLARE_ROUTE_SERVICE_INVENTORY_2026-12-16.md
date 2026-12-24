@@ -133,3 +133,24 @@ At the PR #771 checkpoint, the scanner detected **50** route-used BotService ope
 PRs #763–#769 add principal binding, bot-side dashboard authorization, trusted audit attribution, global audit restrictions, and token-bound Turnstile completion. PR #771 added CI assertions for the pre-expansion AST counts and token-bound verification routes. PR #773 extends the scanner across imported helpers and decorator wrappers, with regression coverage for both. PR #769 was squash-merged as `e2eb1b617039859e8d43a7b8116023b61e76e09f`; PR #771 as `5ad3b5f6f687b9a172bd75f005527d14d1bbf9c4`; PR #773 as `f5fc3aa1918ab274de7ca57cc1accc25056bc7f6`.
 
 No deployment, Cloudflare resource creation, secret provisioning, DNS change, or production cutover was performed.
+
+
+## Security transport follow-up (2026-12-24 — after PRs #775 and #782–#784)
+
+The previous section records the security transport state after PR #769 and is retained as historical evidence. The current `main` has since added more operation-specific Worker contracts and bot-host authorization checks.
+
+- The Worker capability allowlist now contains **50 explicitly named operations**. This is an allowlist size, not a route-coverage or behavioral-parity percentage. The maintained AST scanner intentionally uses lower-bound assertions for route-use and Worker overlap; do not infer an exact coverage ratio from the allowlist count.
+- Dashboard configuration mutations are exposed through dedicated operations rather than unrestricted generic configuration writes. The bot host validates guild-scoped values and checks the signed Discord principal against the guild's live permission state.
+- Command-role mapping changes (`dashboard_add_command_role`, `dashboard_remove_command_role`) are owner-only. The bot host validates command keys and role membership, rejects `@everyone`, and does not trust a Worker-supplied actor identity (PR #775).
+- Template import now applies command-role permission deltas only through those dedicated owner-only operations. Non-owner administrators may still import portable template settings; owner-only role mappings are skipped with an explanatory notice rather than causing a partially applied import to fail (PRs #782–#783).
+- Appeal case claim, release, and resolution operations (`api_claim_appeal_by_case`, `api_release_appeal_claim_by_case`, `api_resolve_appeal_by_case`) independently require a signed Discord principal and bot-host guild-admin authorization. Regression tests cover authorized administrators, missing principals, and non-administrators (PR #784).
+- The internal BotService remains opt-in and default-deny. These changes do not activate the Worker, deploy Cloudflare resources, provision secrets, change DNS, or cut over production traffic.
+
+### Current authorization groups in `web/internal_bot_service.py`
+
+- **Guild administrator required:** dashboard configuration/overview/roles/settings/presence reads and writes, dashboard audit attribution, submitted appeal review, moderation snapshots, and appeal case claim/release/resolve.
+- **Guild owner required:** dashboard language changes, command-role mapping changes, audit export, and guild audit snapshot access.
+- **Public or separately authenticated operations:** public appeal and verification token flows, health/status and guild discovery, API-key authentication, and explicitly bounded public marketplace snapshots. These operations are not substitutes for authenticated dashboard reads.
+- **Generic audit writes:** `api_record_audit` remains restricted to global events; non-null actor IDs must match the signed principal. Dashboard guild audit writes use the dedicated principal-derived operation.
+
+The route inventory is a static operation-name analysis. It does not establish that every route is enabled on Worker, that every DTO is equivalent, or that production session/OAuth behavior has been staging-validated. Continue reviewing each new operation for identity binding, live bot-side permission checks, strict argument/DTO validation, replay protection, idempotency, rate limits, audit behavior, and failure semantics before enabling any additional route.
