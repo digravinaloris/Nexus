@@ -204,7 +204,10 @@ def test_signed_dispatch_allows_public_status_snapshot():
 
 def test_signed_dispatch_checks_guild_owner_with_server_side_bot_service():
     client, service = _client()
-    body = _request_body({"method": "is_guild_owner", "args": ["123", "42"], "kwargs": {}})
+    body = _request_body({
+        "method": "is_guild_owner", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "result": True}
@@ -213,17 +216,44 @@ def test_signed_dispatch_checks_guild_owner_with_server_side_bot_service():
 
 def test_signed_dispatch_returns_false_for_non_owner():
     client, service = _client()
-    body = _request_body({"method": "is_guild_owner", "args": ["123", "43"], "kwargs": {}})
+    body = _request_body({
+        "method": "is_guild_owner", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "result": False}
     assert service.calls == [("is_guild_owner", "123", "43")]
 
 
-@pytest.mark.parametrize("args", [[], ["123"], ["123", "42", "extra"], [123, "42"], ["123", 42], ["guild", "42"], ["123", "42\\n"]])
+def test_signed_dispatch_rejects_missing_or_malformed_principal():
+    client, service = _client()
+    for principal in (None, {}, {"type": "discord_user", "user_id": "042"},
+                      {"type": "discord_user", "user_id": "0"},
+                      {"type": "discord_user", "user_id": 42},
+                      {"type": "other", "user_id": "42"},
+                      {"type": "discord_user", "user_id": "42", "extra": True}):
+        body = _request_body({
+            "method": "is_guild_owner", "args": ["123"], "kwargs:": {},
+            "principal": principal,
+        })
+        # Keep the request envelope exact; malformed or absent identity is denied.
+        body = _request_body({
+            "method": "is_guild_owner", "args": ["123"], "kwargs": {},
+            **({"principal": principal} if principal is not None else {}),
+        })
+        response = client.post(PATH, data=body, headers=_signed_headers(body))
+        assert response.status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("args", [[], [123], ["bad"], ["123", "forged-user-id"]])
 def test_signed_dispatch_rejects_invalid_guild_owner_arguments(args):
     client, service = _client()
-    body = _request_body({"method": "is_guild_owner", "args": args, "kwargs": {}})
+    body = _request_body({
+        "method": "is_guild_owner", "args": args, "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
     assert service.calls == []
@@ -390,7 +420,10 @@ def test_signed_dispatch_rejects_non_boolean_global_lock_state():
 
 def test_signed_dispatch_checks_guild_administrator_permission():
     client, service = _client()
-    body = _request_body({"method": "is_guild_admin", "args": ["123", "43"], "kwargs": {}})
+    body = _request_body({
+        "method": "is_guild_admin", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200 and response.get_json() == {"ok": True, "result": True}
     assert service.calls == [("is_guild_admin", "123", "43")]
@@ -398,43 +431,41 @@ def test_signed_dispatch_checks_guild_administrator_permission():
 
 def test_signed_dispatch_denies_non_administrator_member():
     client, service = _client()
-    body = _request_body({"method": "is_guild_admin", "args": ["123", "44"], "kwargs": {}})
+    body = _request_body({
+        "method": "is_guild_admin", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "44"},
+    })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200 and response.get_json() == {"ok": True, "result": False}
     assert service.calls == [("is_guild_admin", "123", "44")]
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        [],
-        ["123"],
-        ["123", "43", "extra"],
-        [123, "43"],
-        ["123", 43],
-        ["guild", "43"],
-        ["123", "43\\n"],
-    ],
-)
+@pytest.mark.parametrize("args", [[], [123], ["guild"], ["123", "forged-user-id"]])
 def test_signed_dispatch_rejects_invalid_guild_admin_arguments(args):
     client, service = _client()
-    body = _request_body({"method": "is_guild_admin", "args": args, "kwargs": {}})
+    body = _request_body({
+        "method": "is_guild_admin", "args": args, "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
     assert service.calls == []
 
 
 @pytest.mark.parametrize(
-    ("method", "args"),
+    ("method", "user_id"),
     [
-        ("is_guild_owner", ["123", "42"]),
-        ("is_guild_admin", ["123", "43"]),
+        ("is_guild_owner", "42"),
+        ("is_guild_admin", "43"),
     ],
 )
-def test_signed_dispatch_fails_closed_when_authorization_result_is_not_boolean(method, args):
+def test_signed_dispatch_fails_closed_when_authorization_result_is_not_boolean(method, user_id):
     client, service = _client()
     setattr(service, method, lambda guild_id, user_id: "true")
-    body = _request_body({"method": method, "args": args, "kwargs": {}})
+    body = _request_body({
+        "method": method, "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": user_id},
+    })
     response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="m" * 24))
     assert response.status_code == 503
     assert response.get_json() == {"error": "internal service unavailable"}
