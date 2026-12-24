@@ -140,8 +140,11 @@ def test_optional_runtime_backend_rejects_unknown_backend_without_fallback():
             "must be a positive integer",
         ),
         (
-            runtime_env(NEXUS_SESSION_IDLE_TIMEOUT_SECONDS="900"),
-            "idle_timeout",
+            runtime_env(
+                NEXUS_SESSION_IDLE_TIMEOUT_SECONDS="900",
+                NEXUS_SESSION_ABSOLUTE_TIMEOUT_SECONDS="300",
+            ),
+            "Invalid MongoDB session runtime configuration",
         ),
         (
             runtime_env(
