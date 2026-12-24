@@ -823,6 +823,26 @@ class InProcessBotService(BotService):
                 raise ValueError("Dashboard autorole is not safe for automatic assignment")
         update_config_fields(guild_id, {"autorole": role_id})
 
+    def dashboard_set_logs_channel(self, guild_id: str, channel_id: int) -> None:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or type(channel_id) is not int
+            or not 0 < channel_id <= (2**64 - 1)
+        ):
+            raise ValueError("Invalid dashboard logs channel arguments")
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        guild = bot.get_guild(int(guild_id))
+        if guild is None:
+            raise RuntimeError("Discord guild is unavailable")
+        channel = next((item for item in guild.text_channels if item.id == channel_id), None)
+        if channel is None or not isinstance(channel.name, str) or not 1 <= len(channel.name) <= 100:
+            raise ValueError("Dashboard logs channel does not belong to this guild")
+        update_config_fields(guild_id, {"logs_channel": channel.name})
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         return get_sanction_stats(guild_id, days=days)
 

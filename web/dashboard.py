@@ -475,11 +475,12 @@ def dash_guild_page(guild_id):
     if request.method == "POST":
         changes = []
         updates = {}
+        logs_channel_to_set = None
         logs_channel_id = request.form.get("logs_channel", "")
-        if logs_channel_id.isdigit():
+        if isinstance(logs_channel_id, str) and logs_channel_id.isascii() and logs_channel_id.isdecimal():
             channel = channels_by_id.get(int(logs_channel_id))
             if channel is not None:
-                updates["logs_channel"] = channel["name"]
+                logs_channel_to_set = int(channel["id"])
                 changes.append(f"logs channel → #{channel['name']}")
 
         autorole_id = request.form.get("autorole", "none")
@@ -508,6 +509,12 @@ def dash_guild_page(guild_id):
 
         if "autorole" in updates:
             service.dashboard_set_autorole(guild_id, updates.pop("autorole"))
+        if "log_dashboard_actions" in updates:
+            service.dashboard_set_feature_toggles(
+                guild_id, {"log_dashboard_actions": updates.pop("log_dashboard_actions")}
+            )
+        if logs_channel_to_set is not None:
+            service.dashboard_set_logs_channel(guild_id, logs_channel_to_set)
         if updates:
             service.api_update_config(guild_id, updates)
         if changes:

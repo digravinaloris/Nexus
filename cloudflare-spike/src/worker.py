@@ -627,6 +627,8 @@ def mock_internal_bot_service():
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_autorole" and args in (["123", 456], ["123", None]):
         return jsonify({"ok": True, "result": None})
+    if method == "dashboard_set_logs_channel" and args == ["123", 456]:
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_settings_snapshot" and args == ["123"]:
         if key_id == "spike-dashboard-settings-malformed":
             malformed = dict(results[method])
@@ -1078,6 +1080,12 @@ def exercise_fetch_bot_service_client(method):
             result = client.dashboard_set_autorole("123", None)
         elif method == "dashboard_set_autorole_invalid_args":
             try: client._dispatch("dashboard_set_autorole", ["123", True], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "dashboard_set_logs_channel":
+            result = client.dashboard_set_logs_channel("123", 456)
+        elif method == "dashboard_set_logs_channel_invalid_args":
+            try: client._dispatch("dashboard_set_logs_channel", ["123", True], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "dashboard_public_templates_snapshot":

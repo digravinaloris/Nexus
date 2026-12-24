@@ -252,6 +252,10 @@ class BotService:
         """Set or clear the guild's safe automatic assignment role."""
         raise NotImplementedError
 
+    def dashboard_set_logs_channel(self, guild_id: str, channel_id: int) -> None:
+        """Set the guild's log channel using a live text-channel ID."""
+        raise NotImplementedError
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         """Return the dashboard sanction activity series."""
         raise NotImplementedError

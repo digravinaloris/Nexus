@@ -67,6 +67,38 @@ class FakeMongo:
         self.admin = FakeMongoAdmin(error)
 
 
+def test_dashboard_set_logs_channel_requires_live_guild_text_channel(monkeypatch):
+    import types
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    guild = FakeGuild(123)
+    guild.text_channels = [types.SimpleNamespace(id=456, name="server-logs")]
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    InProcessBotService().dashboard_set_logs_channel("123", 456)
+
+    assert calls == [("123", {"logs_channel": "server-logs"})]
+
+
+@pytest.mark.parametrize("channel_id", ["456", True, 0, 2**64, 999])
+def test_dashboard_set_logs_channel_rejects_invalid_or_foreign_channel(monkeypatch, channel_id):
+    import types
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    guild = FakeGuild(123)
+    guild.text_channels = [types.SimpleNamespace(id=456, name="server-logs")]
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises((ValueError, RuntimeError)):
+        InProcessBotService().dashboard_set_logs_channel("123", channel_id)
+
+    assert calls == []
+
+
 def test_dashboard_set_autorole_validates_safe_guild_role_and_clear(monkeypatch):
     import web.in_process_bot_service as service_module
 

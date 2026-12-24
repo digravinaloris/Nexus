@@ -86,6 +86,9 @@ class FakeBotService:
     def dashboard_set_autorole(self, guild_id, role_id):
         self.calls.append(("dashboard_set_autorole", guild_id, role_id))
 
+    def dashboard_set_logs_channel(self, guild_id, channel_id):
+        self.calls.append(("dashboard_set_logs_channel", guild_id, channel_id))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
@@ -269,6 +272,50 @@ def test_signed_dispatch_rejects_invalid_guild_owner_arguments(args):
         "method": "is_guild_owner", "args": args, "kwargs": {},
         "principal": {"type": "discord_user", "user_id": "42"},
     })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_sets_logs_channel_only_for_signed_admin():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_logs_channel",
+        "args": ["123", 456],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == [("dashboard_set_logs_channel", "123", 456)]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", 456], ["123", "456"], ["123", True], ["123", 0], ["123", 2**64],
+])
+def test_signed_dispatch_rejects_invalid_logs_channel_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_logs_channel",
+        "args": args,
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_logs_channel_write_without_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_logs_channel",
+        "args": ["123", 456],
+        "kwargs": {},
+    }, include_principal=False)
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
     assert service.calls == []
