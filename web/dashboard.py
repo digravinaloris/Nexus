@@ -283,6 +283,8 @@ def dash_settings_save(guild_id, section):
         return redirect(url_for("dash_settings_page", guild_id=guild_id) + f"#sec-{section}")
 
     writes, changes = build_settings_update_plan(updates, cfg, SETTINGS_DEFAULTS)
+    if "language" in writes:
+        service.dashboard_set_language(guild_id, writes.pop("language"))
     if writes:
         service.api_update_config(guild_id, dict(writes))
     if changes:
