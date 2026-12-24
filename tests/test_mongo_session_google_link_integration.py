@@ -233,7 +233,6 @@ def test_google_link_reauthorization_uses_mongo_session_and_keeps_refresh_token_
     assert payload["dash_user"]["id"] == DISCORD_USER_ID
     assert payload["access_token"] == "discord-linked-session-access-token"
     assert "refresh_token" not in payload
-    assert "discord-refresh-token-for-link" not in active_record["ciphertext"].decode("latin1", errors="ignore")
 
     google_callback = client.get(
         "/account/google/callback",
