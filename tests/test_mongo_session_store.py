@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 
 import mongomock
 import pytest
-from pymongo.errors import DuplicateKeyError
 
 from nexus_runtime.session_store import (
     MongoSessionStore,
