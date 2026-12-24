@@ -146,7 +146,7 @@ class MongoSessionStore:
         """Return an unrevoked, non-expired session; expiry is checked on read."""
         if not isinstance(session_hash, str) or len(session_hash) != 64:
             raise ValueError("session_hash must be a SHA-256 hex digest")
-        now_dt = _utc_datetime(now)
+        _utc_datetime(now)  # Validate the timestamp before querying MongoDB.
         try:
             document = self._collection().find_one({
                 "session_hash": session_hash,
@@ -204,9 +204,8 @@ class MongoSessionStore:
                     "session_hash": session_hash,
                     "revoked_at": None,
                     "revision": expected_revision,
-                    "idle_expires_at": expected_idle_expires_at,
+                    "idle_expires_at": {"$eq": expected_idle_expires_at, "$gt": now},
                     "expires_at": {"$gt": now},
-                    "idle_expires_at": {"$gt": now},
                 },
                 {"$set": dict(updates), "$inc": {"revision": 1}},
             )
