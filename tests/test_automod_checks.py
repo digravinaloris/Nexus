@@ -173,3 +173,62 @@ def test_guild_lock_state_fails_closed_until_snapshot_is_ready():
     assert is_guild_locked(locks, False, 101) is True
     assert is_guild_locked(locks, True, 101) is True
     assert is_guild_locked(locks, True, 202) is False
+
+
+def test_malformed_and_extreme_automod_thresholds_are_bounded(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 2000.0)
+    monkeypatch.setattr(automod_checks, "_recent_messages", OrderedDict())
+    monkeypatch.setattr(automod_checks, "_recent_joins", OrderedDict())
+    monkeypatch.setattr(automod_checks, "_media_flood_tracker", OrderedDict())
+    monkeypatch.setattr(automod_checks, "_channel_activity_tracker", OrderedDict())
+
+    # Invalid values fall back to defaults instead of crashing the message handler.
+    for _ in range(automod_checks.SPAM_MESSAGE_COUNT):
+        assert automod_checks.check_spam(7001, 1, {
+            "automod_spam_count": "not-a-number",
+            "automod_spam_window": float("nan"),
+        }) is False
+    assert automod_checks.check_spam(7001, 1, {
+        "automod_spam_count": "not-a-number",
+        "automod_spam_window": float("nan"),
+    }) is True
+
+    # Booleans are not accepted as numeric thresholds; invalid values use defaults.
+    for _ in range(automod_checks.RAID_JOIN_COUNT - 1):
+        assert automod_checks.check_raid(7002, {
+            "automod_raid_count": True,
+            "automod_raid_window": float("inf"),
+        }) is False
+    assert automod_checks.check_raid(7002, {
+        "automod_raid_count": True,
+        "automod_raid_window": float("inf"),
+    }) is True
+
+    assert automod_checks.check_media_flood(7003, 1, {
+        "media_flood_count": -100,
+        "media_flood_window": -1,
+    }) is False
+    assert automod_checks.check_media_flood(7003, 1, {
+        "media_flood_count": -100,
+        "media_flood_window": -1,
+    }) is True
+
+    assert automod_checks.check_channel_burst(7004, {
+        "auto_slowmode_threshold": 0,
+        "auto_slowmode_window": 0,
+    }) is False
+    assert automod_checks.check_channel_burst(7004, {
+        "auto_slowmode_threshold": 0,
+        "auto_slowmode_window": 0,
+    }) is True
+
+
+def test_automod_thresholds_accept_numeric_strings_and_clamp_large_values(monkeypatch):
+    monkeypatch.setattr(automod_checks.time, "time", lambda: 2100.0)
+    monkeypatch.setattr(automod_checks, "_recent_messages", OrderedDict())
+    cfg = {"automod_spam_count": "1", "automod_spam_window": "5"}
+    assert automod_checks.check_spam(7005, 1, cfg) is False
+    assert automod_checks.check_spam(7005, 1, cfg) is True
+
+    # A huge threshold is capped, so tracker storage remains bounded.
+    assert automod_checks._bounded_int(10**100, 10, 1, 1000) == 1000
