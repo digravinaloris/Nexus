@@ -41,6 +41,7 @@ class MemoryNonceStore:
 class FakeBotService:
     def __init__(self):
         self.calls = []
+        self.authorization_calls = []
 
     def health_snapshot(self):
         self.calls.append("health_snapshot")
@@ -55,11 +56,11 @@ class FakeBotService:
         return True
 
     def is_guild_owner(self, guild_id, user_id):
-        self.calls.append(("is_guild_owner", guild_id, user_id))
+        self.authorization_calls.append(("is_guild_owner", guild_id, user_id))
         return guild_id == "123" and user_id == "42"
 
     def is_guild_admin(self, guild_id, user_id):
-        self.calls.append(("is_guild_admin", guild_id, user_id))
+        self.authorization_calls.append(("is_guild_admin", guild_id, user_id))
         return guild_id == "123" and user_id in {"42", "43"}
 
     def api_rest_config_snapshot(self, guild_id):
@@ -135,9 +136,12 @@ class FakeBotService:
 
 
 
-def _request_body(payload=None):
+def _request_body(payload=None, *, include_principal=True):
     if payload is None:
         payload = {"method": "health_snapshot", "args": [], "kwargs": {}}
+    payload = dict(payload)
+    if include_principal and "principal" not in payload:
+        payload["principal"] = {"type": "discord_user", "user_id": "42"}
     return json.dumps(payload, separators=(",", ":")).encode("utf-8")
 
 
@@ -211,7 +215,7 @@ def test_signed_dispatch_checks_guild_owner_with_server_side_bot_service():
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "result": True}
-    assert service.calls == [("is_guild_owner", "123", "42")]
+    assert service.authorization_calls == [("is_guild_owner", "123", "42")]
 
 
 def test_signed_dispatch_returns_false_for_non_owner():
@@ -223,7 +227,7 @@ def test_signed_dispatch_returns_false_for_non_owner():
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "result": False}
-    assert service.calls == [("is_guild_owner", "123", "43")]
+    assert service.authorization_calls == [("is_guild_owner", "123", "43")]
 
 
 def test_signed_dispatch_rejects_missing_or_malformed_principal():
@@ -237,7 +241,7 @@ def test_signed_dispatch_rejects_missing_or_malformed_principal():
         body = _request_body({
             "method": "is_guild_owner", "args": ["123"], "kwargs": {},
             **({"principal": principal} if principal is not None else {}),
-        })
+        }, include_principal=principal is not None)
         response = client.post(PATH, data=body, headers=_signed_headers(body))
         assert response.status_code == 403
     assert service.calls == []
@@ -259,7 +263,7 @@ def test_signed_dispatch_records_dashboard_presence_heartbeat():
     client, service = _client()
     body = _request_body({
         "method": "dashboard_presence_ping",
-        "args": ["123", "456", "Loris"],
+        "args": ["123", "42", "Loris"],
         "kwargs": {},
     })
 
@@ -267,7 +271,7 @@ def test_signed_dispatch_records_dashboard_presence_heartbeat():
 
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "result": None}
-    assert service.calls == [("dashboard_presence_ping", "123", "456", "Loris")]
+    assert service.calls == [("dashboard_presence_ping", "123", "42", "Loris")]
 
 
 @pytest.mark.parametrize(
@@ -302,7 +306,7 @@ def test_signed_dispatch_rejects_non_null_dashboard_presence_heartbeat_result():
     service.dashboard_presence_ping = lambda guild_id, user_id, name: True
     body = _request_body({
         "method": "dashboard_presence_ping",
-        "args": ["123", "456", "Loris"],
+        "args": ["123", "42", "Loris"],
         "kwargs": {},
     })
 
@@ -422,7 +426,7 @@ def test_signed_dispatch_checks_guild_administrator_permission():
     })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200 and response.get_json() == {"ok": True, "result": True}
-    assert service.calls == [("is_guild_admin", "123", "43")]
+    assert service.authorization_calls == [("is_guild_admin", "123", "43")]
 
 
 def test_signed_dispatch_denies_non_administrator_member():
@@ -433,7 +437,7 @@ def test_signed_dispatch_denies_non_administrator_member():
     })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 200 and response.get_json() == {"ok": True, "result": False}
-    assert service.calls == [("is_guild_admin", "123", "44")]
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
 
 
 @pytest.mark.parametrize("args", [[], [123], ["guild"], ["123", "forged-user-id"]])
@@ -465,6 +469,67 @@ def test_signed_dispatch_fails_closed_when_authorization_result_is_not_boolean(m
     response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="m" * 24))
     assert response.status_code == 503
     assert response.get_json() == {"error": "internal service unavailable"}
+
+
+def test_dashboard_guild_reads_require_bot_side_admin_permission():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_config_snapshot", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "44"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "forbidden"}
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
+    assert service.calls == []
+
+
+def test_dashboard_guild_reads_require_a_signed_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_config_snapshot", "args": ["123"], "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == []
+    assert service.calls == []
+
+
+def test_owner_only_audit_export_rejects_admin_without_ownership():
+    client, service = _client()
+    service.dashboard_audit_export_records = lambda guild_id: []
+    body = _request_body({
+        "method": "dashboard_audit_export_records", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_owner", "123", "43")]
+    assert service.calls == []
+
+
+def test_guild_lock_state_requires_the_bot_confirmed_owner():
+    client, service = _client()
+    body = _request_body({
+        "method": "api_health_snapshot", "args": ["123"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_owner", "123", "43")]
+    assert service.calls == []
+
+
+def test_dashboard_presence_cannot_claim_another_user_identity():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_presence_ping", "args": ["123", "43", "Loris"], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == []
 
 
 def test_replayed_nonce_is_rejected_before_second_dispatch():

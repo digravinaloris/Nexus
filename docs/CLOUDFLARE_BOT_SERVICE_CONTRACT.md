@@ -152,6 +152,19 @@ The principal is part of the JSON body covered by the existing HMAC-SHA256 signa
 
 This establishes authenticated-principal propagation and bot-side owner/administrator verification for those two checks. It does not by itself authorize every dashboard snapshot or mutation; each future operation still requires its own guild-scope and permission review. The internal endpoint remains disabled by default, and this change does not provision secrets, enable MongoDB sessions in production, deploy a Worker, or cut over traffic.
 
+## Bot-side dashboard authorization (2026-12-24)
+
+The signed principal is now used by the internal dispatch endpoint as an authorization input, not merely forwarded as metadata. Before dispatching a dashboard-scoped read, the bot host independently checks the principal against its own Discord cache:
+
+- Administrator required: dashboard configuration, overview, roles, settings, presence, sanction statistics/types, submitted appeals, member warnings, warning lists and sanction cases.
+- Owner required: guild audit snapshots, audit exports and guild-scoped lock-state reads.
+- Dashboard presence heartbeats must identify the same Discord user as the signed principal; a different user ID is rejected.
+- Missing principals, failed permission checks, non-boolean authorization results and bot-service errors fail closed.
+
+The Worker route decorators remain useful defense in depth, but they are no longer the sole authorization boundary for these operations. Public/global operations and public template reads are intentionally not classified as guild-admin operations. The public verification audit flow remains separate because its actor is derived from a one-time verification record rather than a dashboard session.
+
+This policy applies only to the explicitly listed Worker transport operations. It does not enable configuration writes, moderation mutations, appeal decisions or any other operation that is not already allowlisted. Each future operation still needs an explicit scope and permission classification.
+
 ## Compatibility and failure behavior
 
 - Bot service unavailable: return a controlled 503 response; never silently report a moderation action as successful.
