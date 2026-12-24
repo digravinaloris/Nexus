@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 40)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 42)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_is_a_subset_of_worker_client_public_methods(self):
@@ -49,6 +49,8 @@ class WorkerCapabilityTests(unittest.TestCase):
 
     def test_public_appeal_submission_is_explicitly_allowlisted(self):
         self.assertIn("public_submit_appeal", WORKER_SUPPORTED_OPERATIONS)
+        self.assertIn("verify_record_failed_attempt", WORKER_SUPPORTED_OPERATIONS)
+        self.assertIn("verify_complete", WORKER_SUPPORTED_OPERATIONS)
 
     def test_removed_calendar_operations_are_not_allowlisted(self):
         retired = {
