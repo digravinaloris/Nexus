@@ -1459,7 +1459,7 @@ def test_signed_dispatch_allows_dashboard_settings_snapshot_with_valid_dto():
         "id": "123", "name": "Test Server", "owner_id": "42",
         "text_channels": [{"id": "111", "name": "general"}],
         "voice_channels": [{"id": "112", "name": "General"}],
-        "roles": [{"id": "222", "name": "Admin"}],
+        "roles": [{"id": "222", "name": "Admin", "safe_for_assignment": True}],
     }
     client, service = _client()
     service.dashboard_settings_snapshot = lambda guild_id: dto
