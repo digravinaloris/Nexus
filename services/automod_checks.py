@@ -53,10 +53,34 @@ def is_automod_exempt(member, cfg):
     return bool(member_roles & exempt_roles)
 
 
+def _bounded_int(value, default, minimum, maximum):
+    """Parse a configuration integer and clamp it to a safe operational range."""
+    if isinstance(value, bool):
+        return default
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return max(minimum, min(parsed, maximum))
+
+
+def _bounded_window(value, default, minimum=1.0, maximum=3600.0):
+    """Parse a finite time window and clamp it before tracker arithmetic."""
+    if isinstance(value, bool):
+        return default
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not (parsed == parsed and abs(parsed) != float("inf")):
+        return default
+    return max(minimum, min(parsed, maximum))
+
+
 def check_spam(guild_id, user_id, cfg=None):
     cfg = cfg or get_config(guild_id)
-    spam_count = cfg.get("automod_spam_count", SPAM_MESSAGE_COUNT)
-    spam_window = cfg.get("automod_spam_window", SPAM_WINDOW_SECONDS)
+    spam_count = _bounded_int(cfg.get("automod_spam_count", SPAM_MESSAGE_COUNT), SPAM_MESSAGE_COUNT, 1, 1000)
+    spam_window = _bounded_window(cfg.get("automod_spam_window", SPAM_WINDOW_SECONDS), SPAM_WINDOW_SECONDS)
     key = (guild_id, user_id)
     now = time.time()
     timestamps = _record_window_event(
@@ -68,8 +92,8 @@ def check_spam(guild_id, user_id, cfg=None):
 def check_raid(guild_id, cfg=None):
     """Return True when enough members join within the configured time window."""
     cfg = cfg or get_config(guild_id)
-    raid_count = cfg.get("automod_raid_count", RAID_JOIN_COUNT)
-    raid_window = cfg.get("automod_raid_window", RAID_WINDOW_SECONDS)
+    raid_count = _bounded_int(cfg.get("automod_raid_count", RAID_JOIN_COUNT), RAID_JOIN_COUNT, 2, 1000)
+    raid_window = _bounded_window(cfg.get("automod_raid_window", RAID_WINDOW_SECONDS), RAID_WINDOW_SECONDS, minimum=2.0)
     now = time.time()
     timestamps = _record_window_event(
         _recent_joins, guild_id, now, raid_window, now, raid_count
@@ -164,8 +188,9 @@ def record_join_and_assess_raid(
 
 
 def check_media_flood(guild_id, user_id, cfg):
-    count_threshold = cfg.get("media_flood_count", 5)
-    window = cfg.get("media_flood_window", 10)
+    cfg = cfg or {}
+    count_threshold = _bounded_int(cfg.get("media_flood_count", 5), 5, 1, 1000)
+    window = _bounded_window(cfg.get("media_flood_window", 10), 10)
     now = time.time()
     key = (guild_id, user_id)
     timestamps = _record_window_event(
@@ -176,8 +201,9 @@ def check_media_flood(guild_id, user_id, cfg):
 
 def check_channel_burst(channel_id, cfg):
     """Return True when a channel receives too many messages too quickly."""
-    threshold = cfg.get("auto_slowmode_threshold", 10)
-    window = cfg.get("auto_slowmode_window", 10)
+    cfg = cfg or {}
+    threshold = _bounded_int(cfg.get("auto_slowmode_threshold", 10), 10, 1, 1000)
+    window = _bounded_window(cfg.get("auto_slowmode_window", 10), 10)
     now = time.time()
     timestamps = _record_window_event(
         _channel_activity_tracker, channel_id, now, window, now, threshold + 1
