@@ -23,7 +23,8 @@ def _document(session_hash="a" * 64, *, now=1000, revision=0):
         "idle_expires_at": now + 900,
         "revision": revision,
         "revoked_at": None,
-        "purge_at": datetime.fromtimestamp(now + 3600, tz=timezone.utc),
+        # Keep the Mongo TTL cleanup date in the future; logical expiry is tested via expires_at.
+        "purge_at": datetime(2100, 1, 1, tzinfo=timezone.utc),
     }
 
 
