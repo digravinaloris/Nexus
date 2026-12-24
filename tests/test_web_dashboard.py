@@ -359,6 +359,36 @@ def test_guild_page_post_keeps_changes_when_audit_recording_fails(dash, monkeypa
     assert all("private audit transport details" not in message for message in messages)
 
 
+def test_guild_page_post_reports_partial_success_when_later_config_write_fails(
+    dash, monkeypatch
+):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class PartiallyBrokenGeneralConfigService:
+        def dashboard_set_feature_toggles(self, *_args, **_kwargs):
+            raise RuntimeError("private feature toggle transport details")
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(
+        dashboard, "get_bot_service", lambda: PartiallyBrokenGeneralConfigService()
+    )
+    response = dash.client.post(
+        dash.url(),
+        data={"autorole": "9", "log_dashboard_actions": "on"},
+    )
+
+    assert response.status_code == 302
+    assert dash.cfg()["autorole"] == 9
+    assert dash.cfg()["log_dashboard_actions"] is False
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("Some configuration changes were saved" in message for message in messages)
+    assert all("private feature toggle transport details" not in message for message in messages)
+
+
 def test_guild_page_post_rejects_risky_autorole(dash):
     dash.client.post(dash.url(), data={"autorole": "10"})
     messages = [m for _, m in flashes(dash.client)]
