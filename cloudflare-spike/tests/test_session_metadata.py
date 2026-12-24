@@ -55,6 +55,29 @@ class SessionMetadataTests(unittest.TestCase):
             type(None),
         )
 
+    def test_worker_client_dispatches_dashboard_audit_without_actor_identity(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        with patch.object(client, "_dispatch", return_value=None) as dispatch:
+            self.assertIsNone(client.dashboard_record_audit("123", "Changed settings", "welcome=true"))
+        dispatch.assert_called_once_with(
+            "dashboard_record_audit", ["123", "Changed settings", "welcome=true"], type(None)
+        )
+
+    def test_worker_client_rejects_invalid_dashboard_audit_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        for args in (( "bad", "Action", ""), ("123", "", ""), ("123", "x" * 201, ""), ("123", "Action", "x" * 501)):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid dashboard audit record arguments"):
+                    client._dispatch("dashboard_record_audit", list(args), type(None))
+
     def test_worker_client_rejects_invalid_audit_record_arguments(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
