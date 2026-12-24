@@ -164,6 +164,8 @@ def test_dashboard_update_resource_settings_rejects_duplicate_verification_roles
     calls = []
     guild = FakeGuild(123, [789])
     guild.me = object()
+    guild.text_channels = []
+    guild.voice_channels = []
     monkeypatch.setattr(core, "bot", FakeBot(guilds=[guild]))
     monkeypatch.setattr(service_module, "is_safe_self_service_role", lambda *_args: True)
     monkeypatch.setattr(service_module, "get_config", lambda _guild_id: {"verified_role_id": 789, "unverified_role_id": None})
@@ -1946,7 +1948,7 @@ def test_dashboard_settings_snapshot_serializes_guild_data(monkeypatch):
         id = 123
         name = "Test server"
         owner_id = 456
-        me = type("BotMember", (), {"top_role": 100})()
+        me = type("BotMember", (), {"top_role": Role(100, "Bot top")})()
         text_channels = [Channel(10, "general")]
         voice_channels = [Channel(11, "voice")]
         roles = [Role(1, "@everyone", True), Role(2, "Moderator")]
