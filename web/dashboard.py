@@ -333,8 +333,13 @@ def dash_settings_save(guild_id, section):
 @dash_login_required
 @dash_guild_admin_required
 def dash_template_marketplace(guild_id):
-    guild_name = get_bot_service().guild_name(guild_id)
-    templates = get_bot_service().dashboard_public_templates_snapshot()
+    try:
+        service = get_bot_service()
+        guild_name = service.guild_name(guild_id)
+        templates = service.dashboard_public_templates_snapshot()
+    except Exception:
+        current_app.logger.warning("Dashboard template marketplace unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return render_template("template_marketplace.html", guild_id=guild_id, guild_name=guild_name, templates=templates, user=session.get("dash_user"))
 
 

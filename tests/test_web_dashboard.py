@@ -818,6 +818,26 @@ def test_read_only_dashboard_pages_use_guild_name_service(dash, monkeypatch):
     assert appeals.status_code == 200 and "Service Guild Name" in appeals.get_data(as_text=True)
 
 
+@pytest.mark.parametrize("failing_operation", ["guild_name", "dashboard_public_templates_snapshot"])
+def test_template_marketplace_returns_generic_503_when_service_fails(dash, monkeypatch, failing_operation):
+    import web.dashboard as dashboard_module
+
+    class BrokenMarketplaceService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*args, **kwargs):
+                    raise RuntimeError("private marketplace transport details")
+                return fail
+            raise AssertionError(f"Unexpected BotService operation: {name}")
+
+    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: BrokenMarketplaceService())
+    response = dash.client.get(dash.url("/templates"))
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private marketplace transport details" not in response.data
+
+
 def test_feature_and_template_marketplace_pages_use_guild_name_service(dash, monkeypatch):
     import web.dashboard as dashboard_module
 
