@@ -322,13 +322,16 @@ def dash_settings_save(guild_id, section):
 
     writes, changes = build_settings_update_plan(updates, cfg, SETTINGS_DEFAULTS)
     write_map = dict(writes)
+    completed_writes = 0
     try:
         if "language" in write_map:
             service.dashboard_set_language(guild_id, write_map.pop("language"))
+            completed_writes += 1
         if "banned_words" in write_map or "banned_domains" in write_map:
             service.dashboard_set_moderation_lists(
                 guild_id, write_map.pop("banned_words", None), write_map.pop("banned_domains", None)
             )
+            completed_writes += 1
         numeric_keys = {
             "automod_spam_count", "automod_spam_window", "automod_caps_ratio",
             "automod_raid_count", "automod_raid_window", "mention_spam_threshold",
@@ -342,10 +345,20 @@ def dash_settings_save(guild_id, section):
         remaining_updates = {key: value for key, value in write_map.items() if key not in numeric_keys}
         if numeric_updates:
             service.dashboard_update_numeric_settings(guild_id, numeric_updates)
+            completed_writes += 1
         if remaining_updates:
             service.dashboard_update_resource_settings(guild_id, remaining_updates)
+            completed_writes += 1
     except Exception:
         current_app.logger.warning("Dashboard settings save unavailable")
+        if completed_writes:
+            flash(
+                "Some settings were saved before another update failed. Review this section."
+                if current_lang() == "en"
+                else "Certains paramètres ont été enregistrés avant l'échec d'une autre modification. Vérifiez cette section.",
+                "warning",
+            )
+            return redirect(url_for("dash_settings_page", guild_id=guild_id) + f"#sec-{section}")
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     if changes:
         try:
