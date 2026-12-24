@@ -1946,6 +1946,7 @@ def test_dashboard_settings_snapshot_serializes_guild_data(monkeypatch):
         id = 123
         name = "Test server"
         owner_id = 456
+        me = type("BotMember", (), {"top_role": 100})()
         text_channels = [Channel(10, "general")]
         voice_channels = [Channel(11, "voice")]
         roles = [Role(1, "@everyone", True), Role(2, "Moderator")]
@@ -1964,7 +1965,7 @@ def test_dashboard_settings_snapshot_serializes_guild_data(monkeypatch):
         "owner_id": "456",
         "text_channels": [{"id": "10", "name": "general"}],
         "voice_channels": [{"id": "11", "name": "voice"}],
-        "roles": [{"id": "2", "name": "Moderator"}],
+        "roles": [{"id": "2", "name": "Moderator", "safe_for_assignment": True}],
     }
 
 
