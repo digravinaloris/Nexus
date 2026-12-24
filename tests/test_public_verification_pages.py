@@ -32,19 +32,22 @@ def test_verification_pages_use_responsive_oled_styles():
     assert "linear-gradient" not in layout
 
 
-def test_verification_grant_failure_logs_exception_type_only(monkeypatch, capsys):
+def test_verification_uses_token_bound_form_and_completion(monkeypatch):
     from web import verify
     from web.app_factory import create_web_app
 
     class Service:
-        def verify_get_valid_challenge(self, token):
-            return {"guild_id": "123", "user_id": "456", "attempts": 0, "max_attempts": 3}
+        def verify_challenge_form_snapshot(self, token):
+            assert token == "challenge-token"
+            return {"guild_id": "123", "attempts_left": 2}
 
-        def verify_mark_used(self, token):
-            return True
+        def verify_complete(self, token):
+            assert token == "challenge-token"
+            return {"granted": True, "error": None}
 
-        def api_grant_verified(self, guild_id, user_id):
-            raise RuntimeError("sensitive-provider-response=do-not-log")
+        def guild_name(self, guild_id):
+            assert guild_id == "123"
+            return "Test Server"
 
     app = create_web_app(config={"SECRET_KEY": "test-secret"}, environ={})
     monkeypatch.setattr(verify, "_turnstile_is_configured", lambda: True)
@@ -56,8 +59,35 @@ def test_verification_grant_failure_logs_exception_type_only(monkeypatch, capsys
         "/verify/challenge-token",
         data={"cf-turnstile-response": "valid-turnstile-token"},
     )
+    assert response.status_code == 200
+    assert "You're verified" in response.get_data(as_text=True)
 
+
+def test_verification_completion_failure_logs_exception_type_only(monkeypatch, capsys):
+    from web import verify
+    from web.app_factory import create_web_app
+
+    class Service:
+        def verify_challenge_form_snapshot(self, token):
+            return {"guild_id": "123", "attempts_left": 2}
+
+        def verify_complete(self, token):
+            raise RuntimeError("sensitive-provider-response=do-not-log")
+
+        def guild_name(self, guild_id):
+            return "Test Server"
+
+    app = create_web_app(config={"SECRET_KEY": "test-secret"}, environ={})
+    monkeypatch.setattr(verify, "_turnstile_is_configured", lambda: True)
+    monkeypatch.setattr(verify, "_turnstile_settings", lambda: ("site-key", "secret-key", "https://nexus.example"))
+    monkeypatch.setattr(verify, "check_turnstile", lambda *args, **kwargs: (True, "success"))
+    monkeypatch.setattr(verify, "get_bot_service", lambda: Service())
+
+    response = app.test_client().post(
+        "/verify/challenge-token",
+        data={"cf-turnstile-response": "valid-turnstile-token"},
+    )
     output = capsys.readouterr().out
     assert response.status_code == 500
-    assert "[VERIFY] grant_verified failed (RuntimeError)" in output
+    assert "[VERIFY] completion failed (RuntimeError)" in output
     assert "sensitive-provider-response" not in output
