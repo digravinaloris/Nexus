@@ -1,7 +1,5 @@
 """Security and lifecycle tests for the encrypted MongoDB Flask session adapter."""
 
-from datetime import datetime, timezone
-
 import mongomock
 import pytest
 from flask import Flask, jsonify, session
@@ -24,7 +22,7 @@ class Clock:
 
 
 def make_app(*, database=None, clock=None, keyring=None, active=1):
-    database = database or mongomock.MongoClient().db
+    database = database if database is not None else mongomock.MongoClient().db
     clock = clock or Clock()
     store = MongoSessionStore(db_getter=lambda: database)
     store.ensure_indexes()
@@ -132,7 +130,7 @@ def test_invalid_cookie_is_cleared_without_creating_an_empty_record():
 
 
 def test_authenticated_ciphertext_is_bound_to_expiry_metadata():
-    app, database, _interface, clock = make_app()
+    app, database, _interface, _clock = make_app()
     client = https_client(app)
     client.get("/set", base_url="https://localhost")
 
@@ -147,13 +145,13 @@ def test_authenticated_ciphertext_is_bound_to_expiry_metadata():
 
 
 def test_key_rotation_reads_old_key_and_reencrypts_with_active_key():
-    app, database, old_interface, clock = make_app()
+    app, database, _old_interface, clock = make_app()
     old_client = https_client(app)
     old_client.get("/set", base_url="https://localhost")
     sid = cookie_value(old_client)
     assert database.web_sessions.find_one({})["key_version"] == 1
 
-    new_app, _same_database, new_interface, _ = make_app(
+    new_app, _same_database, _new_interface, _ = make_app(
         database=database,
         clock=clock,
         keyring={1: KEY_V1, 2: KEY_V2},
@@ -270,7 +268,8 @@ def test_idle_timeout_expires_session_and_absolute_expiry_is_not_extended():
     response = client.get("/read", base_url="https://localhost")
     assert response.status_code == 200
     assert response.get_json()["access_token"] is None
-    assert database.web_sessions.find_one({})["revoked_at"] is not None
+    assert cookie_value(client) is None
+    assert database.web_sessions.find_one({})["expires_at"] <= clock.value
 
 
 @pytest.mark.parametrize(
