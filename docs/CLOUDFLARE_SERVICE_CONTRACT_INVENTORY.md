@@ -29,7 +29,6 @@ This is an inventory of method names and call sites, not proof that each method'
 - `api_resolve_appeal`
 - `api_sanction_cases_snapshot`
 - `api_submitted_appeals`
-- `api_update_config`
 - `available_guild_ids`
 - `dashboard_add_command_role`
 - `dashboard_apply_template_snapshot`
@@ -115,7 +114,6 @@ This is an inventory of method names and call sites, not proof that each method'
 - `api_text_channels_snapshot`
 - `api_unmute_member`
 - `api_unwarn_member`
-- `api_update_config`
 - `api_warn_member`
 - `api_warnlist_snapshot`
 - `guild_presence`
@@ -151,7 +149,6 @@ This is an inventory of method names and call sites, not proof that each method'
 - `guild_name`
 - `api_health_snapshot`
 - `api_config_snapshot`
-- `api_update_config`
 - `api_faq_snapshot`
 - `api_faq_add_entry`
 - `api_faq_remove_entry`
@@ -263,3 +260,14 @@ Implementation should be paired across the internal endpoint and HTTP adapter wi
 - `web/internal_bot_service.py`
 - `web/http_bot_service.py`
 - `web/in_process_bot_service.py`
+
+
+## Dashboard settings write boundary update (2026-12-24)
+
+The generic `api_update_config` BotService method has been removed. Dashboard form writes now use dedicated operations:
+
+- `dashboard_update_numeric_settings`: bounded AutoMod, protection, and quarantine numeric controls.
+- `dashboard_update_resource_settings`: a fixed allowlist of guild-local text/voice channel and role selections, validated against the live guild by the bot host.
+- `dashboard_set_moderation_lists`, `dashboard_set_language`, `dashboard_set_autorole`, `dashboard_set_logs_channel`, and `dashboard_set_feature_toggles`: existing dedicated contracts.
+
+No generic configuration-document write is exposed through the Worker capability boundary.
