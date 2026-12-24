@@ -172,6 +172,10 @@ class BotService:
         """Atomically consume one verification challenge."""
         raise NotImplementedError
 
+    def verify_complete(self, token: str) -> Optional[Dict[str, object]]:
+        """Consume a Turnstile challenge and grant roles using identity stored on the bot host."""
+        raise NotImplementedError
+
     def api_claim_appeal(self, guild_id: str, token: str) -> bool:
         """Atomically claim a pending appeal for review."""
         raise NotImplementedError
