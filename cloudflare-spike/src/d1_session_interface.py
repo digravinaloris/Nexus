@@ -211,6 +211,10 @@ class D1SessionInterface(SessionInterface):
             raise ValueError("session encryption key must be exactly 32 bytes")
         return raw_key
 
+    def validate_active_key(self):
+        """Fail fast when the configured active encryption key is unavailable or malformed."""
+        self._key_for_version(self.active_key_version)
+
     def _encrypt(self, sid, payload, *, created_at, expires_at, idle_expires_at):
         if (
             type(created_at) is not int
