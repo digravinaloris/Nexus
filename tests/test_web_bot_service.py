@@ -67,6 +67,43 @@ class FakeMongo:
         self.admin = FakeMongoAdmin(error)
 
 
+def test_dashboard_set_moderation_lists_validates_and_updates_only_supplied_lists(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    InProcessBotService().dashboard_set_moderation_lists(
+        "123", ["badword", "spam"], ["example.com"]
+    )
+    InProcessBotService().dashboard_set_moderation_lists("123", None, [])
+
+    assert calls == [
+        ("123", {"banned_words": ["badword", "spam"], "banned_domains": ["example.com"]}),
+        ("123", {"banned_domains": []}),
+    ]
+
+
+@pytest.mark.parametrize("words,domains", [
+    (None, None), (["Spam"], None), ([""], None), (["x" * 101], None),
+    (["spam", "spam"], None), (["spam", "bad"], None),
+    (None, ["https://example.com"]), (None, ["x" * 254]),
+    (None, ["example.com", "example.com"]),
+])
+def test_dashboard_set_moderation_lists_rejects_unbounded_or_unnormalized_values(monkeypatch, words, domains):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises((ValueError, RuntimeError)):
+        InProcessBotService().dashboard_set_moderation_lists("123", words, domains)
+
+    assert calls == []
+
+
 def test_dashboard_set_language_requires_supported_language_and_live_guild(monkeypatch):
     import web.in_process_bot_service as service_module
 
