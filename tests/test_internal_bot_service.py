@@ -1521,7 +1521,7 @@ def test_signed_dispatch_completes_verification_using_only_the_token():
     assert service.calls == [("verify_complete", "unguessable-token")]
 
 
-@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\\nvalue"], ["x" * 257], [123], ["token", "extra"]])
+@pytest.mark.parametrize("args", [[], [""], ["contains space"], ["bad\nvalue"], ["x" * 257], [123], ["token", "extra"]])
 def test_signed_dispatch_rejects_invalid_verification_completion_arguments(args):
     client, service = _client()
     service.verify_complete = lambda *_args: pytest.fail("invalid operation must not dispatch")
