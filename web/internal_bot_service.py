@@ -224,6 +224,15 @@ def create_internal_bot_service_blueprint(
                 or not 1 <= args[1] <= (2**63 - 1) or not isinstance(args[2], str) or args[2] not in {"accepted", "denied"}):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "account_google_link_status":
+            if (
+                len(args) != 1
+                or not valid_guild_id(args[0])
+                or principal is None
+                or args[0] != principal["user_id"]
+            ):
+                return jsonify({"error": "authenticated account principal required"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_rest_config_snapshot":
             if len(args) != 1 or not valid_guild_id(args[0]):
                 return jsonify({"error": "unsupported internal operation"}), 403
@@ -647,6 +656,35 @@ def create_internal_bot_service_blueprint(
 
         try:
             result = operation(*operation_args)
+            if method_name == "account_google_link_status":
+                if (
+                    not isinstance(result, dict)
+                    or set(result) != {"linked", "linked_at"}
+                    or type(result.get("linked")) is not bool
+                    or (result.get("linked") is False and result.get("linked_at") is not None)
+                ):
+                    return jsonify({"error": "internal service unavailable"}), 503
+                linked_at = result.get("linked_at")
+                if isinstance(linked_at, datetime):
+                    stamp = linked_at
+                    if stamp.tzinfo is None:
+                        stamp = stamp.replace(tzinfo=timezone.utc)
+                    else:
+                        stamp = stamp.astimezone(timezone.utc)
+                    linked_at = stamp.isoformat().replace("+00:00", "Z")
+                elif isinstance(linked_at, str):
+                    if not 1 <= len(linked_at) <= 64:
+                        return jsonify({"error": "internal service unavailable"}), 503
+                    try:
+                        stamp = datetime.fromisoformat(linked_at.replace("Z", "+00:00"))
+                    except ValueError:
+                        return jsonify({"error": "internal service unavailable"}), 503
+                    if stamp.tzinfo is None:
+                        return jsonify({"error": "internal service unavailable"}), 503
+                    linked_at = stamp.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+                elif linked_at is not None:
+                    return jsonify({"error": "internal service unavailable"}), 503
+                result = {"linked": result["linked"], "linked_at": linked_at}
             if method_name == "public_global_lock_state" and type(result) is not bool:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "verify_record_failed_attempt" and (

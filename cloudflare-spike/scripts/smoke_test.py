@@ -1441,6 +1441,24 @@ def main():
     status, invalid_resource_settings_args = call("/__spike/fetch-client/dashboard_update_resource_settings_invalid_args", "POST", {})
     require(status == 200 and invalid_resource_settings_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid resource settings arguments: {invalid_resource_settings_args}")
 
+    status, google_link_status = call("/__spike/fetch-client/account_google_link_status", "POST", {})
+    require(
+        status == 200 and google_link_status.get("result") == {
+            "linked": True, "linked_at": "2026-12-24T12:00:00Z"
+        },
+        f"Signed account-bound Google link status failed: {google_link_status}",
+    )
+    status, invalid_google_link_status_args = call("/__spike/fetch-client/account_google_link_status_invalid_args", "POST", {})
+    require(
+        status == 200 and invalid_google_link_status_args.get("result") == {"rejected": True},
+        f"Workers Fetch accepted invalid Google link status arguments: {invalid_google_link_status_args}",
+    )
+    status, malformed_google_link_status = call("/__spike/fetch-client/account_google_link_status_invalid_response", "POST", {})
+    require(
+        status == 503 and malformed_google_link_status.get("error") == "local Worker Fetch transport unavailable",
+        f"Workers Fetch accepted malformed Google link status: {malformed_google_link_status}",
+    )
+
     status, moderation_lists_write = call("/__spike/fetch-client/dashboard_set_moderation_lists", "POST", {})
     require(status == 200 and moderation_lists_write.get("result") is None, f"Signed moderation list mutation failed: {moderation_lists_write}")
     status, invalid_moderation_lists_args = call("/__spike/fetch-client/dashboard_set_moderation_lists_invalid_args", "POST", {})

@@ -2292,3 +2292,17 @@ class DashboardResourceSettingsContractTests(unittest.TestCase):
             with self.subTest(args=args):
                 with self.assertRaisesRegex(ValueError, "Invalid dashboard resource settings"):
                     client._dispatch("dashboard_update_resource_settings", args, type(None))
+
+
+class GoogleLinkStatusContractTests(unittest.TestCase):
+    def test_worker_client_rejects_malformed_google_link_status_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+            principal_getter=lambda: {"type": "discord_user", "user_id": "42"},
+        )
+        for user_id in ("not-decimal", "0", True, 2**64):
+            with self.subTest(user_id=user_id):
+                with self.assertRaisesRegex(ValueError, "Invalid Google link status"):
+                    client.account_google_link_status(user_id)

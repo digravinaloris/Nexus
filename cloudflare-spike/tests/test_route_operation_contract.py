@@ -378,6 +378,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         }
         self.assertTrue(google_account_routes.issubset(self.route_operations))
         self.assertTrue(google_account_routes.isdisjoint(self.worker_routes))
+        self.assertIn("account_google_link_status", WORKER_SUPPORTED_OPERATIONS)
         self.assertEqual(
             self.route_operations["account_settings"],
             {"account_google_link_status"},
