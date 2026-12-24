@@ -7,7 +7,7 @@ Audited baseline: `main` after PR #368 and PR #373 (commit `327c553d50f6a8f7d827
 
 Nexus already has substantial migration groundwork. The Flask route layer is separated from `main.py` and consumes a transport-neutral `BotService`; the isolated Cloudflare Python Worker spike has exercised Flask WSGI, local D1, Web Crypto, encrypted session records, expiry, rotation, revocation, and a signed Worker Fetch transport in the actual local Worker runtime.
 
-**The application is not ready to move to Cloudflare.** The production web app still runs in the same process as the Discord Gateway bot, its active adapter is in-process, the production OAuth session still places the Discord access token in Flask's readable signed cookie, and the production remote adapter does not implement the route contract. The Worker spike is a compatibility proof, not a deployable copy of the Nexus web application.
+**The application is not ready to move to Cloudflare.** The production web app still runs in the same process as the Discord Gateway bot and its active adapter is in-process. The default runtime still uses Flask's readable signed-cookie session, although an encrypted, opaque-cookie MongoDB session backend and opt-in runtime wiring have since been implemented and covered by OAuth integration tests. That backend is not enabled or staging-validated. The Worker spike remains a compatibility proof, not a deployable copy of the Nexus web application.
 
 This audit is documentation-only. It does not change runtime behavior, dependencies, secrets, hosting, DNS, or Cloudflare resources.
 
@@ -36,7 +36,7 @@ The production app factory uses Flask's default session interface unless a custo
 
 The removal of the unused refresh token reduced exposure, but it did not solve the access-token exposure. The server-side D1 session implementation in `cloudflare-spike/` is disposable proof code and is not wired into the production app.
 
-**Gate:** implement a production session interface with opaque high-entropy cookies, hashed lookup keys, authenticated encryption for credentials, atomic OAuth state consumption and login rotation, expiry, logout/401 revocation, and fail-closed storage errors. Test that serialized browser cookies never contain access tokens, refresh tokens, OAuth state, PKCE verifiers, or CSRF secrets.
+**Gate (implementation complete; rollout still blocked):** the opt-in MongoDB backend now provides opaque high-entropy cookies, hashed lookup keys, AES-GCM-encrypted server-side payloads, atomic OAuth-state consumption, session rotation/revocation, idle and absolute expiry, and fail-closed storage errors. Tests cover cookie opacity, OAuth lifecycle, Google linking, concurrency, key rotation, and storage outages. The normal runtime still uses Flask's default signed-cookie interface unless `NEXUS_SESSION_BACKEND=mongodb` is explicitly configured. Do not enable it in production until a real staging environment validates Discord login/callback, Google linking, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback. Never place session keys in the repository or chat.
 
 ### 2. The production web app is still coupled to the bot process
 
@@ -71,7 +71,7 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 ## Recommended implementation order
 
 1. **Keep the route-to-service inventory current.** The 2026-12-16 inventory is complete for `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`: five registered route modules and 49 unique route-used BotService operations. Refresh it when the registered route surface changes.
-2. **Implement production server-side OAuth sessions.** The production Flask session still stores the Discord access token in a readable signed cookie. Adapt the proven spike primitives to production cookie policy, key provisioning/rotation, migrations, backup/restore, expiry, revocation, and outage handling. This is the current security release blocker.
+2. **Validate the opt-in MongoDB server-side session backend in staging.** PRs #753–#756 and #758–#759 implement the store, encrypted Flask interface, opt-in runtime wiring, Discord OAuth integration coverage, Google-link integration coverage, and an exact-host OAuth transport regression. The default runtime remains unchanged. Provision a dedicated 32-byte AES key through the staging secret manager, validate login/logout, concurrency, outage/reconnect, restart, key rotation, and rollback, then make a separate activation decision. Do not deploy or enable it as part of migration preparation.
 3. **Close active route-service gaps with operation-specific contracts.** Do not bulk-forward interface methods. The next suggested slice is the public appeal submission contract described in the 2026-12-16 inventory: keep the authoritative appeal record and notification on the bot host, use atomic state transitions, and return a minimal DTO.
 4. **Separate web and bot runtime configuration.** Add a separately testable Worker app entry point and explicit dependency allowlist without changing the existing Render startup path.
 5. **Prove parity for supported routes and assets.** Validate OAuth, dashboard permissions/actions, appeals, verification, and GitHub webhook behavior; inventory templates, assets, cache rules, redirects, and dependency compatibility. PR #624 deliberately removed mobile REST and calendar features, so neither is part of current migration parity.
@@ -161,3 +161,22 @@ Post-merge validation for PR #736 completed successfully on the exact merge comm
 The production session gap described above is still open and remains the next security priority. `main.py` continues to call `create_web_app()` without an injected server-side `session_interface`; the default Flask signed-cookie session therefore still exposes the Discord access token to anyone who obtains the cookie. Secure/HttpOnly/SameSite cookie flags do not encrypt its contents. The D1 session implementation remains isolated proof code and is not a production adapter.
 
 Do not treat PR #736, the Worker spike, or the successful CI runs as resolving this issue. The next implementation must provide opaque high-entropy browser identifiers, hashed lookup keys, authenticated encryption for server-side payloads, atomic OAuth-state consumption, session rotation/revocation, expiry, bounded payloads, and fail-closed storage behavior. It must include deterministic concurrency and cookie-content tests. Keep the existing Render startup path operational during preparation; no Cloudflare resources, secrets, DNS, OAuth redirect changes, deployment, or traffic cutover are authorized by this audit update.
+
+
+## Session backend and OAuth verification update (2026-12-24 — after PR #759)
+
+The session implementation status has changed since the 2026-12-22 checkpoint above. The following PRs are merged on `main`:
+
+- PR #753 adds atomic, lazy MongoDB session-store primitives, including a unique session-hash index, TTL cleanup, expiry checks, compare-and-swap updates, and revocation.
+- PR #754 adds the Flask server-side session interface with opaque `__Host-nexus_session` cookies, AES-GCM-encrypted payloads, versioned keys, idle/absolute expiry, OAuth-state consumption, rotation, revocation, and fail-closed storage handling.
+- PR #755 adds opt-in runtime wiring through `NEXUS_SESSION_BACKEND=mongodb`. The lazy database provider accounts for the fact that Flask starts before Discord's `on_ready()` initializes MongoDB.
+- PR #756 adds Discord OAuth lifecycle integration coverage against the MongoDB-backed interface.
+- PR #757 was closed as superseded by PR #758; it was not merged.
+- PR #758 adds Google account-linking integration coverage against the MongoDB-backed interface.
+- PR #759 hardens the OAuth transport-host regression test by validating the exact HTTPS host and path rather than using substring matching.
+
+**Important rollout distinction:** these changes make the backend available in code; they do not activate it. The standard runtime remains on Flask's default signed-cookie session unless the operator explicitly sets `NEXUS_SESSION_BACKEND=mongodb`. No production secret was provisioned, no deployment was performed, and no Cloudflare resource or traffic cutover was performed.
+
+The current implementation gate is therefore **real staging validation and an explicit activation decision**, not another implementation of the same session primitives. Follow `docs/MONGODB_SESSION_BACKEND.md` for the required environment variables, key provisioning, rotation, and rollout checks. Keep the AES key in a secret manager; do not commit it or share it in chat.
+
+The route-to-service inventory was also refreshed by PR #746 and now records 60 route-used BotService operations, with 24 name-level overlaps in the Worker Fetch client/allowlist at its 2026-12-23 checkpoint. The bounded `public_submit_appeal` operation is included in that Worker surface. This remains a method-name inventory, not behavioral parity or production readiness; the Worker remains default-deny and isolated.
