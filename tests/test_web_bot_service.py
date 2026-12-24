@@ -104,6 +104,43 @@ def test_dashboard_set_moderation_lists_rejects_unbounded_or_unnormalized_values
     assert calls == []
 
 
+
+def test_dashboard_update_numeric_settings_validates_allowlisted_values(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    InProcessBotService().dashboard_update_numeric_settings(
+        "123", {"automod_spam_count": 25, "automod_caps_ratio": 0.8, "warn_escalation_enabled": True}
+    )
+
+    assert calls == [("123", {
+        "automod_spam_count": 25, "automod_caps_ratio": 0.8, "warn_escalation_enabled": True
+    })]
+
+
+@pytest.mark.parametrize("updates", [
+    {}, {"api_key": "secret"}, {"automod_spam_count": True},
+    {"automod_spam_count": 1001}, {"automod_caps_ratio": float("nan")},
+    {"automod_caps_ratio": 0.05}, {"warn_escalation_enabled": 1},
+    {"quarantine_hold_minutes": 1441},
+])
+def test_dashboard_update_numeric_settings_rejects_invalid_values(monkeypatch, updates):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(core, "bot", FakeBot(guilds=[FakeGuild(123)]))
+    monkeypatch.setattr(service_module, "update_config_fields", lambda *args: calls.append(args))
+
+    with pytest.raises((ValueError, RuntimeError)):
+        InProcessBotService().dashboard_update_numeric_settings("123", updates)
+
+    assert calls == []
+
+
+
 def test_dashboard_set_language_requires_supported_language_and_live_guild(monkeypatch):
     import web.in_process_bot_service as service_module
 
