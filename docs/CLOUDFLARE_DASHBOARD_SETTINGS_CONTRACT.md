@@ -61,3 +61,15 @@ Return `null` when the bot is offline or the guild is not present. Otherwise ret
 - No dashboard POST/action transport.
 - No production adapter switch.
 - No Cloudflare resource creation, secrets, DNS, deployment, or traffic cutover.
+
+
+## Bounded numeric settings mutation (2026-12-24)
+
+- Operation: `dashboard_update_numeric_settings`
+- Arguments: exactly `guild_id` and a non-empty settings object; no keyword arguments.
+- The operation is guild-admin-only. The Worker supplies the signed Discord principal; the bot host checks the principal against the live guild's administrator permission.
+- Accepted keys are limited to the numeric AutoMod, protection, and quarantine controls rendered by `web/dashboard.py`, plus the exact boolean `warn_escalation_enabled` field.
+- Integer settings use the same form bounds enforced by the Flask route. `automod_caps_ratio` accepts only a finite numeric value from 0.1 through 1.0. Boolean values are never accepted as integers.
+- Unknown keys, empty objects, booleans in numeric fields, out-of-range values, missing guilds, and malformed arguments are rejected before persistence.
+- The bot host remains authoritative for guild availability and repeats validation before writing. The Worker client and signed dispatch independently validate the argument contract.
+- The dashboard splits numeric fields into this dedicated operation. Non-numeric channel/role selections and moderation-list changes retain their separately scoped handling; no generic configuration forwarding is added to the Worker allowlist.
