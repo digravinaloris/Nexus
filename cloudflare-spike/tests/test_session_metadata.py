@@ -63,7 +63,7 @@ class SessionMetadataTests(unittest.TestCase):
             key_id="test-key",
             secret=b"k" * 32,
         )
-        for token in ("", "contains space", "bad\\nvalue", "x" * 257, 123):
+        for token in ("", "contains space", "bad\nvalue", "x" * 257, 123):
             with self.subTest(token=token):
                 with self.assertRaises(ValueError):
                     client.verify_complete(token)
