@@ -794,7 +794,11 @@ def dash_permission_remove(guild_id):
 @dash_owner_required
 def dash_export_audit_csv(guild_id):
     from flask import Response
-    records = get_bot_service().dashboard_audit_export_records(guild_id)
+    try:
+        records = get_bot_service().dashboard_audit_export_records(guild_id)
+    except Exception:
+        current_app.logger.warning("Dashboard CSV audit export unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return Response(
         _build_audit_csv_bytes(records),
         mimetype="text/csv",
@@ -808,8 +812,13 @@ def dash_export_audit_csv(guild_id):
 @dash_owner_required
 def dash_export_audit_pdf(guild_id):
     from flask import Response
-    guild_name = get_bot_service().guild_name(guild_id)
-    records = get_bot_service().dashboard_audit_export_records(guild_id)
+    try:
+        service = get_bot_service()
+        guild_name = service.guild_name(guild_id)
+        records = service.dashboard_audit_export_records(guild_id)
+    except Exception:
+        current_app.logger.warning("Dashboard PDF audit export unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     return Response(
         _build_audit_pdf_bytes(records, guild_name if guild_name != "the server" else guild_id),
         mimetype="application/pdf",
@@ -822,9 +831,14 @@ def dash_export_audit_pdf(guild_id):
 @dash_guild_admin_required
 @dash_owner_required
 def dash_toggle_lock(guild_id):
-    service = get_bot_service()
-    currently_locked = service.api_health_snapshot(guild_id).get("locked", False)
-    if not service.set_guild_locked(guild_id, not currently_locked):
+    try:
+        service = get_bot_service()
+        currently_locked = service.api_health_snapshot(guild_id).get("locked", False)
+        changed = service.set_guild_locked(guild_id, not currently_locked)
+    except Exception:
+        current_app.logger.warning("Dashboard bot lock update unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
+    if not changed:
         flash("Bot is unavailable; lock state was not changed." if current_lang() == "en" else "Le bot est indisponible ; le verrouillage n'a pas été modifié.", "error")
         return redirect(url_for("dash_guild_page", guild_id=guild_id))
     if currently_locked:
