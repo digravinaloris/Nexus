@@ -37,6 +37,39 @@ from d1_session_interface import (
 
 
 class SessionMetadataTests(unittest.TestCase):
+    def test_worker_client_dispatches_token_bound_verification_completion(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        with patch.object(client, "_dispatch", return_value={"granted": True, "error": None}) as dispatch:
+            self.assertEqual(client.verify_complete("unguessable-token"), {"granted": True, "error": None})
+        dispatch.assert_called_once_with("verify_complete", ["unguessable-token"], (dict, type(None)))
+
+    def test_worker_client_dispatches_failed_verification_attempt(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        with patch.object(client, "_dispatch", return_value=1) as dispatch:
+            self.assertEqual(client.verify_record_failed_attempt("unguessable-token"), 1)
+        dispatch.assert_called_once_with("verify_record_failed_attempt", ["unguessable-token"], int)
+
+    def test_worker_client_rejects_invalid_verification_tokens(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        for token in ("", "contains space", "bad\\nvalue", "x" * 257, 123):
+            with self.subTest(token=token):
+                with self.assertRaises(ValueError):
+                    client.verify_complete(token)
+                with self.assertRaises(ValueError):
+                    client.verify_record_failed_attempt(token)
+
     def test_worker_client_dispatches_bounded_global_audit_event(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
