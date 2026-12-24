@@ -1421,6 +1421,11 @@ def main():
     status, invalid_dashboard_roles_args = call("/__spike/fetch-client/dashboard_roles_snapshot_invalid_args", "POST", {})
     require(status == 200 and invalid_dashboard_roles_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid dashboard roles arguments: {invalid_dashboard_roles_args}")
 
+    status, automod_exempt_roles = call("/__spike/fetch-client/dashboard_set_automod_exempt_roles", "POST", {})
+    require(status == 200 and automod_exempt_roles.get("result") is None, f"Signed AutoMod exemption role mutation failed: {automod_exempt_roles}")
+    status, invalid_automod_exempt_roles_args = call("/__spike/fetch-client/dashboard_set_automod_exempt_roles_invalid_args", "POST", {})
+    require(status == 200 and invalid_automod_exempt_roles_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid AutoMod exemption role arguments: {invalid_automod_exempt_roles_args}")
+
     status, fetch_public_templates = call("/__spike/fetch-client/dashboard_public_templates_snapshot", "POST", {})
     expected_public_templates = [{
         "code": "AbC_123-x",

@@ -621,6 +621,8 @@ def mock_internal_bot_service():
         if key_id == "spike-dashboard-roles-duplicate":
             return jsonify({"ok": True, "result": [results[method][0], results[method][0]]})
         return jsonify({"ok": True, "result": results[method]})
+    if method == "dashboard_set_automod_exempt_roles" and args == ["123", [321, 654]]:
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_settings_snapshot" and args == ["123"]:
         if key_id == "spike-dashboard-settings-malformed":
             malformed = dict(results[method])
@@ -1052,6 +1054,12 @@ def exercise_fetch_bot_service_client(method):
             invalid_client.dashboard_roles_snapshot("123")
         elif method == "dashboard_roles_snapshot_invalid_args":
             try: client.dashboard_roles_snapshot("not-decimal")
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "dashboard_set_automod_exempt_roles":
+            result = client.dashboard_set_automod_exempt_roles("123", [321, 654])
+        elif method == "dashboard_set_automod_exempt_roles_invalid_args":
+            try: client._dispatch("dashboard_set_automod_exempt_roles", ["123", [True]], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "dashboard_public_templates_snapshot":
