@@ -450,7 +450,7 @@ def dash_template_import(guild_id, code):
                 else "Modèle appliqué, mais le journal d'audit est temporairement indisponible.",
                 "warning",
             )
-        if dash_is_owner(g):
+        if dash_is_owner(guild):
             flash("Template applied." if current_lang() == "en" else "Template appliqué.")
         else:
             flash(
