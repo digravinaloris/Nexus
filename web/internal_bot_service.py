@@ -100,6 +100,8 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
 
 _OWNER_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_audit_export_records",
+    "dashboard_add_command_role",
+    "dashboard_remove_command_role",
     "api_audit_snapshot",
 })
 
@@ -113,10 +115,9 @@ def create_internal_bot_service_blueprint(
     """Create the opt-in v1 dispatch endpoint.
 
     Only explicitly allowlisted operations are exposed; arbitrary method names
-    are never dispatched. Most operations are read-only snapshots. The small
-    stateful exceptions are the appeal claim/release/resolve workflow and the
-    dashboard presence heartbeat. Each exception has a dedicated argument
-    contract and is still protected by the signed request and replay checks.
+    are never dispatched. Stateful operations have dedicated argument contracts.
+    Dashboard command-role changes require a signed owner principal and bot-side
+    role validation; all operations remain protected by signed request/replay checks.
     """
     blueprint = Blueprint("nexus_internal_bot_service", __name__)
 
@@ -329,6 +330,17 @@ def create_internal_bot_service_blueprint(
                 getattr(service, "api_record_audit", None),
                 (args[0], actor_id, f"Discord user {actor_id}", args[1], args[2]),
             )
+        elif method_name in {"dashboard_add_command_role", "dashboard_remove_command_role"}:
+            if (
+                len(args) != 3
+                or not valid_guild_id(args[0])
+                or not isinstance(args[1], str)
+                or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args[1]) is None
+                or type(args[2]) is not int
+                or not 0 < args[2] <= (2**64 - 1)
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_record_audit":
             # Generic Worker audit writes are global-only. Guild audit events
             # must use a dedicated operation that derives its identity from
@@ -520,7 +532,7 @@ def create_internal_bot_service_blueprint(
                 or (result.get("granted") is False and result.get("error") is None)
             ):
                 return jsonify({"error": "internal service unavailable"}), 503
-            if method_name in {"api_record_audit", "dashboard_record_audit"} and result is not None:
+            if method_name in {"api_record_audit", "dashboard_record_audit", "dashboard_add_command_role", "dashboard_remove_command_role"} and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_ping" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
@@ -1051,6 +1063,10 @@ def create_internal_bot_service_blueprint(
                 ):
                     return jsonify({"error": "internal service unavailable"}), 503
             return jsonify({"ok": True, "result": result})
+        except ValueError:
+            if method_name in {"dashboard_add_command_role", "dashboard_remove_command_role"}:
+                return jsonify({"error": "invalid command role"}), 403
+            return jsonify({"error": "internal service unavailable"}), 503
         except Exception:
             return jsonify({"error": "internal service unavailable"}), 503
 

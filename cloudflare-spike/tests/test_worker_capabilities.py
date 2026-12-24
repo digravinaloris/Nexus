@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 42)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 44)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_is_a_subset_of_worker_client_public_methods(self):
@@ -46,6 +46,12 @@ class WorkerCapabilityTests(unittest.TestCase):
 
     def test_dashboard_audit_write_is_explicitly_allowlisted(self):
         self.assertIn("dashboard_record_audit", WORKER_SUPPORTED_OPERATIONS)
+
+    def test_owner_only_command_role_mutations_are_explicitly_allowlisted(self):
+        self.assertTrue({
+            "dashboard_add_command_role",
+            "dashboard_remove_command_role",
+        }.issubset(WORKER_SUPPORTED_OPERATIONS))
 
     def test_public_appeal_submission_is_explicitly_allowlisted(self):
         self.assertIn("public_submit_appeal", WORKER_SUPPORTED_OPERATIONS)

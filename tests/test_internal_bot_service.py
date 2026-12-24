@@ -71,6 +71,12 @@ class FakeBotService:
         self.calls.append(("dashboard_config_snapshot", guild_id))
         return {"guild_id": guild_id, "welcome_channel_id": "456", "warn_mute_threshold": 3}
 
+    def dashboard_add_command_role(self, guild_id, command, role_id):
+        self.calls.append(("dashboard_add_command_role", guild_id, command, role_id))
+
+    def dashboard_remove_command_role(self, guild_id, command, role_id):
+        self.calls.append(("dashboard_remove_command_role", guild_id, command, role_id))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
@@ -314,6 +320,76 @@ def test_signed_dispatch_rejects_non_null_dashboard_presence_heartbeat_result():
 
     assert response.status_code == 503
     assert response.get_json() == {"error": "internal service unavailable"}
+
+
+def test_signed_dispatch_adds_command_role_only_for_signed_owner():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_add_command_role",
+        "args": ["123", "ban", 456],
+        "kwargs": {},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_owner", "123", "42")]
+    assert service.calls == [("dashboard_add_command_role", "123", "ban", 456)]
+
+
+def test_signed_dispatch_removes_command_role_only_for_signed_owner():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_remove_command_role",
+        "args": ["123", "ban", 456],
+        "kwargs": {},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_owner", "123", "42")]
+    assert service.calls == [("dashboard_remove_command_role", "123", "ban", 456)]
+
+
+@pytest.mark.parametrize("method_name", [
+    "dashboard_add_command_role",
+    "dashboard_remove_command_role",
+])
+def test_command_role_changes_reject_non_owners(method_name):
+    client, service = _client()
+    body = _request_body({
+        "method": method_name,
+        "args": ["123", "ban", 456],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_owner", "123", "43")]
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("method_name", [
+    "dashboard_add_command_role",
+    "dashboard_remove_command_role",
+])
+@pytest.mark.parametrize("args", [
+    [],
+    ["bad", "ban", 456],
+    ["123", "", 456],
+    ["123", "ban.field", 456],
+    ["123", "$set", 456],
+    ["123", "x" * 65, 456],
+    ["123", "ban", True],
+    ["123", "ban", 0],
+    ["123", "ban", 2**64],
+    ["123", "ban", 456, "extra"],
+])
+def test_command_role_changes_reject_invalid_arguments(method_name, args):
+    client, service = _client()
+    body = _request_body({"method": method_name, "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
 
 
 def test_signed_dispatch_records_dashboard_audit_using_signed_principal():
