@@ -337,6 +337,28 @@ def test_guild_page_post_updates_general_config(dash):
     assert cfg["log_dashboard_actions"] is False  # case décochée
 
 
+def test_guild_page_post_keeps_changes_when_audit_recording_fails(dash, monkeypatch):
+    from web import dashboard
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard, "dash_log_action", fail_audit)
+    response = dash.client.post(
+        dash.url(),
+        data={"logs_channel": "56", "autorole": "9", "log_dashboard_actions": "on"},
+    )
+
+    assert response.status_code == 302
+    cfg = dash.cfg()
+    assert cfg["autorole"] == 9
+    assert cfg["log_dashboard_actions"] is True
+    assert cfg["logs_channel"] == "logs"
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
+
+
 def test_guild_page_post_rejects_risky_autorole(dash):
     dash.client.post(dash.url(), data={"autorole": "10"})
     messages = [m for _, m in flashes(dash.client)]
