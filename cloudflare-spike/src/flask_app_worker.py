@@ -165,6 +165,9 @@ class _LazyFlaskWSGI:
             key_getter=_session_key,
             active_key_version=int(active_key_version),
         )
+        # Validate the active key before serving the Flask app. Otherwise a
+        # missing secret is discovered only when a session is first persisted.
+        session_interface.validate_active_key()
         app = create_cloudflare_web_app(
             session_interface=session_interface,
             environ=runtime_env,
