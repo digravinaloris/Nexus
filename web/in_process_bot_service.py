@@ -15,6 +15,7 @@ import time
 from nexus_runtime import core
 import discord
 from catalogs.features import FEATURE_TOGGLES
+from localization.i18n import TRANSLATIONS
 from services.template_ops import _apply_template_base_config
 from services.role_permissions import is_safe_self_service_role
 from stores.template_store import get_public_template_by_code, list_public_templates
@@ -842,6 +843,22 @@ class InProcessBotService(BotService):
         if channel is None or not isinstance(channel.name, str) or not 1 <= len(channel.name) <= 100:
             raise ValueError("Dashboard logs channel does not belong to this guild")
         update_config_fields(guild_id, {"logs_channel": channel.name})
+
+    def dashboard_set_language(self, guild_id: str, language: str) -> None:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or not isinstance(language, str)
+            or language not in TRANSLATIONS
+        ):
+            raise ValueError("Invalid dashboard language arguments")
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        if bot.get_guild(int(guild_id)) is None:
+            raise RuntimeError("Discord guild is unavailable")
+        update_config_fields(guild_id, {"language": language})
 
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         return get_sanction_stats(guild_id, days=days)

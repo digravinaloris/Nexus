@@ -104,6 +104,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
 })
 
 _OWNER_REQUIRED_GUILD_OPERATIONS = frozenset({
+    "dashboard_set_language",
     "dashboard_audit_export_records",
     "dashboard_add_command_role",
     "dashboard_remove_command_role",
@@ -366,6 +367,15 @@ def create_internal_bot_service_blueprint(
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_set_language":
+            if (
+                len(args) != 2
+                or not valid_guild_id(args[0])
+                or not isinstance(args[1], str)
+                or args[1] not in {"en", "fr"}
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "dashboard_set_autorole":
             if (
                 len(args) != 2
@@ -581,7 +591,7 @@ def create_internal_bot_service_blueprint(
                 or (result.get("granted") is False and result.get("error") is None)
             ):
                 return jsonify({"error": "internal service unavailable"}), 503
-            if method_name in {"api_record_audit", "dashboard_record_audit", "dashboard_add_command_role", "dashboard_remove_command_role", "dashboard_set_automod_exempt_roles", "dashboard_set_feature_toggles", "dashboard_set_autorole", "dashboard_set_logs_channel"} and result is not None:
+            if method_name in {"api_record_audit", "dashboard_record_audit", "dashboard_add_command_role", "dashboard_remove_command_role", "dashboard_set_automod_exempt_roles", "dashboard_set_feature_toggles", "dashboard_set_autorole", "dashboard_set_logs_channel", "dashboard_set_language"} and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "dashboard_presence_ping" and result is not None:
                 return jsonify({"error": "internal service unavailable"}), 503

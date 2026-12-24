@@ -627,7 +627,11 @@ def mock_internal_bot_service():
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_autorole" and args in (["123", 456], ["123", None]):
         return jsonify({"ok": True, "result": None})
+    if method == "dashboard_set_language" and args == ["123", "fr"]:
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_logs_channel" and args == ["123", 456]:
+        return jsonify({"ok": True, "result": None})
+    if method == "dashboard_set_language" and args == ["123", "fr"]:
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_settings_snapshot" and args == ["123"]:
         if key_id == "spike-dashboard-settings-malformed":
@@ -1074,12 +1078,24 @@ def exercise_fetch_bot_service_client(method):
             try: client._dispatch("dashboard_set_feature_toggles", ["123", {"unknown_toggle": True}], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
+        elif method == "dashboard_set_language":
+            result = client.dashboard_set_language("123", "fr")
+        elif method == "dashboard_set_language_invalid_args":
+            try: client._dispatch("dashboard_set_language", ["123", "fr_FR"], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
         elif method == "dashboard_set_autorole":
             result = client.dashboard_set_autorole("123", 456)
         elif method == "dashboard_set_autorole_clear":
             result = client.dashboard_set_autorole("123", None)
         elif method == "dashboard_set_autorole_invalid_args":
             try: client._dispatch("dashboard_set_autorole", ["123", True], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "dashboard_set_language":
+            result = client.dashboard_set_language("123", "fr")
+        elif method == "dashboard_set_language_invalid_args":
+            try: client._dispatch("dashboard_set_language", ["123", "de"], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
         elif method == "dashboard_set_logs_channel":

@@ -86,8 +86,14 @@ class FakeBotService:
     def dashboard_set_autorole(self, guild_id, role_id):
         self.calls.append(("dashboard_set_autorole", guild_id, role_id))
 
+    def dashboard_set_language(self, guild_id, language):
+        self.calls.append(("dashboard_set_language", guild_id, language))
+
     def dashboard_set_logs_channel(self, guild_id, channel_id):
         self.calls.append(("dashboard_set_logs_channel", guild_id, channel_id))
+
+    def dashboard_set_language(self, guild_id, language):
+        self.calls.append(("dashboard_set_language", guild_id, language))
 
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
@@ -318,6 +324,99 @@ def test_signed_dispatch_rejects_logs_channel_write_without_admin_principal():
     }, include_principal=False)
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_sets_language_only_for_signed_owner():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_language",
+        "args": ["123", "fr"],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_owner", "123", "42")]
+    assert service.calls == [("dashboard_set_language", "123", "fr")]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", "fr"], ["123", "de"], ["123", ""], ["123", True], ["123", None],
+])
+def test_signed_dispatch_rejects_invalid_language_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_language",
+        "args": args,
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_language_write_without_owner_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_language",
+        "args": ["123", "fr"],
+        "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_sets_language_only_for_signed_owner():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_language",
+        "args": ["123", "fr"],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_owner", "123", "42")]
+    assert service.calls == [("dashboard_set_language", "123", "fr")]
+
+
+def test_signed_dispatch_rejects_language_write_by_non_owner():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_language",
+        "args": ["123", "fr"],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "43"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 403
+    assert service.authorization_calls == [("is_guild_owner", "123", "43")]
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", "fr"], ["123", "fr_FR"], ["123", "fr "], ["123", 123],
+])
+def test_signed_dispatch_rejects_invalid_language_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_language",
+        "args": args,
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.authorization_calls == []
     assert service.calls == []
 
 

@@ -121,6 +121,27 @@ class SessionMetadataTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Invalid dashboard logs channel arguments"):
                     client._dispatch("dashboard_set_logs_channel", args, type(None))
 
+    def test_worker_client_dispatches_owner_language_mutation(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        with patch.object(client, "_dispatch", return_value=None) as dispatch:
+            self.assertIsNone(client.dashboard_set_language("123", "fr"))
+        dispatch.assert_called_once_with("dashboard_set_language", ["123", "fr"], type(None))
+
+    def test_worker_client_rejects_invalid_language_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        for args in (["bad", "fr"], ["123", "fr_FR"], ["123", "fr "], ["123", 123]):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid dashboard language arguments"):
+                    client._dispatch("dashboard_set_language", args, type(None))
+
     def test_worker_client_dispatches_autorole_set_and_clear(self):
         client = CloudflareFetchBotService(
             base_url="https://bot.example.com",
