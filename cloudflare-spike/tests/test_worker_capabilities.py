@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 51)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 52)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_is_a_subset_of_worker_client_public_methods(self):
@@ -52,6 +52,9 @@ class WorkerCapabilityTests(unittest.TestCase):
 
     def test_admin_only_numeric_settings_mutation_is_explicitly_allowlisted(self):
         self.assertIn("dashboard_update_numeric_settings", WORKER_SUPPORTED_OPERATIONS)
+
+    def test_admin_only_resource_settings_mutation_is_explicitly_allowlisted(self):
+        self.assertIn("dashboard_update_resource_settings", WORKER_SUPPORTED_OPERATIONS)
 
     def test_admin_only_moderation_list_mutation_is_explicitly_allowlisted(self):
         self.assertIn("dashboard_set_moderation_lists", WORKER_SUPPORTED_OPERATIONS)
