@@ -89,6 +89,9 @@ class FakeBotService:
     def dashboard_set_logs_channel(self, guild_id, channel_id):
         self.calls.append(("dashboard_set_logs_channel", guild_id, channel_id))
 
+    def dashboard_set_language(self, guild_id, language):
+        self.calls.append(("dashboard_set_language", guild_id, language))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
