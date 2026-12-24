@@ -35,3 +35,15 @@ def test_server_dashboard_preserves_existing_routes_and_csrf_protected_forms():
     assert 'name="csrf_token"' in template
     assert 'name="logs_channel"' in template
     assert 'name="autorole"' in template
+
+
+def test_lockdown_panel_is_owner_only_and_dashboard_does_not_fetch_lock_state_for_admins():
+    from pathlib import Path
+
+    root = Path(__file__).parents[1]
+    dashboard = (root / "web" / "dashboard.py").read_text(encoding="utf-8")
+    template = (root / "templates" / "dashboard_guild.html").read_text(encoding="utf-8")
+
+    assert 'is_locked=service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None' in dashboard
+    assert '{% if is_owner %}\n  <div class="panel danger" style="animation-delay:.18s">' in template
+    assert '    </form>\n  </div>\n  {% endif %}\n\n  <div class="panel" style="animation-delay:.205s">' in template

@@ -601,7 +601,7 @@ def dash_guild_page(guild_id):
         chart_start=stats_series[0][0] if stats_series else "",
         chart_end=stats_series[-1][0] if stats_series else "",
         is_owner=is_owner,
-        is_locked=service.api_health_snapshot(guild_id).get("locked", False),
+        is_locked=service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None,
         user=session.get("dash_user"),
     )
 
