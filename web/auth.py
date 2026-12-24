@@ -228,8 +228,17 @@ def dash_login():
         if admin_guilds is None:
             server_error = "Unable to load your Discord servers. Please retry." if session.get("lang", "en") != "fr" else "Impossible de charger vos serveurs Discord. Réessayez."
         else:
-            bot_guild_ids = set(get_bot_service().available_guild_ids([guild["id"] for guild in admin_guilds]))
-            guilds = [guild for guild in admin_guilds if guild["id"] in bot_guild_ids]
+            try:
+                bot_guild_ids = set(get_bot_service().available_guild_ids([guild["id"] for guild in admin_guilds]))
+                guilds = [guild for guild in admin_guilds if guild["id"] in bot_guild_ids]
+            except Exception:
+                current_app.logger.warning("Dashboard server selection service unavailable")
+                server_error = (
+                    "Nexus service is temporarily unavailable. Please retry."
+                    if session.get("lang", "en") != "fr"
+                    else "Le service Nexus est temporairement indisponible. Réessayez."
+                )
+                guilds = []
         try:
             records = get_bot_service().api_audit_snapshot("global", limit=100)
             login_history = [
