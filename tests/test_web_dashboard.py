@@ -318,6 +318,34 @@ def test_guild_page_post_rejects_risky_autorole(dash):
     assert dash.cfg()["autorole"] is None
 
 
+@pytest.mark.parametrize(("data", "failing_operation"), [
+    ({"autorole": "none"}, "dashboard_set_autorole"),
+    ({"log_dashboard_actions": "on"}, "dashboard_set_feature_toggles"),
+    ({"logs_channel": "56"}, "dashboard_set_logs_channel"),
+])
+def test_guild_page_post_returns_generic_503_when_config_write_fails(
+    dash, monkeypatch, data, failing_operation
+):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class BrokenGeneralConfigService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*_args, **_kwargs):
+                    raise RuntimeError("private general config transport details")
+                return fail
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenGeneralConfigService())
+    response = dash.client.post(dash.url(), data=data)
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private general config transport details" not in response.data
+
+
 def test_automod_exempt_roles_are_filtered_to_real_roles(dash):
     resp = dash.client.post(dash.url("/automod"), data={"allowed_roles": ["9", "424242", "abc"]})
     assert resp.status_code == 302
