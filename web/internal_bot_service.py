@@ -104,6 +104,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
 })
 
 _OWNER_REQUIRED_GUILD_OPERATIONS = frozenset({
+    "dashboard_set_language",
     "dashboard_audit_export_records",
     "dashboard_add_command_role",
     "dashboard_remove_command_role",
