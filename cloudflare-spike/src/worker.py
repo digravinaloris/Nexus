@@ -631,6 +631,8 @@ def mock_internal_bot_service():
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_logs_channel" and args == ["123", 456]:
         return jsonify({"ok": True, "result": None})
+    if method == "dashboard_set_language" and args == ["123", "fr"]:
+        return jsonify({"ok": True, "result": None})
     if method == "dashboard_settings_snapshot" and args == ["123"]:
         if key_id == "spike-dashboard-settings-malformed":
             malformed = dict(results[method])
