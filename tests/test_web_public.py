@@ -336,6 +336,26 @@ def test_public_sensitive_forms_reject_missing_csrf_token(env):
     assert 'name="csrf_token"' in appeal_page.get_data(as_text=True)
 
 
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_killswitch_service_outage_returns_generic_503(env, monkeypatch, caplog, method):
+    def fail():
+        raise RuntimeError("private kill-switch service details")
+
+    monkeypatch.setattr("web.public.get_bot_service", fail)
+    if method == "get":
+        response = env.client.get("/admin/kill-switch/private-token")
+    else:
+        response = env.client.post(
+            "/admin/kill-switch/private-token",
+            data=_csrf_data(env, code="123456"),
+        )
+
+    assert response.status_code == 503
+    assert "private kill-switch service details" not in response.get_data(as_text=True)
+    assert "private kill-switch service details" not in caplog.text
+    assert "Kill-switch" in caplog.text
+
+
 def test_killswitch_confirm_page_has_no_side_effect(env):
     _token(env)
     resp = env.client.get(
