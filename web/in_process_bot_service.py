@@ -801,6 +801,28 @@ class InProcessBotService(BotService):
             raise RuntimeError("Discord guild is unavailable")
         update_config_fields(guild_id, dict(updates))
 
+    def dashboard_set_autorole(self, guild_id: str, role_id: Optional[int]) -> None:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or (role_id is not None and (
+                type(role_id) is not int or not 0 < role_id <= (2**64 - 1)
+            ))
+        ):
+            raise ValueError("Invalid dashboard autorole arguments")
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        guild = bot.get_guild(int(guild_id))
+        if guild is None:
+            raise RuntimeError("Discord guild is unavailable")
+        if role_id is not None:
+            role = guild.get_role(role_id)
+            if role is None or not is_safe_self_service_role(role, guild.me):
+                raise ValueError("Dashboard autorole is not safe for automatic assignment")
+        update_config_fields(guild_id, {"autorole": role_id})
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         return get_sanction_stats(guild_id, days=days)
 

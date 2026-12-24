@@ -254,6 +254,18 @@ class CloudflareFetchBotService:
                 or not 0 < args[2] <= (2**64 - 1)
             ):
                 raise ValueError("Invalid dashboard command-role arguments")
+        elif method == "dashboard_set_autorole":
+            if (
+                expected_type is not type(None)
+                or len(args) != 2
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or (
+                    args[1] is not None
+                    and (type(args[1]) is not int or not 0 < args[1] <= (2**64 - 1))
+                )
+            ):
+                raise ValueError("Invalid dashboard autorole arguments")
         elif method == "dashboard_set_feature_toggles":
             if (
                 expected_type is not type(None)
@@ -1468,6 +1480,9 @@ class CloudflareFetchBotService:
 
     def dashboard_set_feature_toggles(self, guild_id: str, updates: dict[str, bool]) -> None:
         return self._dispatch("dashboard_set_feature_toggles", [guild_id, updates], type(None))
+
+    def dashboard_set_autorole(self, guild_id: str, role_id: int | None) -> None:
+        return self._dispatch("dashboard_set_autorole", [guild_id, role_id], type(None))
 
     def dashboard_audit_export_records(self, guild_id: str) -> list:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:

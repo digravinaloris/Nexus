@@ -506,6 +506,8 @@ def dash_guild_page(guild_id):
             updates["log_dashboard_actions"] = log_toggle
             changes.append(f"Discord logging of dashboard actions → {'on' if log_toggle else 'off'}")
 
+        if "autorole" in updates:
+            service.dashboard_set_autorole(guild_id, updates.pop("autorole"))
         if updates:
             service.api_update_config(guild_id, updates)
         if changes:
