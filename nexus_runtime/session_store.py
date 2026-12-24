@@ -8,6 +8,7 @@ the web server starts before Discord's on_ready() initializes MongoDB.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Callable, Mapping
 
 from pymongo.errors import DuplicateKeyError
@@ -105,8 +106,11 @@ class MongoSessionStore:
         if not required.issubset(document):
             raise ValueError("session document is missing required fields")
         result = dict(document)
-        if not isinstance(result["session_hash"], str) or len(result["session_hash"]) != 64:
-            raise ValueError("session_hash must be a SHA-256 hex digest")
+        if (
+            not isinstance(result["session_hash"], str)
+            or re.fullmatch(r"[0-9a-f]{64}", result["session_hash"]) is None
+        ):
+            raise ValueError("session_hash must be a canonical lowercase SHA-256 digest")
         if any(type(result[name]) is not int for name in (
             "key_version", "created_at", "expires_at", "idle_expires_at", "revision"
         )):
@@ -144,8 +148,11 @@ class MongoSessionStore:
 
     def find_active(self, session_hash: str, *, now: int) -> dict | None:
         """Return an unrevoked, non-expired session; expiry is checked on read."""
-        if not isinstance(session_hash, str) or len(session_hash) != 64:
-            raise ValueError("session_hash must be a SHA-256 hex digest")
+        if (
+            not isinstance(session_hash, str)
+            or re.fullmatch(r"[0-9a-f]{64}", session_hash) is None
+        ):
+            raise ValueError("session_hash must be a canonical lowercase SHA-256 digest")
         _utc_datetime(now)  # Validate the timestamp before querying MongoDB.
         try:
             document = self._collection().find_one({
