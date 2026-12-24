@@ -9,6 +9,7 @@ back_all_servers: '&larr; All servers'
 config_eyebrow: Configuration
 status_locked: locked
 status_active: active
+status_unknown: status unavailable
 status_text_channels: text channels
 status_roles: roles
 status_owner: You are the owner
