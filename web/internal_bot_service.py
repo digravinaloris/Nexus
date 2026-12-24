@@ -98,6 +98,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_set_autorole",
     "dashboard_set_logs_channel",
     "dashboard_set_moderation_lists",
+    "dashboard_update_numeric_settings",
     "dashboard_submitted_appeals_snapshot",
     "api_claim_appeal_by_case",
     "api_release_appeal_claim_by_case",
@@ -377,6 +378,35 @@ def create_internal_bot_service_blueprint(
                 or not valid_guild_id(args[0])
                 or not isinstance(args[1], str)
                 or args[1] not in {"en", "fr"}
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_update_numeric_settings":
+            numeric_bounds = {
+                "automod_spam_count": (1, 1000), "automod_spam_window": (1, 3600),
+                "automod_caps_ratio": (0.1, 1.0), "automod_raid_count": (2, 1000),
+                "automod_raid_window": (2, 3600), "mention_spam_threshold": (2, 100),
+                "media_flood_count": (2, 100), "media_flood_window": (2, 3600),
+                "auto_slowmode_threshold": (3, 1000), "auto_slowmode_window": (2, 3600),
+                "auto_slowmode_seconds": (1, 21600), "auto_slowmode_duration_minutes": (1, 10080),
+                "warn_mute_threshold": (1, 100), "warn_mute_minutes": (1, 40320),
+                "warn_kick_threshold": (2, 200), "min_account_age_days": (0, 365),
+                "antinuke_threshold": (2, 20), "quarantine_suspicion_days": (1, 365),
+                "quarantine_hold_minutes": (1, 1440),
+            }
+            boolean_keys = {"warn_escalation_enabled"}
+            updates = args[1] if len(args) == 2 else None
+            if (
+                len(args) != 2 or not valid_guild_id(args[0])
+                or not isinstance(updates, dict) or not updates
+                or len(updates) > len(numeric_bounds) + len(boolean_keys)
+                or not set(updates).issubset(set(numeric_bounds) | boolean_keys)
+                or any(type(value) is not bool for key, value in updates.items() if key in boolean_keys)
+                or any(
+                    (type(value) is not int if key != "automod_caps_ratio" else type(value) not in {int, float})
+                    or not numeric_bounds[key][0] <= value <= numeric_bounds[key][1]
+                    for key, value in updates.items() if key in numeric_bounds
+                )
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
