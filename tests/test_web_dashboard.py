@@ -1046,3 +1046,46 @@ def test_appeal_finalization_exception_releases_claim_and_returns_generic_503(
     assert "RuntimeError" in output
     assert "mongodb://" not in output
     assert "private-password" not in output
+
+
+@pytest.mark.parametrize("failing_operation", [
+    "dashboard_config_snapshot",
+    "dashboard_overview_snapshot",
+    "dashboard_sanction_stats_snapshot",
+    "api_audit_snapshot",
+    "api_health_snapshot",
+])
+def test_guild_page_returns_generic_503_when_overview_service_fails(dash, monkeypatch, failing_operation):
+    from web import dashboard
+
+    real_service = dashboard.get_bot_service()
+
+    class BrokenOverviewService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*_args, **_kwargs):
+                    raise RuntimeError("private dashboard transport details")
+                return fail
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenOverviewService())
+    response = dash.client.get(dash.url())
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private dashboard transport details" not in response.data
+
+
+def test_dashboard_home_returns_generic_503_when_bot_service_is_unavailable(dash, monkeypatch):
+    from web import dashboard
+
+    class BrokenBotService:
+        def available_guild_ids(self, _guild_ids):
+            raise RuntimeError("private bot transport details")
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenBotService())
+    response = dash.client.get("/dashboard")
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private bot transport details" not in response.data

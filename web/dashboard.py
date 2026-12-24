@@ -523,7 +523,11 @@ def dash_home():
     if admin_guilds is None:
         return redirect(url_for("dash_login"))
     # ne montre que les serveurs où l'utilisateur est admin ET où le bot est présent
-    bot_guild_ids = set(get_bot_service().available_guild_ids([g_["id"] for g_ in admin_guilds]))
+    try:
+        bot_guild_ids = set(get_bot_service().available_guild_ids([g_["id"] for g_ in admin_guilds]))
+    except Exception:
+        current_app.logger.warning("Dashboard server list unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     manageable = [g_ for g_ in admin_guilds if g_["id"] in bot_guild_ids]
     return render_template("dashboard_list.html", guilds=manageable, user=session.get("dash_user")
     )
@@ -533,9 +537,13 @@ def dash_home():
 @dash_login_required
 @dash_guild_admin_required
 def dash_guild_page(guild_id):
-    cfg = get_bot_service().dashboard_config_snapshot(guild_id)
-    service = get_bot_service()
-    guild = service.dashboard_overview_snapshot(guild_id, cfg.get("ticket_category_id"))
+    try:
+        service = get_bot_service()
+        cfg = service.dashboard_config_snapshot(guild_id)
+        guild = service.dashboard_overview_snapshot(guild_id, cfg.get("ticket_category_id"))
+    except Exception:
+        current_app.logger.warning("Dashboard guild overview snapshot unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     if guild is None:
         return jsonify({"error": "Bot not present on this server"}), 403
     channels_by_id = {int(channel["id"]): channel for channel in guild["text_channels"]}
@@ -613,7 +621,13 @@ def dash_guild_page(guild_id):
 
     open_tickets = guild["open_tickets"]
 
-    stats_series = get_bot_service().dashboard_sanction_stats_snapshot(guild_id, days=30)
+    try:
+        stats_series = service.dashboard_sanction_stats_snapshot(guild_id, days=30)
+        audit_entries = service.api_audit_snapshot(guild_id) if is_owner else []
+        is_locked = service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None
+    except Exception:
+        current_app.logger.warning("Dashboard guild overview details unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     has_any_activity = any(v for _, v in stats_series)
     sanction_chart = build_sparkline_svg(stats_series) if has_any_activity else ""
 
@@ -626,14 +640,14 @@ def dash_guild_page(guild_id):
         moderation_commands=MODERATION_COMMANDS,
         templates=COMMAND_TEMPLATES,
         custom_templates=cfg.get("command_templates", {}),
-        audit_entries=get_bot_service().api_audit_snapshot(guild_id) if is_owner else [],
+        audit_entries=audit_entries,
         onboarding_missing=onboarding_missing,
         open_tickets=open_tickets,
         sanction_chart=sanction_chart,
         chart_start=stats_series[0][0] if stats_series else "",
         chart_end=stats_series[-1][0] if stats_series else "",
         is_owner=is_owner,
-        is_locked=service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None,
+        is_locked=is_locked,
         user=session.get("dash_user"),
     )
 

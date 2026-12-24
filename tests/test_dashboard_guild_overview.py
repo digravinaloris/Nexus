@@ -44,6 +44,8 @@ def test_lockdown_panel_is_owner_only_and_dashboard_does_not_fetch_lock_state_fo
     dashboard = (root / "web" / "dashboard.py").read_text(encoding="utf-8")
     template = (root / "templates" / "dashboard_guild.html").read_text(encoding="utf-8")
 
-    assert 'is_locked=service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None' in dashboard
+    assert 'is_locked=service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None' not in dashboard
+    assert 'is_locked=is_locked,' in dashboard
+    assert 'is_locked = service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None' in dashboard
     assert '{% if is_owner %}\n  <div class="panel danger" style="animation-delay:.18s">' in template
     assert '    </form>\n  </div>\n  {% endif %}\n\n  <div class="panel" style="animation-delay:.205s">' in template
