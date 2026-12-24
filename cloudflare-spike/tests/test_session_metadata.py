@@ -2270,3 +2270,25 @@ class DashboardNumericSettingsContractTests(unittest.TestCase):
             with self.subTest(args=args):
                 with self.assertRaisesRegex(ValueError, "Invalid dashboard numeric settings"):
                     client._dispatch("dashboard_update_numeric_settings", args, type(None))
+
+
+class DashboardResourceSettingsContractTests(unittest.TestCase):
+    def test_worker_client_rejects_unbounded_resource_settings_arguments(self):
+        client = CloudflareFetchBotService(
+            base_url="https://bot.example.com",
+            key_id="test-key",
+            secret=b"k" * 32,
+        )
+        invalid = (
+            [],
+            ["bad", {"welcome_channel_id": 456}],
+            ["123", {}],
+            ["123", {"api_key": 456}],
+            ["123", {"welcome_channel_id": True}],
+            ["123", {"welcome_channel_id": 2**64}],
+            ["123", {"verified_role_id": "789"}],
+        )
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(ValueError, "Invalid dashboard resource settings"):
+                    client._dispatch("dashboard_update_resource_settings", args, type(None))
