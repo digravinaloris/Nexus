@@ -135,11 +135,12 @@ PRs #763–#769 add principal binding, bot-side dashboard authorization, trusted
 No deployment, Cloudflare resource creation, secret provisioning, DNS change, or production cutover was performed.
 
 
-## Security transport follow-up (2026-12-24 — after PRs #775 and #782–#784)
+## Security transport follow-up (2026-12-24 — after PRs #775, #782–#784, and #788)
 
 The previous section records the security transport state after PR #769 and is retained as historical evidence. The current `main` has since added more operation-specific Worker contracts and bot-host authorization checks.
 
 - The Worker capability allowlist now contains **53 explicitly named operations**. This is an allowlist size, not a route-coverage or behavioral-parity percentage. The maintained AST scanner intentionally uses lower-bound assertions for route-use and Worker overlap; do not infer an exact coverage ratio from the allowlist count.
+- PR #788 adds `account_google_link_status` as a read-only, signed-session-bound operation. The earlier **35-operation remaining list** above is a historical pre-expansion snapshot and still names some operations that have since been added or replaced; it must not be used as the current Worker gap list. Use the latest authorization and capability notes in this section, plus the maintained AST contract tests, for current review.
 - `dashboard_update_numeric_settings` accepts only the documented bounded numeric AutoMod/protection/quarantine settings and `warn_escalation_enabled`; it requires a signed guild-admin principal and bot-host guild availability checks. Numeric dashboard form values no longer use the generic `api_update_config` path.
 - `dashboard_update_resource_settings` accepts only the dashboard text/voice channel and role-selection keys, requires a signed guild-admin principal, and revalidates live guild channel membership, role membership/hierarchy, and distinct verification roles on the bot host. The generic `api_update_config` BotService writer has been removed.
 - `account_google_link_status` is a read-only account-settings operation bound to the signed Discord session principal. The bot host requires the requested Discord ID to equal that principal and returns only `linked`/`linked_at`; it never returns Google subject or token material. The Google OAuth start, callback, unlink, and Google-login routes remain disabled on Worker.
