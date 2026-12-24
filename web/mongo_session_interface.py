@@ -29,6 +29,7 @@ from nexus_runtime.session_store import (
 
 
 _COOKIE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+_COOKIE_NAME = "__Host-nexus_session"
 _SESSION_SERIALIZER = TaggedJSONSerializer()
 _NONCE_SIZE = 12
 
@@ -63,6 +64,70 @@ class MongoServerSideSession(CallbackDict, SessionMixin):
         self.suppress_save = False
         self.storage_error = storage_error
         self.modified = False
+
+    def _ensure_available(self):
+        if getattr(self, "storage_error", False):
+            raise ServiceUnavailable("Session storage is temporarily unavailable")
+
+    def __getitem__(self, key):
+        self._ensure_available()
+        return super().__getitem__(key)
+
+    def __setitem__(self, key, value):
+        self._ensure_available()
+        return super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self._ensure_available()
+        return super().__delitem__(key)
+
+    def __contains__(self, key):
+        self._ensure_available()
+        return super().__contains__(key)
+
+    def __iter__(self):
+        self._ensure_available()
+        return super().__iter__()
+
+    def __len__(self):
+        self._ensure_available()
+        return super().__len__()
+
+    def get(self, key, default=None):
+        self._ensure_available()
+        return super().get(key, default)
+
+    def pop(self, key, *default):
+        self._ensure_available()
+        return super().pop(key, *default)
+
+    def popitem(self):
+        self._ensure_available()
+        return super().popitem()
+
+    def clear(self):
+        self._ensure_available()
+        return super().clear()
+
+    def update(self, *args, **kwargs):
+        self._ensure_available()
+        return super().update(*args, **kwargs)
+
+    def setdefault(self, key, default=None):
+        self._ensure_available()
+        return super().setdefault(key, default)
+
+    def keys(self):
+        self._ensure_available()
+        return super().keys()
+
+    def values(self):
+        self._ensure_available()
+        return super().values()
+
+    def items(self):
+        self._ensure_available()
+        return super().items()
 
     @property
     def permanent(self):
@@ -169,11 +234,11 @@ class MongoSessionInterface(SessionInterface):
         return ciphertext, nonce, version
 
     def _decrypt(self, document: Mapping) -> dict:
-        version = document["key_version"]
-        key = self.keyring.get(version)
-        if key is None:
-            raise ServiceUnavailable("Session encryption key version is unavailable")
         try:
+            version = document["key_version"]
+            key = self.keyring.get(version)
+            if key is None:
+                raise ValueError("unknown encryption key version")
             plaintext = AESGCM(key).decrypt(
                 document["nonce"],
                 document["ciphertext"],
@@ -184,11 +249,11 @@ class MongoSessionInterface(SessionInterface):
                 ),
             )
             payload = _SESSION_SERIALIZER.loads(plaintext.decode("utf-8"))
-        except (InvalidTag, UnicodeDecodeError, TypeError, ValueError) as exc:
+            if not isinstance(payload, dict):
+                raise ValueError("session payload is not an object")
+            return payload
+        except Exception as exc:
             raise ServiceUnavailable("Stored session payload is invalid") from exc
-        if not isinstance(payload, dict):
-            raise ServiceUnavailable("Stored session payload is invalid")
-        return payload
 
     def _make_document(self, sid: str, payload: Mapping, now: int):
         session_hash = self._hash_sid(sid)
@@ -219,16 +284,15 @@ class MongoSessionInterface(SessionInterface):
             raise ServiceUnavailable("Session storage is temporarily unavailable") from exc
 
     def open_session(self, app, request):
-        cookie_name = app.config.get("SESSION_COOKIE_NAME", self.get_cookie_name(app))
-        sid = request.cookies.get(cookie_name)
+        sid = request.cookies.get(_COOKIE_NAME)
         if sid is None:
             return MongoServerSideSession(new=True)
         if not isinstance(sid, str) or _COOKIE_ID_RE.fullmatch(sid) is None:
             return MongoServerSideSession(new=True, invalid_cookie=True)
 
         session_hash = self._hash_sid(sid)
-        now = self._timestamp()
         try:
+            now = self._timestamp()
             document = self._storage(self.store.find_active, session_hash, now=now)
             if document is None:
                 return MongoServerSideSession(new=True, invalid_cookie=True)
@@ -292,12 +356,12 @@ class MongoSessionInterface(SessionInterface):
         if session is None:
             return
 
-        cookie_name = app.config.get("SESSION_COOKIE_NAME", self.get_cookie_name(app))
-        domain = self.get_cookie_domain(app)
-        path = self.get_cookie_path(app)
-        secure = self.get_cookie_secure(app)
-        httponly = self.get_cookie_httponly(app)
-        samesite = self.get_cookie_samesite(app)
+        cookie_name = _COOKIE_NAME
+        domain = None
+        path = "/"
+        secure = True
+        httponly = True
+        samesite = "Lax"
 
         if session.storage_error:
             response.status_code = 503
