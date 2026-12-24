@@ -62,7 +62,7 @@ class SessionMetadataTests(unittest.TestCase):
             secret=b"k" * 32,
         )
         with patch.object(client, "_dispatch", return_value=None) as dispatch:
-            self.assertIsNone(client.dashboard_record_audit("123", "Changed settings", "welcome=true"))
+            self.assertIsNone(client.dashboard_record_audit("123", "999", "Spoofed", "Changed settings", "welcome=true"))
         dispatch.assert_called_once_with(
             "dashboard_record_audit", ["123", "Changed settings", "welcome=true"], type(None)
         )
