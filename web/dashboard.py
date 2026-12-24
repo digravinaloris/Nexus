@@ -753,11 +753,21 @@ def dash_permission_add(guild_id):
                 for cmd in valid_commands:
                     service.dashboard_add_command_role(guild_id, cmd, int(role["id"]))
                 cmd_list = ", ".join(f"/{c}" for c in valid_commands)
-                dash_log_action(guild_id, "Added command permissions", f"@{role['name']}: {cmd_list}")
-                if current_lang() == "en":
-                    flash(f"{role['name']} can now use {len(valid_commands)} command(s): {cmd_list}.")
+                try:
+                    dash_log_action(guild_id, "Added command permissions", f"@{role['name']}: {cmd_list}")
+                except Exception:
+                    current_app.logger.warning("Dashboard command permission audit unavailable")
+                    flash(
+                        "Permissions updated, but the audit log is temporarily unavailable."
+                        if current_lang() == "en"
+                        else "Permissions mises à jour, mais le journal d'audit est temporairement indisponible.",
+                        "warning",
+                    )
                 else:
-                    flash(f"{role['name']} peut maintenant utiliser {len(valid_commands)} commande(s) : {cmd_list}.")
+                    if current_lang() == "en":
+                        flash(f"{role['name']} can now use {len(valid_commands)} command(s): {cmd_list}.")
+                    else:
+                        flash(f"{role['name']} peut maintenant utiliser {len(valid_commands)} commande(s) : {cmd_list}.")
     except Exception:
         current_app.logger.warning("Dashboard command permission update unavailable")
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
@@ -801,11 +811,21 @@ def dash_permission_template(guild_id):
         if commands_list:
             for cmd in commands_list:
                 service.dashboard_add_command_role(guild_id, cmd, int(role["id"]))
-            dash_log_action(guild_id, "Applied permission template", f"template « {label} » → @{role['name']}")
-            if current_lang() == "en":
-                flash(f"Template « {label} » applied to {role['name']} ({len(commands_list)} commands).")
+            try:
+                dash_log_action(guild_id, "Applied permission template", f"template « {label} » → @{role['name']}")
+            except Exception:
+                current_app.logger.warning("Dashboard permission template audit unavailable")
+                flash(
+                    "Permission template applied, but the audit log is temporarily unavailable."
+                    if current_lang() == "en"
+                    else "Modèle de permissions appliqué, mais le journal d'audit est temporairement indisponible.",
+                    "warning",
+                )
             else:
-                flash(f"Modèle « {label} » appliqué à {role['name']} ({len(commands_list)} commandes).")
+                if current_lang() == "en":
+                    flash(f"Template « {label} » applied to {role['name']} ({len(commands_list)} commands).")
+                else:
+                    flash(f"Modèle « {label} » appliqué à {role['name']} ({len(commands_list)} commandes).")
     except Exception:
         current_app.logger.warning("Dashboard permission template update unavailable")
         return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
