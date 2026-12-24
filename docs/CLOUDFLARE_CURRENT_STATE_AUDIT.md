@@ -70,9 +70,9 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 
 ## Recommended implementation order
 
-1. **Keep the route-to-service inventory current.** The 2026-12-16 inventory is complete for `main` at `782ef67a117ba14a3f37a57d805833dced5ea11c`: five registered route modules and 49 unique route-used BotService operations. Refresh it when the registered route surface changes.
+1. **Keep the route-to-service inventory current.** The latest inventory refresh is recorded in [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md) and was verified again after PR #761 on 2026-12-24: six registered route modules and 60 unique route-used BotService operations. The Worker Fetch client and explicit allowlist cover 25/60 names; 35 remain outside that boundary. These are name-level counts, not behavioral parity.
 2. **Validate the opt-in MongoDB server-side session backend in staging.** PRs #753–#756 and #758–#759 implement the store, encrypted Flask interface, opt-in runtime wiring, Discord OAuth integration coverage, Google-link integration coverage, and an exact-host OAuth transport regression. The default runtime remains unchanged. Provision a dedicated 32-byte AES key through the staging secret manager, validate login/logout, concurrency, outage/reconnect, restart, key rotation, and rollback, then make a separate activation decision. Do not deploy or enable it as part of migration preparation.
-3. **Close remaining route-service gaps with operation-specific contracts.** The bounded `public_submit_appeal` contract was implemented in PR #745 and is included in the Worker capability allowlist. The 2026-12-23 inventory still records 36 route-used operations outside that allowlist. Do not bulk-forward them; choose one narrow operation at a time and review identity binding, bot-side authorization, DTO shape, replay/idempotency, rate limits, audit behavior, and failure semantics.
+3. **Close remaining route-service gaps with operation-specific contracts.** The bounded `public_submit_appeal` contract from PR #745 and the bounded `api_record_audit` write from PR #761 are included in the Worker capability allowlist. The post-PR #761 inventory records 35 route-used operations outside that allowlist. Do not bulk-forward them; choose one narrow operation at a time and review identity binding, bot-side authorization, DTO shape, replay/idempotency, rate limits, audit behavior, and failure semantics.
 4. **Separate web and bot runtime configuration.** Add a separately testable Worker app entry point and explicit dependency allowlist without changing the existing Render startup path.
 5. **Prove parity for supported routes and assets.** Validate OAuth, dashboard permissions/actions, appeals, verification, and GitHub webhook behavior; inventory templates, assets, cache rules, redirects, and dependency compatibility. PR #624 deliberately removed mobile REST and calendar features, so neither is part of current migration parity.
 6. **Complete release readiness.** Document bindings/environment variables, secrets rotation, migrations/backups, monitoring, rollback, and operator steps. Request separate approval before any Cloudflare resource creation or production cutover.
@@ -180,3 +180,17 @@ The session implementation status has changed since the 2026-12-22 checkpoint ab
 The current implementation gate is therefore **real staging validation and an explicit activation decision**, not another implementation of the same session primitives. Follow `docs/MONGODB_SESSION_BACKEND.md` for the required environment variables, key provisioning, rotation, and rollout checks. Keep the AES key in a secret manager; do not commit it or share it in chat.
 
 The route-to-service inventory was also refreshed by PR #746 and now records 60 route-used BotService operations, with 24 name-level overlaps in the Worker Fetch client/allowlist at its 2026-12-23 checkpoint. The bounded `public_submit_appeal` operation is included in that Worker surface. This remains a method-name inventory, not behavioral parity or production readiness; the Worker remains default-deny and isolated.
+
+
+## Cloudflare transport checkpoint (2026-12-24 — after PR #761)
+
+The latest route/service inventory and transport boundary were rechecked on `main` after PR #760 and PR #761:
+
+- PR #760 refreshed the Cloudflare audit inventory; PR #761 added the explicit, bounded `api_record_audit` operation to the Signed HTTP and Cloudflare Fetch clients and the Worker capability allowlist.
+- The current inventory records 60 unique route-used BotService operation names. The Worker Fetch client and allowlist cover 25/60; 35 route-used operations remain outside the Worker boundary.
+- The Worker remains isolated and default-deny for application routes. Matching method names do not prove session binding, guild authorization, DTO/side-effect parity, or production readiness.
+- PR #761 was merged after all workflow jobs passed on its exact head SHA. Its feature branch was deleted after verifying it pointed to the merged head.
+- `main` is at merge commit `a8af6a684a3dbda75669b8c7cbc189d0a6d76c2b`. There were no open pull requests at the completion of this checkpoint.
+- No deployment, Cloudflare resource creation, secret provisioning, DNS change, OAuth redirect change, or traffic cutover was performed.
+
+The remaining transport work must continue one operation at a time. In particular, do not expose dashboard mutations, Google-account state, verification challenges, or public kill-switch operations until the Worker request is cryptographically bound to the authenticated user and the bot host independently enforces the relevant guild/user authorization. The MongoDB session backend also remains opt-in and requires real staging validation before any activation decision.
