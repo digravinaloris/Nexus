@@ -652,6 +652,25 @@ def test_settings_save_returns_generic_503_when_service_fails(
     assert b"private settings save transport details" not in response.data
 
 
+def test_settings_save_succeeds_when_audit_service_fails(dash, monkeypatch):
+    from web import dashboard
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard, "dash_log_action", fail_audit)
+    response = dash.client.post(
+        dash.url("/settings/automod"),
+        data={"automod_spam_count": "24"},
+    )
+
+    assert response.status_code == 302
+    assert dash.cfg()["automod_spam_count"] == 24
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
+
+
 def test_settings_async_save_returns_json_without_following_redirect(dash):
     headers = {"X-Nexus-Async": "1", "Accept": "application/json"}
     response = dash.client.post(
