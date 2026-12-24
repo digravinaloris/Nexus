@@ -38,36 +38,62 @@ def _message(title, message, status=200):
     return _page("verify_message.html", status, title=title, message=message)
 
 
-def _form(doc, status=200, error=None):
+def _form(doc, status=200, error=None, service=None):
     site, _, _ = _turnstile_settings()
-    return _page("verify.html", status, site_key=site, error=error,
-                 guild_name=get_bot_service().guild_name(doc["guild_id"]),
-                 attempts_left=doc.get("attempts_left", max(0, doc.get("max_attempts", MAX_ATTEMPTS) - doc.get("attempts", 0))))
+    service = get_bot_service() if service is None else service
+    return _page(
+        "verify.html",
+        status,
+        site_key=site,
+        error=error,
+        guild_name=service.guild_name(doc["guild_id"]),
+        attempts_left=doc.get(
+            "attempts_left",
+            max(0, doc.get("max_attempts", MAX_ATTEMPTS) - doc.get("attempts", 0)),
+        ),
+    )
+
+
+def _service_unavailable():
+    current_app.logger.warning("Public verification service unavailable")
+    return _message(
+        "Verification unavailable",
+        "The verification service is temporarily unavailable. Please try again.",
+        503,
+    )
 
 
 @routes.route("/verify/<token>", methods=["GET"])
 def verify_page(token):
     if not _turnstile_is_configured():
         return _message("Verification unavailable", "Web verification isn't enabled on this bot.", 503)
-    doc = get_bot_service().verify_challenge_form_snapshot(token)
-    if doc is None:
-        return _message("Link expired", "This verification link is invalid, expired or already used. "
-                                        "Go back to Discord and click the Verify button again.", 410)
-    return _form(doc)
+    try:
+        service = get_bot_service()
+        doc = service.verify_challenge_form_snapshot(token)
+        if doc is None:
+            return _message("Link expired", "This verification link is invalid, expired or already used. "
+                                            "Go back to Discord and click the Verify button again.", 410)
+        return _form(doc, service=service)
+    except Exception:
+        return _service_unavailable()
 
 
 @routes.route("/verify/<token>", methods=["POST"])
 def verify_submit(token):
     if not _turnstile_is_configured():
         return _message("Verification unavailable", "Web verification isn't enabled on this bot.", 503)
-    doc = get_bot_service().verify_challenge_form_snapshot(token)
-    if doc is None:
-        return _message("Link expired", "This verification link is invalid, expired or already used. "
-                                        "Go back to Discord and click the Verify button again.", 410)
+    try:
+        service = get_bot_service()
+        doc = service.verify_challenge_form_snapshot(token)
+        if doc is None:
+            return _message("Link expired", "This verification link is invalid, expired or already used. "
+                                            "Go back to Discord and click the Verify button again.", 410)
+    except Exception:
+        return _service_unavailable()
 
     response_token = request.form.get("cf-turnstile-response", "").strip()
     if not response_token:
-        return _form(doc, 400, "Please complete the check before continuing.")
+        return _form(doc, 400, "Please complete the check before continuing.", service=service)
 
     _, secret, _ = _turnstile_settings()
     ok, reason = check_turnstile(
@@ -78,13 +104,16 @@ def verify_submit(token):
     )
     if not ok:
         if reason == "service_unavailable":
-            return _form(doc, 503, "The verification service is unreachable. Please try again in a moment.")
-        get_bot_service().verify_record_failed_attempt(token)
-        updated = get_bot_service().verify_challenge_form_snapshot(token)
+            return _form(doc, 503, "The verification service is unreachable. Please try again in a moment.", service=service)
+        try:
+            service.verify_record_failed_attempt(token)
+            updated = service.verify_challenge_form_snapshot(token)
+        except Exception:
+            return _service_unavailable()
         if updated is None:
             return _message("Too many attempts", "This link has been disabled. Go back to Discord and click "
                                                  "the Verify button again.", 410)
-        return _form(updated, 400, "The check failed. Please try again.")
+        return _form(updated, 400, "The check failed. Please try again.", service=service)
 
     try:
         result = get_bot_service().verify_complete(token)
