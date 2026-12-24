@@ -60,7 +60,7 @@ def test_verification_uses_token_bound_form_and_completion(monkeypatch):
         data={"cf-turnstile-response": "valid-turnstile-token"},
     )
     assert response.status_code == 200
-    assert "You're verified" in response.get_data(as_text=True)
+    assert "You&#39;re verified" in response.get_data(as_text=True)
 
 
 def test_failed_turnstile_check_counts_attempt_and_refreshes_safe_snapshot(monkeypatch):
