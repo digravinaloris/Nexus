@@ -758,6 +758,28 @@ class InProcessBotService(BotService):
         self._validate_dashboard_command_role_args(guild_id, command, role_id)
         remove_command_role(guild_id, command, role_id)
 
+    def dashboard_set_automod_exempt_roles(self, guild_id: str, role_ids: List[int]) -> None:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or not isinstance(role_ids, list)
+            or len(role_ids) > 500
+            or any(type(role_id) is not int or not 0 < role_id <= (2**64 - 1) for role_id in role_ids)
+            or len(set(role_ids)) != len(role_ids)
+        ):
+            raise ValueError("Invalid AutoMod exemption role arguments")
+        bot = core.bot
+        if bot is None or not bot.is_ready():
+            raise RuntimeError("Discord bot is unavailable")
+        guild = bot.get_guild(int(guild_id))
+        if guild is None:
+            raise RuntimeError("Discord guild is unavailable")
+        guild_role_ids = {role.id for role in guild.roles}
+        if any(role_id not in guild_role_ids for role_id in role_ids):
+            raise ValueError("AutoMod exemption role does not belong to this guild")
+        update_config_fields(guild_id, {"allowed_roles": list(role_ids)})
+
     def dashboard_sanction_stats_snapshot(self, guild_id: str, days: int = 30) -> List[object]:
         return get_sanction_stats(guild_id, days=days)
 

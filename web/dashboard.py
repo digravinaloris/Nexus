@@ -571,9 +571,13 @@ def dash_automod(guild_id):
         return jsonify({"error": "Bot not present on this server"}), 403
     submitted = request.form.getlist("allowed_roles")
     valid_role_ids = {int(role["id"]) for role in roles}
-    # ne garde que des ids qui correspondent à de vrais rôles de CE serveur
-    clean = [int(rid) for rid in submitted if rid.isdigit() and int(rid) in valid_role_ids]
-    get_bot_service().api_update_config(guild_id, {"allowed_roles": clean})
+    # Keep only real roles from this guild and collapse duplicate form values.
+    clean = list(dict.fromkeys(
+        int(role_id) for role_id in submitted
+        if isinstance(role_id, str) and role_id.isascii()
+        and role_id.isdecimal() and int(role_id) in valid_role_ids
+    ))
+    get_bot_service().dashboard_set_automod_exempt_roles(guild_id, clean)
     role_names = ", ".join(f"@{role['name']}" for role in roles if int(role["id"]) in clean) or "none"
     dash_log_action(guild_id, "Updated anti-raid exemptions", f"exempt roles: {role_names}")
     flash("Anti-raid exemptions updated." if current_lang() == "en" else "Exemptions anti-raid mises à jour.")
