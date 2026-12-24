@@ -55,6 +55,7 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "dashboard_update_numeric_settings",
     "dashboard_update_resource_settings",
     "account_google_link_status",
+    "account_google_link_status",
     "dashboard_audit_export_records",
     "dashboard_overview_snapshot",
     "dashboard_sanction_stats_snapshot",
