@@ -82,6 +82,27 @@ class MongoNonceStore:
         return True
 
 
+_ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
+    "dashboard_config_snapshot",
+    "dashboard_overview_snapshot",
+    "dashboard_presence_ping",
+    "dashboard_presence_viewers",
+    "dashboard_roles_snapshot",
+    "dashboard_sanction_stats_snapshot",
+    "dashboard_sanction_types_snapshot",
+    "dashboard_settings_snapshot",
+    "dashboard_submitted_appeals_snapshot",
+    "api_member_warnings",
+    "api_warnlist_snapshot",
+    "api_sanction_cases_snapshot",
+})
+
+_OWNER_REQUIRED_GUILD_OPERATIONS = frozenset({
+    "dashboard_audit_export_records",
+    "api_audit_snapshot",
+})
+
+
 def create_internal_bot_service_blueprint(
     *,
     service,
@@ -393,6 +414,40 @@ def create_internal_bot_service_blueprint(
         operation, operation_args = operation_entry
         if not callable(operation):
             return jsonify({"error": "unsupported internal operation"}), 403
+
+        # The Worker route checks are defense in depth, not the authorization
+        # authority. Re-check dashboard permissions against the bot's own
+        # Discord cache using only the signed session principal.
+        required_level = None
+        if method_name in _ADMIN_REQUIRED_GUILD_OPERATIONS:
+            required_level = "admin"
+        elif method_name in _OWNER_REQUIRED_GUILD_OPERATIONS:
+            required_level = "owner"
+        elif method_name == "api_health_snapshot" and len(args) == 1:
+            required_level = "owner"
+
+        if required_level is not None:
+            if principal is None:
+                return jsonify({"error": "authenticated principal required"}), 403
+            try:
+                checker = getattr(
+                    service,
+                    "is_guild_owner" if required_level == "owner" else "is_guild_admin",
+                    None,
+                )
+                if not callable(checker):
+                    return jsonify({"error": "internal service unavailable"}), 503
+                authorized = checker(args[0], principal["user_id"])
+            except Exception:
+                return jsonify({"error": "internal service unavailable"}), 503
+            if type(authorized) is not bool:
+                return jsonify({"error": "internal service unavailable"}), 503
+            if not authorized:
+                return jsonify({"error": "forbidden"}), 403
+
+        if method_name == "dashboard_presence_ping":
+            if principal is None or args[1] != principal["user_id"]:
+                return jsonify({"error": "authenticated principal required"}), 403
 
         try:
             consumed = nonce_store.consume(
