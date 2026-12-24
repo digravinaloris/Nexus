@@ -80,6 +80,9 @@ class FakeBotService:
     def dashboard_set_automod_exempt_roles(self, guild_id, role_ids):
         self.calls.append(("dashboard_set_automod_exempt_roles", guild_id, role_ids))
 
+    def dashboard_set_feature_toggles(self, guild_id, updates):
+        self.calls.append(("dashboard_set_feature_toggles", guild_id, updates))
+
     def dashboard_presence_ping(self, guild_id, user_id, name):
         self.calls.append(("dashboard_presence_ping", guild_id, user_id, name))
         return None
@@ -263,6 +266,54 @@ def test_signed_dispatch_rejects_invalid_guild_owner_arguments(args):
         "method": "is_guild_owner", "args": args, "kwargs": {},
         "principal": {"type": "discord_user", "user_id": "42"},
     })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_sets_feature_toggles_only_for_signed_admin():
+    client, service = _client()
+    updates = {"antinuke_enabled": True, "remindme_enabled": False}
+    body = _request_body({
+        "method": "dashboard_set_feature_toggles",
+        "args": ["123", updates],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == [("dashboard_set_feature_toggles", "123", updates)]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["bad", {"antinuke_enabled": True}], ["123", {}], ["123", []],
+    ["123", {"api_key": True}], ["123", {"antinuke_enabled": 1}],
+    ["123", {"antinuke_enabled": True, "unknown": False}],
+])
+def test_signed_dispatch_rejects_invalid_feature_toggle_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_feature_toggles",
+        "args": args,
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_feature_toggle_write_without_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_set_feature_toggles",
+        "args": ["123", {"antinuke_enabled": True}],
+        "kwargs": {},
+    }, include_principal=False)
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
     assert service.calls == []
