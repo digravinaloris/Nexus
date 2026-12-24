@@ -425,8 +425,8 @@ class CloudflareFetchBotService:
             not isinstance(principal, dict)
             or set(principal) != {"type", "user_id"}
             or principal.get("type") != "discord_user"
-            or not valid_id(principal.get("user_id"))
-            or not 0 < int(principal["user_id"]) <= (2**64 - 1)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", principal.get("user_id")) is None
+            or int(principal["user_id"]) > (2**64 - 1)
         ):
             raise CloudflareBotServiceError("Worker session principal is invalid")
         if method in {"is_guild_owner", "is_guild_admin"} and principal is None:
