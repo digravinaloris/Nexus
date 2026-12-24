@@ -55,11 +55,10 @@ def _db():
     return _worker_env().DB
 
 
-def _session_key(version: int, worker_env=None) -> bytes:
-    # Startup validation runs before Flask has a request context, so use the
-    # Worker bindings captured by the lazy WSGI builder when provided.
-    env = _worker_env() if worker_env is None else worker_env
-    raw = _string_setting(env, f"NEXUS_SESSION_ENCRYPTION_KEY_V{version}")
+def _session_key(version: int, worker_env) -> bytes:
+    # Session keys always come from the Worker bindings captured by the lazy
+    # WSGI builder; never resolve request-local proxies during app startup.
+    raw = _string_setting(worker_env, f"NEXUS_SESSION_ENCRYPTION_KEY_V{version}")
     try:
         key = bytes.fromhex(raw)
     except ValueError as exc:
@@ -162,10 +161,13 @@ class _LazyFlaskWSGI:
         if not active_key_version.isascii() or not active_key_version.isdecimal():
             raise RuntimeError("Nexus session active key version is invalid")
 
+        def get_session_key(version):
+            return _session_key(version, worker_env)
+
         session_interface = D1SessionInterface(
             db_getter=_db,
             awaiter=run_sync,
-            key_getter=lambda version, env=worker_env: _session_key(version, env),
+            key_getter=get_session_key,
             active_key_version=int(active_key_version),
         )
         # Validate the active key before serving the Flask app. Otherwise a
