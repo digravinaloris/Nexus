@@ -263,6 +263,16 @@ class CloudflareFetchBotService:
                 raise ValueError("Invalid public appeal submission timestamp") from exc
             if stamp.tzinfo is None or stamp.utcoffset() != datetime.timedelta(0):
                 raise ValueError("Invalid public appeal submission timestamp")
+        elif method == "verify_complete":
+            if (
+                expected_type != (dict, type(None))
+                or len(args) != 1
+                or not isinstance(args[0], str)
+                or not args[0].isascii()
+                or not 1 <= len(args[0]) <= 256
+                or any(ord(char) < 0x21 or ord(char) > 0x7e for char in args[0])
+            ):
+                raise ValueError("Invalid verification completion arguments")
         elif method == "verify_challenge_form_snapshot":
             if (
                 expected_type != (dict, type(None))
@@ -542,6 +552,21 @@ class CloudflareFetchBotService:
             or not 1 <= len(result["uptime"]) <= 128
         ):
             raise CloudflareBotServiceError("Internal BotService returned an invalid public status snapshot")
+        if method == "verify_complete" and result is not None and (
+            not isinstance(result, dict)
+            or set(result) != {"granted", "error"}
+            or type(result.get("granted")) is not bool
+            or (
+                result.get("error") is not None
+                and (
+                    not isinstance(result.get("error"), str)
+                    or not 1 <= len(result["error"]) <= 500
+                )
+            )
+            or (result.get("granted") is True and result.get("error") is not None)
+            or (result.get("granted") is False and result.get("error") is None)
+        ):
+            raise CloudflareBotServiceError("Internal BotService returned an invalid verification completion result")
         if method == "verify_challenge_form_snapshot" and result is not None and (
             not isinstance(result, dict)
             or set(result) != {"guild_id", "attempts_left"}
@@ -1292,6 +1317,15 @@ class CloudflareFetchBotService:
         ):
             raise CloudflareBotServiceError("BotService returned an invalid appeal submission result")
         return result
+
+    def verify_complete(self, token: str) -> dict | None:
+        if (
+            not isinstance(token, str) or not token.isascii()
+            or not 1 <= len(token) <= 256
+            or any(ord(char) < 0x21 or ord(char) > 0x7e for char in token)
+        ):
+            raise ValueError("Invalid verification completion token")
+        return self._dispatch("verify_complete", [token], (dict, type(None)))
 
     def verify_challenge_form_snapshot(self, token: str) -> dict | None:
         if (
