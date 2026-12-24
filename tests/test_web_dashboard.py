@@ -580,6 +580,26 @@ def test_template_marketplace_lists_public_only(dash):
     assert "My preset" in text and "SecretPreset" not in text
 
 
+@pytest.mark.parametrize("failing_operation", ["dashboard_settings_snapshot", "dashboard_template_snapshot"])
+def test_template_import_returns_generic_503_when_snapshot_fails(dash, monkeypatch, failing_operation):
+    import web.dashboard as dashboard_module
+
+    class BrokenImportService:
+        def __getattr__(self, name):
+            if name == failing_operation:
+                def fail(*args, **kwargs):
+                    raise RuntimeError("private template import transport details")
+                return fail
+            raise AssertionError(f"Unexpected BotService operation: {name}")
+
+    monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: BrokenImportService())
+    response = dash.client.get(dash.url("/templates/import/abc12345"))
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private template import transport details" not in response.data
+
+
 def test_template_import_unknown_get_and_apply(dash):
     resp = dash.client.get(dash.url("/templates/import/nope"))
     assert resp.status_code == 302 and resp.headers["Location"].endswith(f"/dashboard/{GID}/templates")
