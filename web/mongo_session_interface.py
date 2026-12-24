@@ -47,6 +47,7 @@ class MongoServerSideSession(CallbackDict, SessionMixin):
         idle_expires_at=None,
         new=False,
         invalid_cookie=False,
+        storage_error=False,
     ):
         def on_update(_self):
             _self.modified = True
@@ -60,6 +61,7 @@ class MongoServerSideSession(CallbackDict, SessionMixin):
         self.new = new
         self.invalid_cookie = invalid_cookie
         self.suppress_save = False
+        self.storage_error = storage_error
         self.modified = False
 
     @property
@@ -226,10 +228,15 @@ class MongoSessionInterface(SessionInterface):
 
         session_hash = self._hash_sid(sid)
         now = self._timestamp()
-        document = self._storage(self.store.find_active, session_hash, now=now)
-        if document is None:
-            return MongoServerSideSession(new=True, invalid_cookie=True)
-        payload = self._decrypt(document)
+        try:
+            document = self._storage(self.store.find_active, session_hash, now=now)
+            if document is None:
+                return MongoServerSideSession(new=True, invalid_cookie=True)
+            payload = self._decrypt(document)
+        except ServiceUnavailable:
+            # Do not raise while Flask is pushing the request context: Flask
+            # would have no session object to save while finalizing the 503.
+            return MongoServerSideSession(new=True, storage_error=True)
         return MongoServerSideSession(
             payload,
             sid=sid,
@@ -291,6 +298,12 @@ class MongoSessionInterface(SessionInterface):
         secure = self.get_cookie_secure(app)
         httponly = self.get_cookie_httponly(app)
         samesite = self.get_cookie_samesite(app)
+
+        if session.storage_error:
+            response.status_code = 503
+            response.set_data("Session storage is temporarily unavailable")
+            response.content_type = "text/plain; charset=utf-8"
+            return
 
         if session.suppress_save:
             # A competing OAuth callback may already have consumed this state.
