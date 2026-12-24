@@ -1328,3 +1328,46 @@ def test_permission_remove_keeps_change_when_audit_recording_fails(dash, monkeyp
     messages = [message for _, message in flashes(dash.client)]
     assert any("audit log is temporarily unavailable" in message for message in messages)
     assert all("private audit transport details" not in message for message in messages)
+
+
+
+def test_permission_add_keeps_changes_when_audit_recording_fails(dash, monkeypatch):
+    from web import dashboard
+
+    command = list(dash.nexus.MODERATION_COMMANDS)[0]
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard, "dash_log_action", fail_audit)
+    response = dash.client.post(
+        dash.url("/permissions/add"),
+        data={"commands": [command], "role_id": "9"},
+    )
+
+    assert response.status_code == 302
+    assert dash.cfg()["command_roles"][command] == [9]
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
+
+
+def test_permission_template_keeps_changes_when_audit_recording_fails(dash, monkeypatch):
+    from web import dashboard
+
+    template_id, template = next(iter(dash.nexus.COMMAND_TEMPLATES.items()))
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit transport details")
+
+    monkeypatch.setattr(dashboard, "dash_log_action", fail_audit)
+    response = dash.client.post(
+        dash.url("/permissions/template"),
+        data={"template_id": f"builtin:{template_id}", "role_id": "10"},
+    )
+
+    assert response.status_code == 302
+    assert all(10 in dash.cfg()["command_roles"][command] for command in template["commands"])
+    messages = [message for _, message in flashes(dash.client)]
+    assert any("audit log is temporarily unavailable" in message for message in messages)
+    assert all("private audit transport details" not in message for message in messages)
