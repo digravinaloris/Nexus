@@ -45,8 +45,5 @@ def test_lockdown_panel_is_owner_only_and_dashboard_does_not_fetch_lock_state_fo
     template = (root / "templates" / "dashboard_guild.html").read_text(encoding="utf-8")
 
     assert 'is_locked=service.api_health_snapshot(guild_id).get("locked", False) if is_owner else None' in dashboard
-    lock_panel = template.index('<div class="panel danger" style="animation-delay:.18s">')
-    owner_guard = template.rfind("{% if is_owner %}", 0, lock_panel)
-    panel_end = template.index("{% endif %}", lock_panel)
-    assert owner_guard != -1
-    assert panel_end > lock_panel
+    assert '{% if is_owner %}\n  <div class="panel danger" style="animation-delay:.18s">' in template
+    assert '    </form>\n  </div>\n  {% endif %}\n\n  <div class="panel" style="animation-delay:.205s">' in template
