@@ -274,6 +274,12 @@ class CloudflareFetchBotService:
                 or args[1] not in {"en", "fr"}
             ):
                 raise ValueError("Invalid dashboard language arguments")
+        elif method == "account_google_link_status":
+            if (
+                expected_type is not dict or len(args) != 1
+                or not valid_id(args[0]) or not 0 < int(args[0]) <= (2**64 - 1)
+            ):
+                raise ValueError("Invalid Google link status arguments")
         elif method == "dashboard_update_resource_settings":
             allowed_keys = {
                 "welcome_channel_id", "appeal_channel_id", "boost_channel_id",
@@ -1199,6 +1205,28 @@ class CloudflareFetchBotService:
                 or len(json.dumps(result, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 60 * 1024
             ):
                 raise CloudflareBotServiceError("Internal BotService returned invalid dashboard roles")
+        if method == "account_google_link_status":
+            if (
+                not isinstance(result, dict)
+                or set(result) != {"linked", "linked_at"}
+                or type(result.get("linked")) is not bool
+                or (result.get("linked") is False and result.get("linked_at") is not None)
+                or (
+                    result.get("linked_at") is not None
+                    and (
+                        not isinstance(result["linked_at"], str)
+                        or not 1 <= len(result["linked_at"]) <= 64
+                    )
+                )
+            ):
+                raise CloudflareBotServiceError("Internal BotService returned invalid Google link status")
+            if result["linked_at"] is not None:
+                try:
+                    stamp = datetime.datetime.fromisoformat(result["linked_at"].replace("Z", "+00:00"))
+                except ValueError as exc:
+                    raise CloudflareBotServiceError("Internal BotService returned invalid Google link status") from exc
+                if stamp.tzinfo is None or stamp.utcoffset() != datetime.timedelta(0):
+                    raise CloudflareBotServiceError("Internal BotService returned invalid Google link status")
         if method == "dashboard_settings_snapshot" and result is not None:
             def valid_setting_item(item):
                 return (
@@ -1580,6 +1608,9 @@ class CloudflareFetchBotService:
 
     def dashboard_set_feature_toggles(self, guild_id: str, updates: dict[str, bool]) -> None:
         return self._dispatch("dashboard_set_feature_toggles", [guild_id, updates], type(None))
+
+    def account_google_link_status(self, discord_user_id: str) -> dict:
+        return self._dispatch("account_google_link_status", [discord_user_id], dict)
 
     def dashboard_update_numeric_settings(self, guild_id: str, updates: dict[str, object]) -> None:
         return self._dispatch("dashboard_update_numeric_settings", [guild_id, updates], type(None))
