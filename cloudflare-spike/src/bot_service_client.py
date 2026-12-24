@@ -264,6 +264,16 @@ class CloudflareFetchBotService:
                 or not 0 < args[1] <= (2**64 - 1)
             ):
                 raise ValueError("Invalid dashboard logs channel arguments")
+        elif method == "dashboard_set_language":
+            if (
+                expected_type is not type(None)
+                or len(args) != 2
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(args[1], str)
+                or args[1] not in {"en", "fr"}
+            ):
+                raise ValueError("Invalid dashboard language arguments")
         elif method == "dashboard_set_autorole":
             if (
                 expected_type is not type(None)
