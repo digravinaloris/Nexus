@@ -329,20 +329,25 @@ class MongoSessionInterface(SessionInterface):
         ciphertext, nonce, version = self._encrypt(
             session, session_hash, session.expires_at
         )
-        next_revision = self._storage(
-            self.store.compare_and_swap,
-            session_hash,
-            expected_revision=session.revision,
-            expected_idle_expires_at=session.idle_expires_at,
-            updates={
-                "ciphertext": ciphertext,
-                "nonce": nonce,
-                "key_version": version,
-                "idle_expires_at": idle_expires_at,
-                "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
-            },
-            now=now,
-        )
+        try:
+            next_revision = self._storage(
+                self.store.compare_and_swap,
+                session_hash,
+                expected_revision=session.revision,
+                expected_idle_expires_at=session.idle_expires_at,
+                updates={
+                    "ciphertext": ciphertext,
+                    "nonce": nonce,
+                    "key_version": version,
+                    "idle_expires_at": idle_expires_at,
+                    "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
+                },
+                now=now,
+            )
+        except ServiceUnavailable:
+            session.suppress_save = True
+            session.modified = False
+            raise
         if next_revision is None:
             raise ServiceUnavailable("Session changed concurrently; please sign in again")
         session.revision = next_revision
@@ -375,11 +380,17 @@ class MongoSessionInterface(SessionInterface):
 
         if not session:
             if session.sid:
-                self._storage(
-                    self.store.revoke,
-                    self._hash_sid(session.sid),
-                    now=self._timestamp(),
-                )
+                try:
+                    self._storage(
+                        self.store.revoke,
+                        self._hash_sid(session.sid),
+                        now=self._timestamp(),
+                    )
+                except ServiceUnavailable:
+                    response.status_code = 503
+                    response.set_data("Session storage is temporarily unavailable")
+                    response.content_type = "text/plain; charset=utf-8"
+                    return
             if session.sid or session.invalid_cookie:
                 response.delete_cookie(
                     cookie_name,
@@ -391,13 +402,19 @@ class MongoSessionInterface(SessionInterface):
                 )
             return
 
-        now = self._timestamp()
-        if session.sid is None or session.new:
-            self._persist_new(session, now)
-        else:
-            # Permanent sessions are refreshed on every response, giving the
-            # idle timeout sliding semantics while preserving absolute expiry.
-            self._refresh_existing(session, now)
+        try:
+            now = self._timestamp()
+            if session.sid is None or session.new:
+                self._persist_new(session, now)
+            else:
+                # Permanent sessions are refreshed on every response, giving the
+                # idle timeout sliding semantics while preserving absolute expiry.
+                self._refresh_existing(session, now)
+        except ServiceUnavailable:
+            response.status_code = 503
+            response.set_data("Session storage is temporarily unavailable")
+            response.content_type = "text/plain; charset=utf-8"
+            return
 
         max_age = max(0, min(session.idle_expires_at, session.expires_at) - now)
         response.set_cookie(
@@ -456,36 +473,46 @@ class MongoSessionInterface(SessionInterface):
 
     def rotate_session(self, session):
         """Revoke the old opaque ID before inserting a fresh authenticated ID."""
-        now = self._timestamp()
-        old_sid = session.sid
-        payload = dict(session)
-        if old_sid:
-            revoked = self._storage(
-                self.store.revoke,
-                self._hash_sid(old_sid),
-                now=now,
-                expected_revision=session.revision,
-            )
-            if not revoked:
-                raise SessionConflict("session changed before rotation")
-        new_sid = self._new_sid()
-        session.sid = new_sid
-        session.new = True
-        session.revision = 0
-        session.created_at = None
-        session.expires_at = None
-        session.idle_expires_at = None
-        session.clear()
-        session.update(payload)
-        session.modified = True
-        self._persist_new(session, now)
+        session.suppress_save = True
+        try:
+            now = self._timestamp()
+            old_sid = session.sid
+            payload = dict(session)
+            if old_sid:
+                revoked = self._storage(
+                    self.store.revoke,
+                    self._hash_sid(old_sid),
+                    now=now,
+                    expected_revision=session.revision,
+                )
+                if not revoked:
+                    raise SessionConflict("session changed before rotation")
+            new_sid = self._new_sid()
+            session.sid = new_sid
+            session.new = True
+            session.revision = 0
+            session.created_at = None
+            session.expires_at = None
+            session.idle_expires_at = None
+            session.clear()
+            session.update(payload)
+            session.modified = True
+            self._persist_new(session, now)
+        except Exception:
+            session.suppress_save = True
+            raise
+        session.suppress_save = False
 
     def revoke_session(self, session):
         """Invalidate the current opaque ID at the storage layer."""
         if not session.sid:
             return False
-        return self._storage(
-            self.store.revoke,
-            self._hash_sid(session.sid),
-            now=self._timestamp(),
-        )
+        try:
+            return self._storage(
+                self.store.revoke,
+                self._hash_sid(session.sid),
+                now=self._timestamp(),
+            )
+        except ServiceUnavailable:
+            session.suppress_save = True
+            raise
