@@ -350,7 +350,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
     def test_public_verification_routes_use_only_token_bound_worker_operations(self):
         self.assertEqual(
             self.route_operations["verify_page"],
-            {"verify_challenge_form_snapshot", "guild_name"},
+            {"verify_challenge_form_snapshot"},
         )
         self.assertEqual(
             self.route_operations["verify_submit"],
@@ -358,7 +358,6 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                 "verify_challenge_form_snapshot",
                 "verify_record_failed_attempt",
                 "verify_complete",
-                "guild_name",
             },
         )
 
