@@ -183,8 +183,8 @@ def test_guild_page_uses_overview_snapshot_dtos(dash, monkeypatch):
                 "open_tickets": [{"id": "77", "name": "ticket-bob"}],
             }
 
-        def is_guild_owner(self, guild_id, user_id):
-            return guild_id == GID and user_id == OWNER_ID
+        def is_guild_owner(self, *_args):
+            raise AssertionError("dashboard owner checks must not forward session identity to BotService")
 
         def api_health_snapshot(self, guild_id):
             return {"locked": False}
@@ -218,8 +218,8 @@ def test_guild_page_post_validates_roles_and_channels_from_snapshot(dash, monkey
                 "open_tickets": [],
             }
 
-        def is_guild_owner(self, guild_id, user_id):
-            return guild_id == GID and user_id == OWNER_ID
+        def is_guild_owner(self, *_args):
+            raise AssertionError("dashboard owner checks must not forward session identity to BotService")
 
         def api_health_snapshot(self, guild_id):
             return {"locked": False}
@@ -655,15 +655,17 @@ def test_dashboard_home_uses_bot_service_for_available_guild_ids(dash, monkeypat
 
 
 @pytest.mark.parametrize("is_owner", [True, False])
-def test_dashboard_owner_guard_uses_bot_service(dash, monkeypatch, is_owner):
+def test_dashboard_owner_guard_uses_trusted_guild_snapshot(dash, monkeypatch, is_owner):
     from flask import session
     from web import dashboard
 
     class FakeBotService:
-        def is_guild_owner(self, guild_id, user_id):
+        def dashboard_overview_snapshot(self, guild_id, ticket_category_id=None):
             assert guild_id == GID
-            assert user_id == OWNER_ID
-            return is_owner
+            assert ticket_category_id is None
+            return {
+                "owner_id": int(OWNER_ID) if is_owner else "345678901234567890",
+            }
 
     monkeypatch.setattr(dashboard, "get_bot_service", lambda: FakeBotService())
 
@@ -681,6 +683,26 @@ def test_dashboard_owner_guard_uses_bot_service(dash, monkeypatch, is_owner):
             assert status == 403
             assert response.get_json() == {"error": "Server owner required"}
 
+
+def test_dashboard_owner_guard_rejects_malformed_snapshot_owner_id(dash, monkeypatch):
+    from flask import session
+    from web import dashboard
+
+    class FakeBotService:
+        def dashboard_overview_snapshot(self, guild_id, ticket_category_id=None):
+            return {"owner_id": "not-a-discord-id"}
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: FakeBotService())
+
+    @dashboard.dash_owner_required
+    def protected(guild_id):
+        return "allowed"
+
+    with dash.nexus.api.test_request_context(dash.url()):
+        session["dash_user"] = {"id": OWNER_ID}
+        response, status = protected(GID)
+        assert status == 403
+        assert response.get_json() == {"error": "Server owner required"}
 
 def test_read_only_dashboard_pages_use_guild_name_service(dash, monkeypatch):
     import web.dashboard as dashboard_module

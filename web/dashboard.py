@@ -398,11 +398,50 @@ def dash_log_action(guild_id, action, details=""):
     ).start()
 
 
+def _current_user_owns_guild(snapshot):
+    """Compare the authenticated session user with the bot-sourced guild owner ID.
+
+    Do not send a caller-supplied user ID to the BotService authorization method:
+    the Worker transport deliberately keeps identity-based operations disabled.
+    The guild owner ID comes from the bot's trusted guild snapshot, while the
+    user ID comes from the already-authenticated Flask session.
+    """
+    user = session.get("dash_user")
+    user_id = user.get("id") if isinstance(user, dict) else None
+    owner_id = snapshot.get("owner_id") if isinstance(snapshot, dict) else None
+
+    def canonical_id(value):
+        # Discord's guild snapshot exposes owner_id as an integer, while OAuth
+        # session IDs are strings. Normalize both without accepting bools,
+        # signs, whitespace, Unicode digits, or zero.
+        if type(value) is int:
+            if value <= 0:
+                return None
+            value = str(value)
+        if (
+            not isinstance(value, str)
+            or not value.isascii()
+            or not value.isdecimal()
+            or not 1 <= len(value) <= 20
+            or value.startswith("0")
+        ):
+            return None
+        return value
+
+    user_id = canonical_id(user_id)
+    owner_id = canonical_id(owner_id)
+    return (
+        user_id is not None
+        and owner_id is not None
+        and secrets.compare_digest(user_id, owner_id)
+    )
+
+
 def dash_owner_required(f):
     @wraps(f)
     def wrapper(guild_id, *args, **kwargs):
-        user_id = (session.get("dash_user") or {}).get("id")
-        if not get_bot_service().is_guild_owner(guild_id, user_id):
+        snapshot = get_bot_service().dashboard_overview_snapshot(guild_id)
+        if not _current_user_owns_guild(snapshot):
             return jsonify({"error": "Server owner required"}), 403
         return f(guild_id, *args, **kwargs)
     return wrapper
@@ -481,7 +520,7 @@ def dash_guild_page(guild_id):
     if "lang" not in session and cfg.get("language") in TRANSLATIONS:
         session["lang"] = cfg["language"]
 
-    is_owner = service.is_guild_owner(guild_id, (session.get("dash_user") or {}).get("id"))
+    is_owner = _current_user_owns_guild(guild)
     role_names = {int(role_id): name for role_id, name in guild["role_names"].items()}
 
     onboarding_missing = []
