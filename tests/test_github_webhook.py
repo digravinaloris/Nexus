@@ -131,3 +131,17 @@ def test_duplicate_delivery_suppressed_and_valid_event_dispatched(monkeypatch):
     second = client.post("/webhooks/github/releases", data=body, headers=headers)
     assert second.status_code == 200 and second.json == {"duplicate": True}
     assert deliveries == [DELIVERY]
+
+
+def test_bot_service_exception_returns_sanitized_retryable_response(monkeypatch):
+    body, headers = signed(payload())
+
+    class BrokenBotService:
+        def api_handle_github_release(self, delivery_id, release):
+            raise RuntimeError("private database connection details")
+
+    monkeypatch.setattr(github_webhook, "get_bot_service", lambda: BrokenBotService())
+    response = app().post("/webhooks/github/releases", data=body, headers=headers)
+    assert response.status_code == 503
+    assert response.json == {"error": "Bot unavailable"}
+    assert "private database connection details" not in response.get_data(as_text=True)
