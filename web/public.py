@@ -2,7 +2,7 @@
 import datetime
 import os
 
-from flask import current_app, jsonify, render_template, request, send_from_directory
+from flask import Response, current_app, jsonify, render_template, request, send_from_directory
 import pyotp
 
 from web.bot_service import get_bot_service
@@ -255,7 +255,7 @@ def public_status_page():
         snapshot = get_bot_service().public_status_snapshot()
     except Exception:
         current_app.logger.warning("Public status snapshot unavailable")
-        return "Service temporarily unavailable", 503
+        return Response("Service temporarily unavailable", status=503, mimetype="text/plain")
     if not snapshot["online"]:
         return render_template("status_page.html", online=False), 503
     return render_template(
