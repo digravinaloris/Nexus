@@ -1431,6 +1431,13 @@ def main():
     status, invalid_feature_toggle_args = call("/__spike/fetch-client/dashboard_set_feature_toggles_invalid_args", "POST", {})
     require(status == 200 and invalid_feature_toggle_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid feature toggle arguments: {invalid_feature_toggle_args}")
 
+    status, autorole_write = call("/__spike/fetch-client/dashboard_set_autorole", "POST", {})
+    require(status == 200 and autorole_write.get("result") is None, f"Signed autorole mutation failed: {autorole_write}")
+    status, autorole_clear = call("/__spike/fetch-client/dashboard_set_autorole_clear", "POST", {})
+    require(status == 200 and autorole_clear.get("result") is None, f"Signed autorole clear failed: {autorole_clear}")
+    status, invalid_autorole_args = call("/__spike/fetch-client/dashboard_set_autorole_invalid_args", "POST", {})
+    require(status == 200 and invalid_autorole_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid autorole arguments: {invalid_autorole_args}")
+
     status, fetch_public_templates = call("/__spike/fetch-client/dashboard_public_templates_snapshot", "POST", {})
     expected_public_templates = [{
         "code": "AbC_123-x",
