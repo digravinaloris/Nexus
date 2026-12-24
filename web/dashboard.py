@@ -592,16 +592,20 @@ def dash_guild_page(guild_id):
             updates["log_dashboard_actions"] = log_toggle
             changes.append(f"Discord logging of dashboard actions → {'on' if log_toggle else 'off'}")
 
-        if "autorole" in updates:
-            service.dashboard_set_autorole(guild_id, updates.pop("autorole"))
-        if "log_dashboard_actions" in updates:
-            service.dashboard_set_feature_toggles(
-                guild_id, {"log_dashboard_actions": updates.pop("log_dashboard_actions")}
-            )
-        if logs_channel_to_set is not None:
-            service.dashboard_set_logs_channel(guild_id, logs_channel_to_set)
-        if changes:
-            dash_log_action(guild_id, "Updated general config", "; ".join(changes))
+        try:
+            if "autorole" in updates:
+                service.dashboard_set_autorole(guild_id, updates.pop("autorole"))
+            if "log_dashboard_actions" in updates:
+                service.dashboard_set_feature_toggles(
+                    guild_id, {"log_dashboard_actions": updates.pop("log_dashboard_actions")}
+                )
+            if logs_channel_to_set is not None:
+                service.dashboard_set_logs_channel(guild_id, logs_channel_to_set)
+            if changes:
+                dash_log_action(guild_id, "Updated general config", "; ".join(changes))
+        except Exception:
+            current_app.logger.warning("Dashboard general config update unavailable")
+            return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
 
         flash("Configuration updated." if current_lang() == "en" else "Configuration mise à jour.")
         return redirect(url_for("dash_guild_page", guild_id=guild_id))
