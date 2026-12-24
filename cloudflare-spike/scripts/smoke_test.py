@@ -1431,6 +1431,11 @@ def main():
     status, invalid_feature_toggle_args = call("/__spike/fetch-client/dashboard_set_feature_toggles_invalid_args", "POST", {})
     require(status == 200 and invalid_feature_toggle_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid feature toggle arguments: {invalid_feature_toggle_args}")
 
+    status, numeric_settings_write = call("/__spike/fetch-client/dashboard_update_numeric_settings", "POST", {})
+    require(status == 200 and numeric_settings_write.get("result") is None, f"Signed numeric dashboard settings mutation failed: {numeric_settings_write}")
+    status, invalid_numeric_settings_args = call("/__spike/fetch-client/dashboard_update_numeric_settings_invalid_args", "POST", {})
+    require(status == 200 and invalid_numeric_settings_args.get("result") == {"rejected": True}, f"Workers Fetch accepted invalid numeric settings arguments: {invalid_numeric_settings_args}")
+
     status, moderation_lists_write = call("/__spike/fetch-client/dashboard_set_moderation_lists", "POST", {})
     require(status == 200 and moderation_lists_write.get("result") is None, f"Signed moderation list mutation failed: {moderation_lists_write}")
     status, invalid_moderation_lists_args = call("/__spike/fetch-client/dashboard_set_moderation_lists_invalid_args", "POST", {})
