@@ -347,10 +347,15 @@ def dash_template_marketplace(guild_id):
 @dash_login_required
 @dash_guild_admin_required
 def dash_template_import(guild_id, code):
-    guild = get_bot_service().dashboard_settings_snapshot(guild_id)
-    if guild is None:
-        return jsonify({"error": "Bot not present on this server"}), 403
-    doc = get_bot_service().dashboard_template_snapshot(code)
+    try:
+        service = get_bot_service()
+        guild = service.dashboard_settings_snapshot(guild_id)
+        if guild is None:
+            return jsonify({"error": "Bot not present on this server"}), 403
+        doc = service.dashboard_template_snapshot(code)
+    except Exception:
+        current_app.logger.warning("Dashboard template import snapshot unavailable")
+        return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
     if not doc:
         flash("No template found with that code." if current_lang() == "en" else "Aucun template trouvé avec ce code.")
         return redirect(url_for("dash_template_marketplace", guild_id=guild_id))
