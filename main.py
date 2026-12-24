@@ -4860,10 +4860,14 @@ def _mongo_session_database():
 
 def _session_backend_options():
     """Keep the existing signed-cookie behavior unless Mongo sessions are opted in."""
+    backend = os.environ.get("NEXUS_SESSION_BACKEND", "")
+    if not backend.strip():
+        return {}
+
     from nexus_runtime.session_runtime import optional_mongo_session_interface
 
     interface = optional_mongo_session_interface(
-        backend=os.environ.get("NEXUS_SESSION_BACKEND", ""),
+        backend=backend,
         db_getter=_mongo_session_database,
         environ=os.environ,
     )
