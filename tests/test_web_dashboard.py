@@ -248,6 +248,31 @@ def test_presence_ping_and_who_with_ttl(dash, monkeypatch):
     assert dash.client.get(dash.url("/presence/who")).get_json() == {"viewers": []}
 
 
+@pytest.mark.parametrize(("method", "path", "service_method"), [
+    ("post", "/presence/ping", "dashboard_presence_ping"),
+    ("get", "/presence/who", "dashboard_presence_viewers"),
+])
+def test_presence_endpoints_return_generic_503_when_service_is_unavailable(
+    dash, monkeypatch, method, path, service_method
+):
+    from web import dashboard
+
+    class BrokenPresenceService:
+        def __getattr__(self, name):
+            if name == service_method:
+                def fail(*args, **kwargs):
+                    raise RuntimeError("private presence transport details")
+                return fail
+            raise AssertionError(f"Unexpected BotService operation: {name}")
+
+    monkeypatch.setattr(dashboard, "get_bot_service", lambda: BrokenPresenceService())
+    response = getattr(dash.client, method)(dash.url(path))
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert b"private presence transport details" not in response.data
+
+
 # ------------------------------------------------------------ page principale
 
 def test_guild_page_renders_and_audit_is_owner_only(dash):
