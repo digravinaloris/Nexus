@@ -32,7 +32,7 @@
   <label for="{{ name }}">{{ t(label_key) }}</label>
   <select name="{{ name }}" id="{{ name }}">
     <option value="none">{{ t('opt_not_set') }}</option>
-    {% for r in roles %}
+    {% for r in roles if r.safe_for_assignment is not defined or r.safe_for_assignment %}
     <option value="{{ r.id }}" {% if current|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>
     {% endfor %}
   </select>
