@@ -23,6 +23,16 @@ def test_import_preserves_post_csrf_and_role_mapping_names():
     assert "{{ role.name }}" in page
 
 
+def test_template_import_uses_dedicated_command_role_mutations():
+    dashboard = (ROOT / "web" / "dashboard.py").read_text(encoding="utf-8")
+    handler = dashboard.split("def dash_template_import(", 1)[1].split(
+        "@routes.route(\"/dashboard/theme/", 1
+    )[0]
+    assert "service.api_update_config" not in handler
+    assert "service.dashboard_add_command_role" in handler
+    assert "service.dashboard_remove_command_role" in handler
+
+
 def test_marketplace_uses_responsive_existing_theme_tokens():
     css = (ROOT / "static" / "nexus.css").read_text(encoding="utf-8") + "\n" + (ROOT / "static" / "nexus.css").read_text(encoding="utf-8")
     assert ".template-marketplace-grid" in css
