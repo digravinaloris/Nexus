@@ -150,13 +150,16 @@ def create_mongo_session_interface(
     )
 
     store = LazyIndexedMongoSessionStore(db_getter=db_getter)
-    return MongoSessionInterface(
-        store=store,
-        keyring=keyring,
-        active_key_version=active_version,
-        idle_timeout=idle_timeout,
-        absolute_timeout=absolute_timeout,
-    )
+    try:
+        return MongoSessionInterface(
+            store=store,
+            keyring=keyring,
+            active_key_version=active_version,
+            idle_timeout=idle_timeout,
+            absolute_timeout=absolute_timeout,
+        )
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Invalid MongoDB session runtime configuration") from exc
 
 
 def optional_mongo_session_interface(
