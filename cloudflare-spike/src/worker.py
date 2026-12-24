@@ -395,6 +395,7 @@ def mock_internal_bot_service():
             {"id": "321", "name": "Moderator"},
             {"id": "654", "name": "Member"},
         ],
+        "account_google_link_status": {"linked": True, "linked_at": "2026-12-24T12:00:00Z"},
         "dashboard_settings_snapshot": {
             "id": "123",
             "name": "Spike Test Server",
@@ -629,6 +630,10 @@ def mock_internal_bot_service():
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_update_resource_settings" and args == ["123", {"welcome_channel_id": 456, "verified_role_id": 789}]:
         return jsonify({"ok": True, "result": None})
+    if method == "account_google_link_status" and args == ["42"] and payload.get("principal") == {"type": "discord_user", "user_id": "42"}:
+        if key_id == "spike-google-link-malformed":
+            return jsonify({"ok": True, "result": {"linked": True, "linked_at": "not-a-timestamp"}})
+        return jsonify({"ok": True, "result": results[method]})
     if method == "dashboard_set_autorole" and args in (["123", 456], ["123", None]):
         return jsonify({"ok": True, "result": None})
     if method == "dashboard_set_language" and args == ["123", "fr"]:
@@ -911,6 +916,21 @@ def exercise_fetch_bot_service_client(method):
                 result = {"rejected": True}
             else:
                 result = {"rejected": False}
+        elif method == "account_google_link_status":
+            result = client.account_google_link_status("42")
+        elif method == "account_google_link_status_invalid_args":
+            try: client.account_google_link_status("not-decimal")
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
+        elif method == "account_google_link_status_invalid_response":
+            invalid_client = CloudflareFetchBotService(
+                base_url="http://127.0.0.1:8787",
+                key_id="spike-google-link-malformed",
+                secret=_test_bot_service_secret(),
+                allow_local_http=True,
+                principal_getter=lambda: {"type": "discord_user", "user_id": "42"},
+            )
+            invalid_client.account_google_link_status("42")
         elif method == "api_faq_snapshot":
             result = client.api_faq_snapshot("123")
         elif method == "api_faq_snapshot_invalid":
