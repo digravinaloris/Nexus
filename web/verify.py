@@ -42,14 +42,14 @@ def _form(doc, status=200, error=None):
     site, _, _ = _turnstile_settings()
     return _page("verify.html", status, site_key=site, error=error,
                  guild_name=get_bot_service().guild_name(doc["guild_id"]),
-                 attempts_left=max(0, doc.get("max_attempts", MAX_ATTEMPTS) - doc.get("attempts", 0)))
+                 attempts_left=doc.get("attempts_left", max(0, doc.get("max_attempts", MAX_ATTEMPTS) - doc.get("attempts", 0))))
 
 
 @routes.route("/verify/<token>", methods=["GET"])
 def verify_page(token):
     if not _turnstile_is_configured():
         return _message("Verification unavailable", "Web verification isn't enabled on this bot.", 503)
-    doc = get_bot_service().verify_get_valid_challenge(token)
+    doc = get_bot_service().verify_challenge_form_snapshot(token)
     if doc is None:
         return _message("Link expired", "This verification link is invalid, expired or already used. "
                                         "Go back to Discord and click the Verify button again.", 410)
@@ -79,25 +79,24 @@ def verify_submit(token):
     if not ok:
         if reason == "service_unavailable":
             return _form(doc, 503, "The verification service is unreachable. Please try again in a moment.")
-        attempts = get_bot_service().verify_record_failed_attempt(token)
-        if attempts >= doc.get("max_attempts", MAX_ATTEMPTS):
+        updated = get_bot_service().verify_challenge_form_snapshot(token)
+        if updated is None:
             return _message("Too many attempts", "This link has been disabled. Go back to Discord and click "
                                                  "the Verify button again.", 410)
-        doc["attempts"] = attempts
-        return _form(doc, 400, "The check failed. Please try again.")
-
-    if not get_bot_service().verify_mark_used(token):
-        return _message("Link expired", "This verification link was already used.", 410)
+        return _form(updated, 400, "The check failed. Please try again.")
 
     try:
-        granted, error = get_bot_service().api_grant_verified(doc["guild_id"], doc["user_id"])
+        result = get_bot_service().verify_complete(token)
     except Exception as exc:
         # Exception messages may contain request, provider, or credential data.
         # Keep the diagnostic useful without writing the exception payload to logs.
-        print(f"[VERIFY] grant_verified failed ({type(exc).__name__})", flush=True)
-        granted, error = False, "Something went wrong while giving you access. Please contact a moderator."
-    if not granted:
+        print(f"[VERIFY] completion failed ({type(exc).__name__})", flush=True)
+        return _message("Verification failed", "Something went wrong while giving you access. Please contact a moderator.", 500)
+    if result is None:
+        return _message("Link expired", "This verification link was already used.", 410)
+    if result.get("granted") is not True:
+        error = result.get("error")
+        if not isinstance(error, str) or not 1 <= len(error) <= 500:
+            error = "Something went wrong while giving you access. Please contact a moderator."
         return _message("Verification failed", error, 500)
-
-    get_bot_service().api_record_audit(doc["guild_id"], doc["user_id"], "Member (web verification)", "Verified via Cloudflare Turnstile")
     return _message("You're verified ✅", "You can close this tab and go back to Discord: the server is now unlocked.")
