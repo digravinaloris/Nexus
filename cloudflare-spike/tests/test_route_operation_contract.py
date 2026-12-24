@@ -185,7 +185,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
     def test_current_route_operation_inventory_counts_match_reviewed_baseline(self):
         route_used = set().union(*self.route_operations.values())
         worker_covered = route_used & WORKER_SUPPORTED_OPERATIONS
-        self.assertEqual(len(route_used), 60)
+        self.assertEqual(len(route_used), 50)
         self.assertEqual(len(worker_covered), 29)
         self.assertEqual(len(route_used - WORKER_SUPPORTED_OPERATIONS), 31)
 
