@@ -196,17 +196,29 @@ def dash_features_page(guild_id):
         try:
             if updates:
                 service.dashboard_set_feature_toggles(guild_id, dict(updates))
-            if enabled_now or disabled_now:
-                parts = []
-                if enabled_now:
-                    parts.append("enabled: " + ", ".join(enabled_now))
-                if disabled_now:
-                    parts.append("disabled: " + ", ".join(disabled_now))
-                dash_log_action(guild_id, "Updated feature toggles", " | ".join(parts))
         except Exception:
             current_app.logger.warning("Dashboard feature toggle update unavailable")
             return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
-        flash(t("flash_features_saved"))
+        if enabled_now or disabled_now:
+            parts = []
+            if enabled_now:
+                parts.append("enabled: " + ", ".join(enabled_now))
+            if disabled_now:
+                parts.append("disabled: " + ", ".join(disabled_now))
+            try:
+                dash_log_action(guild_id, "Updated feature toggles", " | ".join(parts))
+            except Exception:
+                current_app.logger.warning("Dashboard feature toggle audit unavailable")
+                flash(
+                    "Features updated, but the audit log is temporarily unavailable."
+                    if current_lang() == "en"
+                    else "Fonctionnalités mises à jour, mais le journal d'audit est temporairement indisponible.",
+                    "warning",
+                )
+            else:
+                flash(t("flash_features_saved"))
+        else:
+            flash(t("flash_features_saved"))
         return redirect(url_for("dash_features_page", guild_id=guild_id))
 
     rows = []
