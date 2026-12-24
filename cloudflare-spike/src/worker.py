@@ -1092,6 +1092,12 @@ def exercise_fetch_bot_service_client(method):
             try: client._dispatch("dashboard_set_autorole", ["123", True], type(None))
             except ValueError: result = {"rejected": True}
             else: result = {"rejected": False}
+        elif method == "dashboard_set_language":
+            result = client.dashboard_set_language("123", "fr")
+        elif method == "dashboard_set_language_invalid_args":
+            try: client._dispatch("dashboard_set_language", ["123", "de"], type(None))
+            except ValueError: result = {"rejected": True}
+            else: result = {"rejected": False}
         elif method == "dashboard_set_logs_channel":
             result = client.dashboard_set_logs_channel("123", 456)
         elif method == "dashboard_set_logs_channel_invalid_args":
