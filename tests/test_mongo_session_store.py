@@ -135,3 +135,12 @@ def test_malformed_documents_fail_closed():
 
     with pytest.raises(ValueError):
         store.find_active("a" * 64, now=1000)
+
+
+def test_session_hash_must_be_canonical_lowercase_hex():
+    database = mongomock.MongoClient().db
+    store = MongoSessionStore(db_getter=lambda: database)
+    invalid = _document(session_hash="A" * 64)
+
+    with pytest.raises(ValueError):
+        store.insert(invalid)
