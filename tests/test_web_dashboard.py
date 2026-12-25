@@ -1021,6 +1021,11 @@ def test_cases_page_filters_by_type(dash):
 
 def _submitted(dash, token, sanction="ban", case_id=7):
     from sanctions_store import create_sanction_appeal
+    dash.col.sanctions.insert_one({
+        "guild_id": GID, "case_id": case_id, "user_id": "42",
+        "type": sanction, "reason": "why-banned", "moderator_id": "staff",
+        "timestamp": datetime.datetime.now(datetime.timezone.utc),
+    })
     create_sanction_appeal(GID, case_id, sanction, 42, "Bob", "why-banned", token)
     dash.col.ban_appeals.update_one({"token": token}, {"$set": {
         "status": "submitted", "appeal_text": "appeal-body-xyz",
