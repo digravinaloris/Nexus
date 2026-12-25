@@ -1,6 +1,7 @@
 """Discord UI components for persistent self-service role menus."""
 import discord
 
+from services.guild_lock_state import guild_command_access_allowed
 from stores.role_menu_store import get_role_menu
 from services.role_permissions import is_safe_self_service_role
 
@@ -79,11 +80,15 @@ class RoleMenuSelect(discord.ui.Select):
             await interaction.response.send_message(_INVALID_MENU, ephemeral=True)
             return
 
-        locked_guilds = getattr(interaction.client, "locked_guilds", set())
-        permissions = getattr(interaction.user, "guild_permissions", None)
-        if guild.id in locked_guilds and not getattr(permissions, "administrator", False):
+        bot = interaction.client
+        if not guild_command_access_allowed(
+            getattr(bot, "locked_guilds", set()),
+            getattr(bot, "guild_lock_state_ready", False),
+            guild.id,
+            interaction.user,
+        ):
             await interaction.response.send_message(
-                "🔒 Role changes are temporarily paused while this server is protected against a raid.",
+                "🔒 Role changes are temporarily unavailable while server protection is initializing or active.",
                 ephemeral=True,
             )
             return
