@@ -246,11 +246,31 @@ def get_sanction_types(guild_id):
 
 
 
-def submit_ban_appeal(token, user_id, appeal_text, submitted_at=None):
-    """Atomically submit a pending appeal for the sanctioned account only."""
+def submit_ban_appeal(token, user_id_or_text, appeal_text=None, submitted_at=None):
+    """Submit an appeal; Discord submissions are additionally bound to the sanctioned user.
+
+    The public web form retains its existing token-only contract: its unguessable,
+    one-time appeal URL is the bearer credential. Discord component submissions
+    always provide the authenticated Discord user ID and are scoped to that owner.
+    """
+    if appeal_text is None:
+        # Legacy web-form call: (token, appeal_text)
+        user_id = None
+        appeal_text = user_id_or_text
+    elif isinstance(appeal_text, datetime.datetime) and submitted_at is None:
+        # Legacy web-form call: (token, appeal_text, submitted_at)
+        user_id = None
+        submitted_at = appeal_text
+        appeal_text = user_id_or_text
+    else:
+        user_id = user_id_or_text
+
     submitted_at = submitted_at or datetime.datetime.now(datetime.timezone.utc)
+    query = {"token": token, "status": "pending"}
+    if user_id is not None:
+        query["user_id"] = str(user_id)
     result = col.ban_appeals.update_one(
-        {"token": token, "user_id": str(user_id), "status": "pending"},
+        query,
         {"$set": {
             "status": "submitted",
             "appeal_text": appeal_text,
