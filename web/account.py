@@ -319,7 +319,10 @@ def account_google_callback():
         pending_user_id = service.account_pending_google_discord_user_id(state)
         nonce_digest = service.account_pending_google_nonce_digest(state)
         verifier = service.account_pending_google_code_verifier(state)
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google account-link state unavailable (%s)", type(exc).__name__
+        )
         return "Google account linking is temporarily unavailable", 503
     if (
         pending_user_id is None
