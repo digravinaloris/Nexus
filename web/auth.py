@@ -445,7 +445,11 @@ def dash_callback():
         user_id = user_data.get("id") if isinstance(user_data, dict) else None
         if not isinstance(user_id, str) or not re.fullmatch(r"\d{17,20}", user_id):
             return jsonify({"error": "Invalid Discord user response"}), 502
-    except (OAuthTransportError, ValueError):
+    except (OAuthTransportError, ValueError) as exc:
+        current_app.logger.warning(
+            "Discord OAuth callback exchange unavailable (%s)",
+            type(exc).__name__,
+        )
         return jsonify({"error": "Discord authentication is temporarily unavailable"}), 502
 
     if oauth_intent in {"google_link", "google_unlink"}:
