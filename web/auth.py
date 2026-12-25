@@ -514,7 +514,10 @@ def dash_callback():
 
     try:
         _session_backend_action("rotate_session")
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Discord OAuth session rotation unavailable (%s)", type(exc).__name__
+        )
         # A failed rotation must never fall through to an authenticated save.
         # The old identifier may already be revoked, so clear local state and
         # require a fresh OAuth attempt rather than reusing either session.
