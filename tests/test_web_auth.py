@@ -766,6 +766,8 @@ def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch, cap
         sess["oauth_code_verifier"] = "A" * 43
         sess["oauth_state_created_at"] = auth.time.time()
         sess["oauth_intent"] = "google_link"
+        sess["link_discord_user_id"] = "123456789012345678"
+        sess["google_refresh_token"] = "valid-refresh-token"
         sess["pre_auth_data"] = "must-be-cleared"
 
     response = env.client.get(
