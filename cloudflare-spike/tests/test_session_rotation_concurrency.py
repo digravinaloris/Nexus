@@ -135,7 +135,9 @@ class SessionRotationConcurrencyTests(unittest.TestCase):
             for _ in range(2)
         ]
 
-        def encrypt(new_sid, _payload, *, created_at, expires_at, idle_expires_at):
+        def encrypt(
+            new_sid, _payload, *, created_at, expires_at, idle_expires_at, revoked_at=None
+        ):
             return (
                 D1SessionInterface._digest(new_sid),
                 "cc" * 18,
