@@ -371,7 +371,10 @@ def account_google_callback():
         )
     except (OAuthTransportError, GoogleIdentityError, ValueError):
         return "Google identity verification failed", 400
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google account-link completion unavailable (%s)", type(exc).__name__
+        )
         return "Google account linking is temporarily unavailable", 503
     if linked_user_id is None or not secrets.compare_digest(str(linked_user_id), user_id):
         return "Google account-link attempt expired or was already used", 403
