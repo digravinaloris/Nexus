@@ -859,3 +859,30 @@ def test_discord_login_survives_and_sanitizes_audit_failure(env, monkeypatch, ca
     assert "RuntimeError" in output
     assert "private audit database diagnostics" not in output
 
+
+
+def test_authenticated_login_page_survives_and_sanitizes_login_history_failure(env, monkeypatch, caplog):
+    class Service:
+        def available_guild_ids(self, guild_ids):
+            return guild_ids
+
+        def api_audit_snapshot(self, guild_id, limit=20):
+            raise RuntimeError("private audit database connection details")
+
+    monkeypatch.setattr(auth, "get_user_admin_guilds", lambda: [
+        {"id": "234567890123456789", "name": "Nexus Test Server", "owner": True}
+    ])
+    monkeypatch.setattr(auth, "get_bot_service", lambda: Service())
+    with env.client.session_transaction() as sess:
+        sess["access_token"] = "valid-access-token"
+        sess["token_expires_at"] = auth.time.time() + 3600
+        sess["dash_user"] = {"id": "123456789012345678", "username": "loris",
+                            "global_name": "Loris", "avatar": "a1b2c3"}
+
+    response = env.client.get("/login")
+    body = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Loris" in body and "Nexus Test Server" in body
+    assert "RECENT SIGN-INS" not in body
+    assert "Dashboard login history unavailable (RuntimeError)" in caplog.text
+    assert "private audit database connection details" not in caplog.text
