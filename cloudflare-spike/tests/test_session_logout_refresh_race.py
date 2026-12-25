@@ -123,7 +123,11 @@ class SessionLogoutRefreshRaceTests(unittest.TestCase):
         # Model the interleaving: the logout commits after another request has
         # loaded revision 7, but before that request attempts its refresh CAS.
         with patch("d1_session_interface.time.time", return_value=1500):
-            interface.revoke_session(stale_request_session)
+            with patch(
+                "d1_session_interface.aes_gcm_encrypt",
+                return_value=b"revoked-session-ciphertext",
+            ):
+                interface.revoke_session(stale_request_session)
 
         with patch("d1_session_interface.time.time", return_value=1501):
             with patch(
@@ -144,7 +148,9 @@ class SessionLogoutRefreshRaceTests(unittest.TestCase):
         self.assertEqual(response.get_json(), {"error": "session storage unavailable"})
         self.assertIn("__Host-nexus_session=", response.headers.get("Set-Cookie", ""))
         self.assertIn("Max-Age=0", response.headers.get("Set-Cookie", ""))
-        self.assertEqual(row, (original_ciphertext, 7, 1500))
+        self.assertEqual(
+            row, (b"revoked-session-ciphertext".hex(), 8, 1500)
+        )
 
 
 if __name__ == "__main__":
