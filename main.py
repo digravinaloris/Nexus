@@ -170,6 +170,9 @@ from stores.role_menu_store import get_role_menu, save_role_menu
 from stores.sanctions_store import (
     add_case_followup_note,
     create_sanction_appeal,
+    claim_sanction_appeal_by_case,
+    release_sanction_appeal_claim_by_case,
+    resolve_sanction_appeal_by_case,
     delete_user_moderation_data,
     get_ban_appeal,
     get_ban_appeal_by_case,
@@ -186,7 +189,6 @@ from stores.sanctions_store import (
     mark_channel_locked,
     mark_channel_unlocked,
     remove_tempban,
-    resolve_submitted_sanction_appeal,
     save_tempban,
     set_warns,
     submit_ban_appeal,
@@ -2712,14 +2714,39 @@ async def appeal_accept(interaction: discord.Interaction, case_id: int):
         await interaction.response.send_message(f"⚠️ This appeal is already **{appeal['status']}**.", ephemeral=True)
         return
 
-    sanction_type = appeal.get("sanction_type", "ban")
-    result = await reverse_sanction(
-        interaction.guild, sanction_type, appeal["user_id"], case_id
-    )
+    if not claim_sanction_appeal_by_case(interaction.guild_id, case_id):
+        await interaction.response.send_message(
+            "⚠️ This appeal is already being reviewed or is no longer available.",
+            ephemeral=True,
+        )
+        return
 
-    resolve_submitted_sanction_appeal(
-        appeal["token"], "accepted", datetime.datetime.now(datetime.timezone.utc),
-    )
+    sanction_type = appeal.get("sanction_type", "ban")
+    try:
+        result = await reverse_sanction(
+            interaction.guild, sanction_type, appeal["user_id"], case_id
+        )
+    except Exception:
+        release_sanction_appeal_claim_by_case(interaction.guild_id, case_id)
+        await interaction.response.send_message(
+            "❌ The appeal action failed. The case is available for another review.",
+            ephemeral=True,
+        )
+        return
+
+    try:
+        resolved = resolve_sanction_appeal_by_case(interaction.guild_id, case_id, "accepted")
+    except Exception:
+        resolved = False
+    if not resolved:
+        # The reversal may already have happened. Keep the processing claim to
+        # prevent another reviewer from applying a non-idempotent action twice.
+        await interaction.response.send_message(
+            "⚠️ The sanction action may already have been applied. This appeal is "
+            "locked for staff review to prevent duplicate changes.",
+            ephemeral=True,
+        )
+        return
     record_audit(interaction.guild_id, interaction.user.id, str(interaction.user), "Accepted appeal", f"Case #{case_id} ({sanction_type}) — {result}")
     try:
         user = await bot.fetch_user(int(appeal["user_id"]))
@@ -2740,9 +2767,23 @@ async def appeal_deny(interaction: discord.Interaction, case_id: int, note: str 
     if appeal["status"] != "submitted":
         await interaction.response.send_message(f"⚠️ This appeal is already **{appeal['status']}**.", ephemeral=True)
         return
-    resolve_submitted_sanction_appeal(
-        appeal["token"], "denied", datetime.datetime.now(datetime.timezone.utc),
-    )
+    if not claim_sanction_appeal_by_case(interaction.guild_id, case_id):
+        await interaction.response.send_message(
+            "⚠️ This appeal is already being reviewed or is no longer available.",
+            ephemeral=True,
+        )
+        return
+    try:
+        resolved = resolve_sanction_appeal_by_case(interaction.guild_id, case_id, "denied")
+    except Exception:
+        resolved = False
+    if not resolved:
+        release_sanction_appeal_claim_by_case(interaction.guild_id, case_id)
+        await interaction.response.send_message(
+            "❌ Unable to finalize this appeal. Please try again.",
+            ephemeral=True,
+        )
+        return
     record_audit(interaction.guild_id, interaction.user.id, str(interaction.user), "Denied appeal", f"Case #{case_id}" + (f" — {note}" if note else ""))
     try:
         user = await bot.fetch_user(int(appeal["user_id"]))
