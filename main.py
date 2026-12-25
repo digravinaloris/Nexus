@@ -3659,11 +3659,15 @@ class AppealModal(discord.ui.Modal, title="Submit your appeal"):
 
     async def on_submit(self, interaction: discord.Interaction):
         appeal = get_ban_appeal(self.token)
-        if not appeal or appeal["status"] != "pending":
+        if not appeal or appeal.get("user_id") != str(interaction.user.id):
+            await interaction.response.send_message("This appeal link is not assigned to your account.", ephemeral=True)
+            return
+        if appeal["status"] != "pending":
             await interaction.response.send_message("This appeal is no longer available.", ephemeral=True)
             return
         submit_ban_appeal(
-            self.token, self.reason.value, datetime.datetime.now(datetime.timezone.utc),
+            self.token, str(interaction.user.id), self.reason.value,
+            datetime.datetime.now(datetime.timezone.utc),
         )
         guild = bot.get_guild(int(appeal["guild_id"]))
         if guild:
@@ -3706,6 +3710,9 @@ class AppealButton(discord.ui.DynamicItem[discord.ui.Button], template=r"nexus_a
         appeal = get_ban_appeal(self.token)
         if not appeal:
             await interaction.response.send_message("This appeal link is no longer valid.", ephemeral=True)
+            return
+        if appeal.get("user_id") != str(interaction.user.id):
+            await interaction.response.send_message("This appeal link is not assigned to your account.", ephemeral=True)
             return
         if appeal["status"] != "pending":
             status_msgs = {
