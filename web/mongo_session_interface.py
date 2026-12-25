@@ -210,7 +210,8 @@ class MongoSessionInterface(SessionInterface):
         return secrets.token_urlsafe(32)
 
     @staticmethod
-    def _aad(session_hash: str, key_version: int, expires_at: int) -> bytes:
+    def _legacy_aad(session_hash: str, key_version: int, expires_at: int) -> bytes:
+        """Authenticate the original v1 record format during staged migration."""
         return (
             b"nexus-web-session:v1:"
             + bytes.fromhex(session_hash)
@@ -220,13 +221,44 @@ class MongoSessionInterface(SessionInterface):
             + str(expires_at).encode("ascii")
         )
 
-    def _encrypt(self, payload: Mapping, session_hash: str, expires_at: int):
+    @staticmethod
+    def _aad(
+        session_hash: str,
+        key_version: int,
+        created_at: int,
+        expires_at: int,
+        idle_expires_at: int,
+    ) -> bytes:
+        """Bind all security-relevant session lifetime metadata to the payload."""
+        return (
+            b"nexus-web-session:v2:"
+            + bytes.fromhex(session_hash)
+            + b":"
+            + str(key_version).encode("ascii")
+            + b":"
+            + str(created_at).encode("ascii")
+            + b":"
+            + str(expires_at).encode("ascii")
+            + b":"
+            + str(idle_expires_at).encode("ascii")
+        )
+
+    def _encrypt(
+        self,
+        payload: Mapping,
+        session_hash: str,
+        created_at: int,
+        expires_at: int,
+        idle_expires_at: int,
+    ):
         version = self.active_key_version
         nonce = os.urandom(_NONCE_SIZE)
         try:
             plaintext = _SESSION_SERIALIZER.dumps(dict(payload)).encode("utf-8")
             ciphertext = AESGCM(self.keyring[version]).encrypt(
-                nonce, plaintext, self._aad(session_hash, version, expires_at)
+                nonce,
+                plaintext,
+                self._aad(session_hash, version, created_at, expires_at, idle_expires_at),
             )
         except Exception as exc:
             raise ServiceUnavailable("Session payload could not be encrypted") from exc
@@ -238,15 +270,20 @@ class MongoSessionInterface(SessionInterface):
             key = self.keyring.get(version)
             if key is None:
                 raise ValueError("unknown encryption key version")
-            plaintext = AESGCM(key).decrypt(
-                document["nonce"],
-                document["ciphertext"],
-                self._aad(
+            aad_version = document.get("aad_version", 1)
+            if aad_version == 1:
+                aad = self._legacy_aad(document["session_hash"], version, document["expires_at"])
+            elif aad_version == 2:
+                aad = self._aad(
                     document["session_hash"],
                     version,
+                    document["created_at"],
                     document["expires_at"],
-                ),
-            )
+                    document["idle_expires_at"],
+                )
+            else:
+                raise ValueError("unknown session AAD version")
+            plaintext = AESGCM(key).decrypt(document["nonce"], document["ciphertext"], aad)
             payload = _SESSION_SERIALIZER.loads(plaintext.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("session payload is not an object")
@@ -258,12 +295,15 @@ class MongoSessionInterface(SessionInterface):
         session_hash = self._hash_sid(sid)
         expires_at = now + self.absolute_timeout
         idle_expires_at = min(now + self.idle_timeout, expires_at)
-        ciphertext, nonce, version = self._encrypt(payload, session_hash, expires_at)
+        ciphertext, nonce, version = self._encrypt(
+            payload, session_hash, now, expires_at, idle_expires_at
+        )
         return session_hash, {
             "session_hash": session_hash,
             "ciphertext": ciphertext,
             "nonce": nonce,
             "key_version": version,
+            "aad_version": 2,
             "created_at": now,
             "expires_at": expires_at,
             "idle_expires_at": idle_expires_at,
@@ -327,7 +367,11 @@ class MongoSessionInterface(SessionInterface):
         session_hash = self._hash_sid(session.sid)
         idle_expires_at = min(now + self.idle_timeout, session.expires_at)
         ciphertext, nonce, version = self._encrypt(
-            session, session_hash, session.expires_at
+            session,
+            session_hash,
+            session.created_at,
+            session.expires_at,
+            idle_expires_at,
         )
         try:
             next_revision = self._storage(
@@ -339,6 +383,7 @@ class MongoSessionInterface(SessionInterface):
                     "ciphertext": ciphertext,
                     "nonce": nonce,
                     "key_version": version,
+                    "aad_version": 2,
                     "idle_expires_at": idle_expires_at,
                     "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
                 },
@@ -446,7 +491,11 @@ class MongoSessionInterface(SessionInterface):
         session_hash = self._hash_sid(session.sid)
         idle_expires_at = min(now + self.idle_timeout, session.expires_at)
         ciphertext, nonce, version = self._encrypt(
-            session, session_hash, session.expires_at
+            session,
+            session_hash,
+            session.created_at,
+            session.expires_at,
+            idle_expires_at,
         )
         try:
             next_revision = self._storage(
@@ -458,6 +507,7 @@ class MongoSessionInterface(SessionInterface):
                     "ciphertext": ciphertext,
                     "nonce": nonce,
                     "key_version": version,
+                    "aad_version": 2,
                     "idle_expires_at": idle_expires_at,
                     "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
                 },

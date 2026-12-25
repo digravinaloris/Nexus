@@ -26,6 +26,7 @@ _ALLOWED_UPDATES = frozenset({
     "ciphertext",
     "nonce",
     "key_version",
+    "aad_version",
     "idle_expires_at",
     "expires_at",
     "purge_at",
@@ -115,6 +116,10 @@ class MongoSessionStore:
             "key_version", "created_at", "expires_at", "idle_expires_at", "revision"
         )):
             raise ValueError("session metadata must use integer values")
+        if "aad_version" in result and (
+            type(result["aad_version"]) is not int or result["aad_version"] not in {1, 2}
+        ):
+            raise ValueError("session AAD version is unsupported")
         if (
             result["key_version"] < 1
             or result["created_at"] < 1
