@@ -206,7 +206,7 @@ def test_legacy_v2_session_is_read_and_upgraded_to_v3():
     document = database.web_sessions.find_one({})
     sid = cookie_value(client)
 
-    nonce = b"\\x02" * 12
+    nonce = b"\x02" * 12
     plaintext = TaggedJSONSerializer().dumps({
         "access_token": "private-access-token",
         "oauth_state": "state-value",
