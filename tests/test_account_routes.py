@@ -360,6 +360,56 @@ def test_google_login_callback_restores_existing_discord_identity(monkeypatch):
         assert state["access_token"] == "restored-discord-access"
 
 
+
+def test_google_login_survives_and_sanitizes_audit_failure(monkeypatch, capsys):
+    from web import account
+
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_CLIENT_ID": "discord-client",
+            "DISCORD_CLIENT_SECRET": "discord-secret",
+            "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
+        },
+        bot_service=service,
+    )
+    monkeypatch.setattr(
+        account,
+        "verify_google_id_token",
+        lambda token, **kwargs: {
+            "issuer": "https://accounts.google.com",
+            "subject": "verified-google-subject",
+        },
+    )
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("private audit database diagnostics")
+
+    monkeypatch.setattr(service, "api_record_audit", fail_audit)
+    client = app.test_client()
+    start = client.get("/login/google")
+    assert start.status_code == 302
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+    response = client.get(
+        "/account/google/callback?state=" + state + "&code=google-code"
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/login")
+    with client.session_transaction() as state:
+        assert state["dash_user"]["id"] == "123456789012345678"
+        assert state["access_token"] == "restored-discord-access"
+    output = capsys.readouterr().out
+    assert "Google dashboard login audit failed" in output
+    assert "RuntimeError" in output
+    assert "private audit database diagnostics" not in output
+
+
 def test_google_oauth_config_uses_environment_when_app_config_is_empty(monkeypatch):
     from web import account
 
