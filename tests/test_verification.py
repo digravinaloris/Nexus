@@ -186,6 +186,22 @@ def test_check_turnstile_uses_injected_http_client(keys):
     }]
 
 
+def test_check_turnstile_requires_the_configured_hostname_when_requested(keys, monkeypatch):
+    fake_cloudflare(monkeypatch, {"success": True, "hostname": "nexus.example"})
+    assert verification.check_turnstile("tok", expected_hostname="nexus.example") == (True, None)
+    assert verification.check_turnstile("tok", expected_hostname="NEXUS.EXAMPLE.") == (True, None)
+
+
+@pytest.mark.parametrize("response", [
+    {"success": True},
+    {"success": True, "hostname": "attacker.example"},
+    {"success": True, "hostname": 123},
+])
+def test_check_turnstile_rejects_missing_or_mismatched_hostname(keys, monkeypatch, response):
+    fake_cloudflare(monkeypatch, response)
+    assert verification.check_turnstile("tok", expected_hostname="nexus.example") == (False, "hostname_mismatch")
+
+
 def test_check_turnstile_failure_modes(keys, monkeypatch):
     fake_cloudflare(monkeypatch, {"success": False, "error-codes": ["invalid-input-response", "timeout-or-duplicate"]})
     assert verification.check_turnstile("tok") == (False, "invalid-input-response,timeout-or-duplicate")
