@@ -2813,7 +2813,7 @@ async def template_load(interaction: discord.Interaction, code: str):
         return
 
     batch, remaining = distinct_names[:4], distinct_names[4:]
-    view = RoleMappingView(guild_id, batch, command_roles_by_name, remaining)
+    view = RoleMappingView(guild_id, batch, command_roles_by_name, remaining, interaction.user.id)
     await interaction.response.send_message(
         f"✅ Config from **{doc['created_guild_name']}** applied. Now map the old command-permission role(s) to roles on this server:",
         view=view,
@@ -3731,6 +3731,8 @@ class TicketCloseView(discord.ui.View):
 
     @discord.ui.button(label="Close Ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="nexus_ticket_close")
     async def close_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not await check_guild_command_lock(interaction):
+            return
         channel = interaction.channel
         cfg = get_config(interaction.guild_id)
         opener_id, panel_id, topic_support_role_id, topic_archive_category_id = _ticket_topic_parts(channel.topic)
@@ -3850,6 +3852,8 @@ class TicketOpenModal(discord.ui.Modal, title="Open a Ticket"):
             ))
 
     async def on_submit(self, interaction: discord.Interaction):
+        if not await check_guild_command_lock(interaction):
+            return
         cfg = get_config(interaction.guild_id)
         panel = self.panel_config
         if not panel and not cfg.get("tickets_enabled"):
@@ -3937,9 +3941,10 @@ class RoleMappingView(discord.ui.View):
     et la ligne 4 est réservée au bouton Confirm (au-delà, l'admin relance
     /template load pour le reste). Pas persistante (timeout normal) : c'est un
     flux ponctuel, pas un bouton qui doit survivre à un redémarrage."""
-    def __init__(self, guild_id, role_names, command_roles_by_name, remaining_role_names):
+    def __init__(self, guild_id, role_names, command_roles_by_name, remaining_role_names, requester_id):
         super().__init__(timeout=300)
         self.guild_id = guild_id
+        self.requester_id = requester_id
         self.role_names = role_names  # ordre stable, correspond à l'ordre des selects ajoutés
         self.command_roles_by_name = command_roles_by_name
         self.remaining_role_names = remaining_role_names  # noms pas traités dans ce batch (si >4)
@@ -3949,6 +3954,14 @@ class RoleMappingView(discord.ui.View):
 
     @discord.ui.button(label="Confirm mapping", style=discord.ButtonStyle.success, row=4)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.guild_id != self.guild_id or interaction.user.id != self.requester_id:
+            await interaction.response.send_message("❌ This role mapping session belongs to another administrator or server.", ephemeral=True)
+            return
+        if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
+            await interaction.response.send_message("❌ Administrator permission is required to apply this mapping.", ephemeral=True)
+            return
+        if not await check_guild_command_lock(interaction):
+            return
         selects = [item for item in self.children if isinstance(item, discord.ui.RoleSelect)]
         if any(not s.values for s in selects):
             await interaction.response.send_message("❌ Pick a role for every mapping before confirming.", ephemeral=True)
@@ -4049,6 +4062,8 @@ class TicketPanelView(discord.ui.View):
 
     @discord.ui.button(label="Open Ticket", style=discord.ButtonStyle.primary, emoji="🎫", custom_id="nexus_ticket_open")
     async def open_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not await check_guild_command_lock(interaction):
+            return
         cfg = get_config(interaction.guild_id)
         footer = interaction.message.embeds[0].footer.text if interaction.message.embeds and interaction.message.embeds[0].footer else ""
         panel_id = footer.split("nexus-ticket-panel:", 1)[1].strip() if "nexus-ticket-panel:" in footer else None
@@ -4119,6 +4134,8 @@ class ApplicationDecisionView(discord.ui.View):
 
     @discord.ui.button(label="✅ Accept", style=discord.ButtonStyle.green, custom_id="apply_accept")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not await check_guild_command_lock(interaction):
+            return
         if not self._is_application_moderator(interaction):
             await interaction.response.send_message(
                 "❌ You need Manage Roles to review applications.", ephemeral=True
@@ -4163,6 +4180,8 @@ class ApplicationDecisionView(discord.ui.View):
 
     @discord.ui.button(label="❌ Refuse", style=discord.ButtonStyle.red, custom_id="apply_refuse")
     async def refuse(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not await check_guild_command_lock(interaction):
+            return
         if not self._is_application_moderator(interaction):
             await interaction.response.send_message(
                 "❌ You need Manage Roles to review applications.", ephemeral=True
