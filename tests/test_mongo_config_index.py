@@ -13,8 +13,8 @@ def test_initialize_mongo_merges_duplicate_guild_configs_and_adds_unique_index()
     client = mongomock.MongoClient()
     config = client["discordbot"]["config"]
     config.insert_many([
-        {"guild_id": "10", "language": "fr", "welcome_channel_id": "100", "autorole": "200"},
-        {"guild_id": "10", "language": "en", "logs_channel": "staff-logs"},
+        {"guild_id": "10", "language": "fr", "welcome_channel_id": "100", "autorole": "200", "command_roles": {"ban": ["1"]}},
+        {"guild_id": "10", "language": "en", "logs_channel": "staff-logs", "command_roles": {"kick": ["2"]}},
         {"guild_id": "20", "language": "fr"},
     ])
 
@@ -26,6 +26,7 @@ def test_initialize_mongo_merges_duplicate_guild_configs_and_adds_unique_index()
     assert rows[0]["welcome_channel_id"] == "100"
     assert rows[0]["autorole"] == "200"
     assert rows[0]["logs_channel"] == "staff-logs"
+    assert rows[0]["command_roles"] == {"ban": ["1"], "kick": ["2"]}
     assert config.count_documents({"guild_id": "20"}) == 1
 
     indexes = config.index_information()
