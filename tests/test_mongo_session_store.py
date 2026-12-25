@@ -168,11 +168,15 @@ def test_revoke_is_atomic_and_stale_revision_cannot_revoke():
     store.ensure_indexes()
     store.insert(_document())
 
-    assert store.revoke("a" * 64, now=1000, expected_revision=4) is False
+    revocation = {
+        "ciphertext": b"r" * 32, "nonce": b"z" * 12,
+        "key_version": 1, "aad_version": 3,
+    }
+    assert store.revoke("a" * 64, now=1000, updates=revocation, expected_revision=4) is False
     assert store.find_active("a" * 64, now=1000) is not None
-    assert store.revoke("a" * 64, now=1000, expected_revision=0) is True
+    assert store.revoke("a" * 64, now=1000, updates=revocation, expected_revision=0) is True
     assert store.find_active("a" * 64, now=1000) is None
-    assert store.revoke("a" * 64, now=1000) is False
+    assert store.revoke("a" * 64, now=1000, updates=revocation) is False
 
 
 def test_malformed_documents_fail_closed():
