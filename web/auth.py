@@ -258,8 +258,11 @@ def dash_login():
                 and record.get("actor_id") == user_id
                 and record.get("action") == "Dashboard login"
             ][:5]
-        except Exception:
+        except Exception as exc:
             # Login history is best-effort; it must never block access to the dashboard.
+            current_app.logger.warning(
+                "Dashboard login history unavailable (%s)", type(exc).__name__
+            )
             login_history = []
     else:
         user = None
