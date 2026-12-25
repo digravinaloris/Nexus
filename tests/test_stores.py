@@ -350,10 +350,13 @@ def test_get_sanction_types_is_guild_scoped(mongo_db):
 
 
 
-def test_faq_store_add_remove_toggle_lifecycle(mongo_db):
+def test_faq_store_add_remove_toggle_lifecycle(mongo_db, monkeypatch):
     import faq_store
 
     assert faq_store.get_faq(1) is None
+
+    # Appends/removals must use Mongo atomic operators, not a stale read/replace.
+    monkeypatch.setattr(faq_store, "get_faq", lambda guild_id: (_ for _ in ()).throw(AssertionError("unexpected read")))
     faq_store.add_faq_entry(1, {"id": "abc", "keywords": ["help"], "response": "answer"})
     doc = faq_store.get_faq(1)
     assert doc.get("enabled", False) is False and doc["entries"] == [{"id": "abc", "keywords": ["help"], "response": "answer"}]
