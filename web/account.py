@@ -104,9 +104,12 @@ def account_settings():
             # Google provider credentials are temporarily absent. This keeps an
             # existing association visible and lets the user unlink it.
             status = get_bot_service().account_google_link_status(user["id"])
-        except Exception:
+        except Exception as exc:
             # An absent/invalid encryption key or unavailable durable store must
             # disable the optional integration, not break ordinary account settings.
+            current_app.logger.warning(
+                "Google account-link status unavailable (%s)", type(exc).__name__
+            )
             storage_configured = False
             google_link_enabled = False
     return render_template(

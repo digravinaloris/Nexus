@@ -164,6 +164,32 @@ def test_account_page_shows_existing_link_when_google_provider_is_temporarily_un
     assert b"Associate Google" not in response.data
 
 
+def test_account_page_sanitizes_google_link_status_failures(caplog):
+    class UnavailableService(AccountBotService):
+        def account_google_link_status(self, discord_user_id):
+            raise RuntimeError("private Google storage diagnostics")
+
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+        },
+        bot_service=UnavailableService(),
+    )
+    client = app.test_client()
+    authenticate(client)
+    response = client.get("/account")
+
+    assert response.status_code == 200
+    assert b"Associate Google" not in response.data
+    assert "Google account-link status unavailable (RuntimeError)" in caplog.text
+    assert "private Google storage diagnostics" not in caplog.text
+
+
 def test_account_page_remains_available_when_google_is_not_configured():
     class UnconfiguredService(AccountBotService):
         def account_google_link_status(self, discord_user_id):
