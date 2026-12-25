@@ -1676,6 +1676,58 @@ def test_api_unwarn_member_decrements_and_best_effort_logs(monkeypatch):
     assert logs == [(guild, member, 1)]
 
 
+def test_api_unwarn_member_succeeds_and_sanitizes_log_failure(monkeypatch, capsys):
+    import web.in_process_bot_service as service_module
+
+    warnings = {"count": 1}
+
+    class Member:
+        pass
+
+    member = Member()
+
+    class Guild:
+        def get_member(self, uid):
+            return member if uid == 10 else None
+
+    guild = Guild()
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_guild(self, gid):
+            return guild if gid == 123 else None
+
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "get_warns", lambda gid, uid: warnings["count"])
+
+    def set_warns(gid, uid, count):
+        warnings["count"] = count
+
+    monkeypatch.setattr(service_module, "set_warns", set_warns)
+
+    async def failing_log(g, m, count):
+        raise RuntimeError("private Discord logging transport details")
+
+    monkeypatch.setattr(service_module, "log_unwarn", failing_log)
+
+    def fail_run_coroutine(coro):
+        import asyncio
+        try:
+            return asyncio.run(coro)
+        except Exception:
+            raise
+
+    monkeypatch.setattr(service_module, "run_coroutine", fail_run_coroutine)
+
+    assert InProcessBotService().api_unwarn_member("123", "10") == (True, 0)
+    assert warnings["count"] == 0
+    output = capsys.readouterr().out
+    assert "Failed to send unwarn log (RuntimeError)" in output
+    assert "private Discord logging transport details" not in output
+
+
 def test_api_unwarn_member_handles_zero_and_bot_offline(monkeypatch):
     import web.in_process_bot_service as service_module
 

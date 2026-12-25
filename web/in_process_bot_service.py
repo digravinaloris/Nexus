@@ -1374,8 +1374,9 @@ class InProcessBotService(BotService):
             if member is not None:
                 try:
                     run_coroutine(log_unwarn(guild, member, count))
-                except Exception:
-                    pass  # Warning removal remains successful if the log fails.
+                except Exception as exc:
+                    # Warning removal is already persisted; logging is secondary.
+                    print(f"[API] Failed to send unwarn log ({type(exc).__name__})", flush=True)
         return True, count
 
     def api_accept_appeal(self, guild_id: str, user_id: str, sanction_type: str):
