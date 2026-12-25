@@ -565,7 +565,7 @@ def test_account_settings_has_mobile_safe_layout_and_accessible_controls():
     assert 'outline-offset:3px;' in page
 
 
-def test_google_callback_returns_503_when_bot_service_is_unavailable(monkeypatch):
+def test_google_callback_returns_503_when_bot_service_is_unavailable(monkeypatch, caplog):
     from web import account
 
     app = make_app()
@@ -579,6 +579,8 @@ def test_google_callback_returns_503_when_bot_service_is_unavailable(monkeypatch
     assert response.status_code == 503
     assert b"temporarily unavailable" in response.data
     assert b"private service details" not in response.data
+    assert "Google OAuth callback service unavailable (RuntimeError)" in caplog.text
+    assert "private service details" not in caplog.text
 
 
 

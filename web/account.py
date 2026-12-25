@@ -303,7 +303,10 @@ def account_google_callback():
     try:
         service = get_bot_service()
         pending_link_user_id = service.account_pending_google_discord_user_id(state)
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google OAuth callback service unavailable (%s)", type(exc).__name__
+        )
         return "Google OAuth is temporarily unavailable", 503
     if pending_link_user_id is None:
         return _complete_google_login(state, code, service)
