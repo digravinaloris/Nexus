@@ -113,6 +113,44 @@ def test_compare_and_swap_rejects_identity_and_unknown_field_changes():
             )
 
 
+def test_compare_and_swap_cannot_change_absolute_expiry_or_write_invalid_metadata():
+    database = mongomock.MongoClient().db
+    store = MongoSessionStore(db_getter=lambda: database)
+    store.ensure_indexes()
+    store.insert(_document())
+
+    invalid_updates = (
+        {"expires_at": 2000},
+        {"ciphertext": b"short"},
+        {"nonce": b"short"},
+        {"key_version": True},
+        {"aad_version": 3},
+        {"idle_expires_at": True},
+    )
+    for updates in invalid_updates:
+        with pytest.raises(ValueError):
+            store.compare_and_swap(
+                "a" * 64,
+                expected_revision=0,
+                expected_idle_expires_at=1900,
+                updates=updates,
+                now=1000,
+            )
+
+    # The sliding expiry cannot be extended beyond the document's absolute expiry.
+    assert store.compare_and_swap(
+        "a" * 64,
+        expected_revision=0,
+        expected_idle_expires_at=1900,
+        updates={"idle_expires_at": 5000},
+        now=1000,
+    ) is None
+    document = database.web_sessions.find_one({"session_hash": "a" * 64})
+    assert document["expires_at"] == 4600
+    assert document["idle_expires_at"] == 1900
+    assert document["revision"] == 0
+
+
 def test_revoke_is_atomic_and_stale_revision_cannot_revoke():
     database = mongomock.MongoClient().db
     store = MongoSessionStore(db_getter=lambda: database)
