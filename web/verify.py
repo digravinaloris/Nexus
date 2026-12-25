@@ -5,6 +5,7 @@ The URL token is the only credential: bound to a guild and member, valid for
 or browser session is required.
 """
 from flask import current_app, make_response, render_template, request
+from urllib.parse import urlsplit
 
 from security.turnstile import MAX_ATTEMPTS, check_turnstile, turnstile_configured
 from web.bot_service import get_bot_service
@@ -100,12 +101,14 @@ def verify_submit(token):
     if not response_token:
         return _form(doc, 400, "Please complete the check before continuing.", service=service)
 
-    _, secret, _ = _turnstile_settings()
+    _, secret, base_url = _turnstile_settings()
+    expected_hostname = urlsplit(base_url).hostname if isinstance(base_url, str) else None
     ok, reason = check_turnstile(
         response_token,
         None,  # Forwarded IPs are untrusted until a proxy hop policy is configured.
         http_client=current_app.config.get("TURNSTILE_HTTP_CLIENT"),
         secret_key=secret,
+        expected_hostname=expected_hostname,
     )
     if not ok:
         if reason == "service_unavailable":
