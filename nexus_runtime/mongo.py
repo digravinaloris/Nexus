@@ -133,7 +133,7 @@ def initialize_mongo(client_factory, mongo_uri, bot):
     config_groups = config.aggregate([
         {"$match": {"guild_id": {"$type": "string"}}},
         {"$sort": {"_id": 1}},
-        {"$group": {"_id": "$guild_id", "documents": {"$push": "$ROOT"}}},
+        {"$group": {"_id": "$guild_id", "documents": {"$push": "\u0024\u0024ROOT"}}},
         {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
     ])
     for group in config_groups:
