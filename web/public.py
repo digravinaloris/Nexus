@@ -80,15 +80,25 @@ def killswitch_confirm_page(token):
     try:
         service = get_bot_service()
         if _killswitch_token_doc(token, service) is None:
+            try:
+                service.api_record_audit(
+                    "global", None, f"Unknown (IP {ip})",
+                    "Viewed an invalid/expired kill-switch link",
+                )
+            except Exception:
+                current_app.logger.warning(
+                    "Kill-switch invalid-link audit recording failed"
+                )
+            return render_template("killswitch_invalid.html"), 410
+        try:
             service.api_record_audit(
                 "global", None, f"Unknown (IP {ip})",
-                "Viewed an invalid/expired kill-switch link",
+                "Opened the kill-switch confirmation page",
             )
-            return render_template("killswitch_invalid.html"), 410
-        service.api_record_audit(
-            "global", None, f"Unknown (IP {ip})",
-            "Opened the kill-switch confirmation page",
-        )
+        except Exception:
+            current_app.logger.warning(
+                "Kill-switch confirmation audit recording failed"
+            )
         locked = service.public_global_lock_state()
     except Exception:
         current_app.logger.warning("Kill-switch confirmation unavailable")

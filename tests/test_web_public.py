@@ -737,3 +737,30 @@ def test_killswitch_failed_attempt_audit_failure_keeps_consumed_attempt_visible(
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["used"] is False
     assert "Kill-switch failed-attempt audit recording failed" in caplog.text
     assert "private audit transport details" not in caplog.text
+
+def test_killswitch_confirmation_pages_survive_audit_outages(env, monkeypatch, caplog):
+    from web import public
+
+    real_service = public.get_bot_service()
+
+    class AuditUnavailableService:
+        def api_record_audit(self, *_args, **_kwargs):
+            raise RuntimeError("private audit transport details")
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(public, "get_bot_service", lambda: AuditUnavailableService())
+
+    _token(env, "valid")
+    valid_response = env.client.get("/admin/kill-switch/valid")
+    invalid_response = env.client.get("/admin/kill-switch/missing")
+
+    assert valid_response.status_code == 200
+    assert "Lock the bot down?" in valid_response.get_data(as_text=True)
+    assert invalid_response.status_code == 410
+    assert "private audit transport details" not in valid_response.get_data(as_text=True)
+    assert "private audit transport details" not in invalid_response.get_data(as_text=True)
+    assert "private audit transport details" not in caplog.text
+    assert "Kill-switch confirmation audit recording failed" in caplog.text
+    assert "Kill-switch invalid-link audit recording failed" in caplog.text
