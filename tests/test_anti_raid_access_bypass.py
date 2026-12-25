@@ -29,17 +29,17 @@ def _guard_source(source, node):
     return ast.get_source_segment(source, node) or ""
 
 
-def test_verify_button_refuses_non_admins_during_raid_lock():
-    source = (ROOT / "main.py").read_text(encoding="utf-8")
+def test_verify_button_uses_shared_fail_closed_guild_lock_policy():
     method = _class_method(_module("main.py"), "VerificationView", "verify")
-    guards = [
+    calls = [
         node for node in ast.walk(method)
-        if isinstance(node, ast.If)
-        and "bot.locked_guilds" in _guard_source(source, node.test)
-        and "guild_permissions" in _guard_source(source, node.test)
-        and "administrator" in _guard_source(source, node.test)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "guild_command_access_allowed"
     ]
-    assert guards, "Verify button must stop non-admin verification while the guild is locked"
+    assert len(calls) == 1, (
+        "Verify button must use the shared fail-closed guild-lock policy"
+    )
 
 
 def test_reaction_role_add_and_remove_are_paused_during_raid_lock():
