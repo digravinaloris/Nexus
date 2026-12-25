@@ -193,6 +193,7 @@ from stores.sanctions_store import (
     mark_channel_unlocked,
     remove_tempban,
     save_tempban,
+    set_warns,  # legacy compatibility re-export
     submit_ban_appeal,
     update_case_reason,
     get_active_tempbans,
