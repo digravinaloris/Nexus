@@ -1598,6 +1598,41 @@ class SessionMetadataTests(unittest.TestCase):
             ("aa" * 18, "bb" * 12, 2, 1234, interface._digest("S" * 43)),
         )
 
+    def test_revocation_aad_binds_the_exact_timestamp_and_active_state(self):
+        interface = D1SessionInterface(
+            db_getter=lambda: None,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        captured = []
+
+        def encrypt(_key, _nonce, _plaintext, additional_data):
+            captured.append(additional_data)
+            return b"c" * 32
+
+        with patch("d1_session_interface.time.time", return_value=1234):
+            with patch("d1_session_interface.aes_gcm_encrypt", side_effect=encrypt):
+                interface._encrypt(
+                    "S" * 43,
+                    {"user_id": "123"},
+                    created_at=100,
+                    expires_at=5000,
+                    idle_expires_at=4000,
+                    revoked_at=1234,
+                )
+
+        session_hash = interface._digest("S" * 43)
+        self.assertEqual(
+            captured,
+            [interface._revocation_aad(session_hash, 2, 100, 5000, 4000, 1234)],
+        )
+        self.assertNotEqual(
+            captured[0], interface._aad(session_hash, 2, 100, 5000, 4000)
+        )
+        self.assertNotEqual(
+            captured[0], interface._revocation_aad(session_hash, 2, 100, 5000, 4000, 1235)
+        )
+
     def test_accepts_valid_metadata(self):
         row = {"created_at": 100, "expires_at": 200, "idle_expires_at": 180, "revision": 0}
         self.assertEqual(D1SessionInterface._session_metadata(row, now=150), (100, 200, 180, 0))
