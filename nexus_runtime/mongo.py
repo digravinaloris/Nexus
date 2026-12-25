@@ -5,6 +5,8 @@ module centralizes the actual connection and stable core.col binding so that
 initialization can move out of main.py without changing callers.
 """
 
+import secrets
+
 from . import core
 
 
@@ -66,6 +68,64 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         [("guild_id", 1), ("user_id", 1)],
         unique=True,
         name="uniq_warning_counter_per_member",
+    )
+
+    # Merge legacy duplicate FAQ documents before enforcing one document per guild.
+    faq = database["faq"]
+    faq_groups = faq.aggregate([
+        {"$match": {"guild_id": {"$type": "string"}}},
+        {"$sort": {"_id": 1}},
+        {"$group": {"_id": "$guild_id", "documents": {"$push": "$$ROOT"}}},
+        {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
+    ])
+    for group in faq_groups:
+        documents = group["documents"]
+        primary = documents[0]
+        merged_entries = []
+        used_entry_ids = {}
+        for document in documents:
+            entries = document.get("entries")
+            if not isinstance(entries, list):
+                continue
+            for raw_entry in entries:
+                if not isinstance(raw_entry, dict):
+                    merged_entries.append(raw_entry)
+                    continue
+                entry = dict(raw_entry)
+                entry_id = entry.get("id")
+                if not isinstance(entry_id, str) or not entry_id:
+                    merged_entries.append(entry)
+                    continue
+                previous = used_entry_ids.get(entry_id)
+                if previous is None:
+                    used_entry_ids[entry_id] = entry
+                    merged_entries.append(entry)
+                    continue
+                if previous == entry:
+                    continue
+                replacement_id = secrets.token_hex(2)
+                while replacement_id in used_entry_ids:
+                    replacement_id = secrets.token_hex(2)
+                entry["id"] = replacement_id
+                used_entry_ids[replacement_id] = entry
+                merged_entries.append(entry)
+
+        faq.update_one(
+            {"_id": primary["_id"]},
+            {"$set": {
+                "enabled": any(document.get("enabled") is True for document in documents),
+                "entries": merged_entries,
+            }},
+        )
+        faq.delete_many({"_id": {"$in": [document["_id"] for document in documents[1:]]}})
+
+    # Only string guild IDs are addressable by FAQ store helpers. A partial
+    # index leaves malformed legacy rows untouched while protecting all live writes.
+    faq.create_index(
+        [("guild_id", 1)],
+        unique=True,
+        partialFilterExpression={"guild_id": {"$type": "string"}},
+        name="uniq_faq_per_guild",
     )
 
     # Ensure the Google identity can belong to exactly one Discord account.
