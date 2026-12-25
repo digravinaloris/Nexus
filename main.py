@@ -369,6 +369,8 @@ def has_admin():
             embed = discord.Embed(description="❌ This command can only be used in a server.", color=0xff0000)
             await interaction.response.send_message(embed=embed, ephemeral=True)
             return False
+        if not await check_guild_command_lock(interaction):
+            return False
         if not interaction.user.guild_permissions.administrator:
             embed = discord.Embed(description="❌ You need Administrator permission to use this command.", color=0xff0000)
             await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -382,6 +384,8 @@ def has_owner():
         if interaction.guild is None:
             embed = discord.Embed(description="❌ This command can only be used in a server.", color=0xff0000)
             await interaction.response.send_message(embed=embed, ephemeral=True)
+            return False
+        if not await check_guild_command_lock(interaction):
             return False
         if interaction.user.id != interaction.guild.owner_id:
             embed = discord.Embed(description="❌ Only the server owner can use this command.", color=0xff0000)
