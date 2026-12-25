@@ -883,6 +883,6 @@ def test_authenticated_login_page_survives_and_sanitizes_login_history_failure(e
     body = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "Loris" in body and "Nexus Test Server" in body
-    assert "RECENT SIGN-INS" not in body
+    assert "No recent sign-in history is available yet." in body
     assert "Dashboard login history unavailable (RuntimeError)" in caplog.text
     assert "private audit database connection details" not in caplog.text
