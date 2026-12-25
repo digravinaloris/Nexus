@@ -1341,6 +1341,7 @@ def test_failed_appeal_finalization_preserves_claim_after_acceptance(dash, monke
     assert ("claim", GID, 17) in calls
     assert ("resolve", decision) in calls
     if decision == "accepted":
+        assert ("reverse", 17) in calls
         assert response.status_code == 503
         assert "remains locked" in response.get_json()["error"]
         assert ("release", GID, 17) not in calls
@@ -1400,6 +1401,7 @@ def test_appeal_finalization_exception_releases_claim_and_returns_generic_503(
         }
     assert ("claim", GID, 18) in calls
     if decision == "accepted":
+        assert ("reverse", 18) in calls
         assert ("release", GID, 18) not in calls
     else:
         assert ("release", GID, 18) in calls
