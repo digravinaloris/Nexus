@@ -1271,7 +1271,10 @@ class InProcessBotService(BotService):
                 return False, "Role too high"
             duration = datetime.timedelta(minutes=minutes)
             await member.timeout(duration, reason=reason)
-            log_sanction(guild_id, user_id, "mute", f"{reason} ({minutes} min)", "mobile_app")
+            try:
+                log_sanction(guild_id, user_id, "mute", f"{reason} ({minutes} min)", "mobile_app")
+            except Exception as exc:
+                print(f"[API] Failed to persist mute sanction ({type(exc).__name__})", flush=True)
             try:
                 await log_mute(guild, member, minutes, reason)
             except Exception as exc:
@@ -1295,7 +1298,10 @@ class InProcessBotService(BotService):
             if member.top_role >= guild.me.top_role:
                 return False, "Role too high"
             await member.ban(reason=reason)
-            log_sanction(guild_id, user_id, "ban", reason, "mobile_app")
+            try:
+                log_sanction(guild_id, user_id, "ban", reason, "mobile_app")
+            except Exception as exc:
+                print(f"[API] Failed to persist ban sanction ({type(exc).__name__})", flush=True)
             try:
                 await log_ban(guild, member, reason)
             except Exception as exc:
@@ -1319,7 +1325,10 @@ class InProcessBotService(BotService):
             if member.top_role >= guild.me.top_role:
                 return False, "Role too high"
             await member.kick(reason=reason)
-            log_sanction(guild_id, user_id, "kick", reason, "mobile_app")
+            try:
+                log_sanction(guild_id, user_id, "kick", reason, "mobile_app")
+            except Exception as exc:
+                print(f"[API] Failed to persist kick sanction ({type(exc).__name__})", flush=True)
             try:
                 await log_kick(guild, member, reason)
             except Exception as exc:
