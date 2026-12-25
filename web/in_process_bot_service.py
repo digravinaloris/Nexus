@@ -1381,6 +1381,8 @@ class InProcessBotService(BotService):
         return True, count
 
     def api_accept_appeal(self, guild_id: str, user_id: str, sanction_type: str, case_id: int):
+        if type(case_id) is not int or case_id <= 0:
+            return False, "Invalid appeal case"
         bot = core.bot
         if bot is None or not bot.is_ready():
             return False, "Bot not ready"
