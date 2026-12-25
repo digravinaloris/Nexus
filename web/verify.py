@@ -116,7 +116,7 @@ def verify_submit(token):
         return _form(updated, 400, "The check failed. Please try again.", service=service)
 
     try:
-        result = get_bot_service().verify_complete(token)
+        result = service.verify_complete(token)
     except Exception as exc:
         # Exception messages may contain request, provider, or credential data.
         # Keep the diagnostic useful without writing the exception payload to logs.
