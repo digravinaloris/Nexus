@@ -679,7 +679,7 @@ def test_callback_uses_app_injected_discord_http_client(env, monkeypatch):
         assert sess["dash_user"]["username"] == "worker-user"
 
 
-def test_expired_session_is_cleared_even_if_backend_revoke_fails(env, monkeypatch):
+def test_expired_session_is_cleared_even_if_backend_revoke_fails(env, monkeypatch, caplog):
     def fail_revoke(_session):
         raise RuntimeError("session store unavailable")
 
@@ -693,9 +693,11 @@ def test_expired_session_is_cleared_even_if_backend_revoke_fails(env, monkeypatc
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
         assert not sess
+    assert "Expired dashboard session revocation unavailable (RuntimeError)" in caplog.text
+    assert "session store unavailable" not in caplog.text
 
 
-def test_discord_401_clears_session_even_if_backend_revoke_fails(env, monkeypatch):
+def test_discord_401_clears_session_even_if_backend_revoke_fails(env, monkeypatch, caplog):
     class UnauthorizedResponse:
         status_code = 401
 
@@ -714,6 +716,8 @@ def test_discord_401_clears_session_even_if_backend_revoke_fails(env, monkeypatc
     assert response.headers["Location"].endswith("/login")
     with env.client.session_transaction() as sess:
         assert not sess
+    assert "Discord unauthorized session revocation unavailable (RuntimeError)" in caplog.text
+    assert "session store unavailable" not in caplog.text
 
 
 def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch):
