@@ -2713,7 +2713,9 @@ async def appeal_accept(interaction: discord.Interaction, case_id: int):
         return
 
     sanction_type = appeal.get("sanction_type", "ban")
-    result = await reverse_sanction(interaction.guild, sanction_type, appeal["user_id"])
+    result = await reverse_sanction(
+        interaction.guild, sanction_type, appeal["user_id"], case_id
+    )
 
     resolve_submitted_sanction_appeal(
         appeal["token"], "accepted", datetime.datetime.now(datetime.timezone.utc),
