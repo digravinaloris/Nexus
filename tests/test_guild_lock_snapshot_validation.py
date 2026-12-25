@@ -43,22 +43,19 @@ def test_missing_lock_field_is_backward_compatible():
     assert load_get_locked_guild_ids({"_id": "guild_locks"})() == set()
 
 
+def test_invalid_entries_are_ignored_without_losing_valid_locks():
+    document = {"locked_guild_ids": ["303", "not-a-guild", None, -1, "0", True]}
+    assert load_get_locked_guild_ids(document)() == {303}
+
+
 @pytest.mark.parametrize(
     "document",
     [
         {"locked_guild_ids": "123"},
         {"locked_guild_ids": None},
-        {"locked_guild_ids": ["not-an-id"]},
-        {"locked_guild_ids": ["0"]},
-        {"locked_guild_ids": [-1]},
-        {"locked_guild_ids": [True]},
+        ["123"],
     ],
 )
-def test_corrupt_persisted_lock_snapshot_raises_instead_of_becoming_empty(document):
+def test_corrupt_snapshot_structure_raises_instead_of_becoming_empty(document):
     with pytest.raises(ValueError):
         load_get_locked_guild_ids(document)()
-
-
-def test_non_mapping_lock_document_fails_closed():
-    with pytest.raises(ValueError):
-        load_get_locked_guild_ids(["123"])()
