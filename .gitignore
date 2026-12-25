@@ -8,3 +8,8 @@ __pycache__/
 venv/
 *.log
 # ci: refresh required checks after main advanced
+
+# Cloudflare Wrangler local secrets and generated state
+.dev.vars
+.dev.vars.*
+.wrangler/
