@@ -102,7 +102,7 @@ def verify_submit(token):
         return _form(doc, 400, "Please complete the check before continuing.", service=service)
 
     _, secret, base_url = _turnstile_settings()
-    expected_hostname = urlsplit(base_url).hostname if isinstance(base_url, str) else None
+    expected_hostname = (urlsplit(base_url).hostname or "") if isinstance(base_url, str) else ""
     ok, reason = check_turnstile(
         response_token,
         None,  # Forwarded IPs are untrusted until a proxy hop policy is configured.
