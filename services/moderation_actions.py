@@ -6,7 +6,7 @@ import discord
 
 from nexus_runtime import core
 from stores.config_store import get_config
-from stores.sanctions_store import get_warns, set_warns
+from stores.sanctions_store import get_latest_sanction_case, get_warns, set_warns
 
 SANCTION_ICONS = {
     "ban": "🔨",
@@ -25,10 +25,26 @@ SANCTION_ICONS = {
 }
 
 
-async def reverse_sanction(guild, sanction_type, user_id):
-    """Tente d'annuler les effets d'une sanction acceptée en appel. Retourne
-    une courte description de ce qui a été fait (ou pas) pour informer le
-    staff, même quand aucune action automatique n'est possible."""
+async def reverse_sanction(guild, sanction_type, user_id, case_id):
+    """Reverse only the sanction case that was actually appealed.
+
+    A member may receive a newer sanction while an older appeal is awaiting
+    review. Never let approval of the old appeal undo that newer action.
+    """
+    sanction_types = {
+        "ban": ("ban", "tempban", "softban"),
+        "tempban": ("ban", "tempban", "softban"),
+        "softban": ("ban", "tempban", "softban"),
+        "mute": ("mute",),
+        "warn": ("warn",),
+    }.get(sanction_type)
+    if sanction_types is None:
+        return "no automatic action for this sanction type — reviewed manually"
+
+    latest_case = get_latest_sanction_case(guild.id, user_id, sanction_types)
+    if latest_case is None or latest_case.get("case_id") != case_id:
+        return "a newer or different sanction exists — reviewed manually; no automatic change applied"
+
     if sanction_type in ("ban", "tempban", "softban"):
         try:
             await guild.unban(discord.Object(id=int(user_id)), reason="Appeal accepted")
