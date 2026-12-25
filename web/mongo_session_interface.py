@@ -248,6 +248,27 @@ class MongoSessionInterface(SessionInterface):
             + str(idle_expires_at).encode("ascii")
         )
 
+    @staticmethod
+    def _revocation_aad(
+        session_hash: str,
+        key_version: int,
+        created_at: int,
+        expires_at: int,
+        idle_expires_at: int,
+        revoked_at: int | None,
+    ) -> bytes:
+        """Authenticate the exact active/revoked state in AAD v3."""
+        state = b"active" if revoked_at is None else str(revoked_at).encode("ascii")
+        return (
+            b"nexus-web-session:v3:"
+            + bytes.fromhex(session_hash)
+            + b":" + str(key_version).encode("ascii")
+            + b":" + str(created_at).encode("ascii")
+            + b":" + str(expires_at).encode("ascii")
+            + b":" + str(idle_expires_at).encode("ascii")
+            + b":" + state
+        )
+
     def _encrypt(
         self,
         payload: Mapping,
@@ -255,6 +276,7 @@ class MongoSessionInterface(SessionInterface):
         created_at: int,
         expires_at: int,
         idle_expires_at: int,
+        revoked_at: int | None = None,
     ):
         version = self.active_key_version
         nonce = os.urandom(_NONCE_SIZE)
@@ -265,7 +287,9 @@ class MongoSessionInterface(SessionInterface):
             ciphertext = AESGCM(self.keyring[version]).encrypt(
                 nonce,
                 plaintext,
-                self._aad(session_hash, version, created_at, expires_at, idle_expires_at),
+                self._revocation_aad(
+                    session_hash, version, created_at, expires_at, idle_expires_at, revoked_at
+                ),
             )
         except Exception as exc:
             raise ServiceUnavailable("Session payload could not be encrypted") from exc
@@ -291,6 +315,12 @@ class MongoSessionInterface(SessionInterface):
                     document["expires_at"],
                     document["idle_expires_at"],
                 )
+            elif aad_version == 3:
+                aad = self._revocation_aad(
+                    document["session_hash"], version, document["created_at"],
+                    document["expires_at"], document["idle_expires_at"],
+                    document["revoked_at"],
+                )
             else:
                 raise ValueError("unknown session AAD version")
             plaintext = AESGCM(key).decrypt(document["nonce"], ciphertext, aad)
@@ -315,7 +345,7 @@ class MongoSessionInterface(SessionInterface):
             "ciphertext": ciphertext,
             "nonce": nonce,
             "key_version": version,
-            "aad_version": 2,
+            "aad_version": 3,
             "created_at": now,
             "expires_at": expires_at,
             "idle_expires_at": idle_expires_at,
@@ -395,7 +425,7 @@ class MongoSessionInterface(SessionInterface):
                     "ciphertext": ciphertext,
                     "nonce": nonce,
                     "key_version": version,
-                    "aad_version": 2,
+                    "aad_version": 3,
                     "idle_expires_at": idle_expires_at,
                 },
                 now=now,
@@ -409,6 +439,32 @@ class MongoSessionInterface(SessionInterface):
         session.revision = next_revision
         session.idle_expires_at = idle_expires_at
         session.modified = False
+
+    def _revoke_record(self, sid: str, *, now: int, expected_revision: int | None = None) -> bool:
+        """Re-encrypt the payload with its revocation timestamp before atomic revoke."""
+        session_hash = self._hash_sid(sid)
+        document = self._storage(self.store.find_active, session_hash, now=now)
+        if document is None:
+            return False
+        if expected_revision is not None and document["revision"] != expected_revision:
+            return False
+        payload = self._decrypt(document)
+        ciphertext, nonce, version = self._encrypt(
+            payload,
+            session_hash,
+            document["created_at"],
+            document["expires_at"],
+            document["idle_expires_at"],
+            revoked_at=now,
+        )
+        return self._storage(
+            self.store.revoke,
+            session_hash,
+            now=now,
+            expected_revision=document["revision"],
+            updates={"ciphertext": ciphertext, "nonce": nonce,
+                     "key_version": version, "aad_version": 3},
+        )
 
     def save_session(self, app, session, response):
         # Flask may call save_session after open_session raised an HTTP error.
@@ -438,9 +494,10 @@ class MongoSessionInterface(SessionInterface):
             if session.sid:
                 try:
                     self._storage(
-                        self.store.revoke,
-                        self._hash_sid(session.sid),
+                        self._revoke_record,
+                        session.sid,
                         now=self._timestamp(),
+                        expected_revision=session.revision,
                     )
                 except ServiceUnavailable:
                     response.status_code = 503
@@ -518,7 +575,7 @@ class MongoSessionInterface(SessionInterface):
                     "ciphertext": ciphertext,
                     "nonce": nonce,
                     "key_version": version,
-                    "aad_version": 2,
+                    "aad_version": 3,
                     "idle_expires_at": idle_expires_at,
                 },
                 now=now,
@@ -545,8 +602,8 @@ class MongoSessionInterface(SessionInterface):
             payload = dict(session)
             if old_sid:
                 revoked = self._storage(
-                    self.store.revoke,
-                    self._hash_sid(old_sid),
+                    self._revoke_record,
+                    old_sid,
                     now=now,
                     expected_revision=session.revision,
                 )
@@ -574,9 +631,10 @@ class MongoSessionInterface(SessionInterface):
             return False
         try:
             return self._storage(
-                self.store.revoke,
-                self._hash_sid(session.sid),
+                self._revoke_record,
+                session.sid,
                 now=self._timestamp(),
+                expected_revision=session.revision,
             )
         except ServiceUnavailable:
             session.suppress_save = True
