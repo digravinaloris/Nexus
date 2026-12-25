@@ -31,6 +31,7 @@ _COOKIE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _COOKIE_NAME = "__Host-nexus_session"
 _SESSION_SERIALIZER = TaggedJSONSerializer()
 _NONCE_SIZE = 12
+_MAX_SESSION_PAYLOAD_BYTES = 16 * 1024
 
 
 class MongoServerSideSession(CallbackDict, SessionMixin):
@@ -158,6 +159,7 @@ class MongoSessionInterface(SessionInterface):
         active_key_version: int,
         idle_timeout: int = 1800,
         absolute_timeout: int = 86400,
+        max_payload_bytes: int = _MAX_SESSION_PAYLOAD_BYTES,
         clock=time.time,
     ):
         if not isinstance(store, MongoSessionStore):
@@ -179,6 +181,8 @@ class MongoSessionInterface(SessionInterface):
             raise ValueError("absolute_timeout must be between 300 and 604800 seconds")
         if idle_timeout > absolute_timeout:
             raise ValueError("idle_timeout cannot exceed absolute_timeout")
+        if type(max_payload_bytes) is not int or not 1024 <= max_payload_bytes <= 1024 * 1024:
+            raise ValueError("max_payload_bytes must be between 1024 and 1048576")
         if not callable(clock):
             raise TypeError("clock must be callable")
 
@@ -187,6 +191,7 @@ class MongoSessionInterface(SessionInterface):
         self.active_key_version = active_key_version
         self.idle_timeout = idle_timeout
         self.absolute_timeout = absolute_timeout
+        self.max_payload_bytes = max_payload_bytes
         self.clock = clock
 
     def _timestamp(self) -> int:
@@ -255,6 +260,8 @@ class MongoSessionInterface(SessionInterface):
         nonce = os.urandom(_NONCE_SIZE)
         try:
             plaintext = _SESSION_SERIALIZER.dumps(dict(payload)).encode("utf-8")
+            if len(plaintext) > self.max_payload_bytes:
+                raise ValueError("session payload exceeds configured size limit")
             ciphertext = AESGCM(self.keyring[version]).encrypt(
                 nonce,
                 plaintext,
@@ -266,6 +273,9 @@ class MongoSessionInterface(SessionInterface):
 
     def _decrypt(self, document: Mapping) -> dict:
         try:
+            ciphertext = document["ciphertext"]
+            if not isinstance(ciphertext, bytes) or len(ciphertext) > self.max_payload_bytes + 16:
+                raise ValueError("stored session ciphertext exceeds configured size limit")
             version = document["key_version"]
             key = self.keyring.get(version)
             if key is None:
@@ -283,7 +293,9 @@ class MongoSessionInterface(SessionInterface):
                 )
             else:
                 raise ValueError("unknown session AAD version")
-            plaintext = AESGCM(key).decrypt(document["nonce"], document["ciphertext"], aad)
+            plaintext = AESGCM(key).decrypt(document["nonce"], ciphertext, aad)
+            if len(plaintext) > self.max_payload_bytes:
+                raise ValueError("decrypted session payload exceeds configured size limit")
             payload = _SESSION_SERIALIZER.loads(plaintext.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("session payload is not an object")
