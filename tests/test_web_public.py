@@ -723,6 +723,7 @@ def test_killswitch_failed_attempt_audit_failure_keeps_consumed_attempt_visible(
     monkeypatch.setattr(public, "get_bot_service", lambda: AuditUnavailableService())
     secret = pyotp.random_base32()
     monkeypatch.setitem(env.nexus.api.config, "TOTP_SECRET", secret)
+    monkeypatch.setattr(pyotp.TOTP, "verify", lambda *_args, **_kwargs: False)
     _token(env)
 
     response = env.client.post(
