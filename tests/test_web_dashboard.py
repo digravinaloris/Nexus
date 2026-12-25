@@ -1296,7 +1296,7 @@ def test_dashboard_discord_log_failures_redact_sensitive_details(dash, monkeypat
 
 
 @pytest.mark.parametrize("decision", ["accepted", "denied"])
-def test_failed_appeal_finalization_releases_processing_claim(dash, monkeypatch, decision):
+def test_failed_appeal_finalization_preserves_claim_after_acceptance(dash, monkeypatch, decision):
     import web.dashboard as dashboard_module
 
     calls = []
@@ -1337,10 +1337,15 @@ def test_failed_appeal_finalization_releases_processing_claim(dash, monkeypatch,
         follow_redirects=False,
     )
 
-    assert response.status_code == 302
     assert ("claim", GID, 17) in calls
     assert ("resolve", decision) in calls
-    assert ("release", GID, 17) in calls
+    if decision == "accepted":
+        assert response.status_code == 503
+        assert "remains locked" in response.get_json()["error"]
+        assert ("release", GID, 17) not in calls
+    else:
+        assert response.status_code == 302
+        assert ("release", GID, 17) in calls
 
 
 @pytest.mark.parametrize("decision", ["accepted", "denied"])
@@ -1385,11 +1390,17 @@ def test_appeal_finalization_exception_releases_claim_and_returns_generic_503(
     )
 
     assert response.status_code == 503
-    assert response.get_json() == {
-        "error": "Unable to finalize this appeal. Please retry later."
-    }
+    if decision == "accepted":
+        assert "remains locked" in response.get_json()["error"]
+    else:
+        assert response.get_json() == {
+            "error": "Unable to finalize this appeal. Please retry later."
+        }
     assert ("claim", GID, 18) in calls
-    assert ("release", GID, 18) in calls
+    if decision == "accepted":
+        assert ("release", GID, 18) not in calls
+    else:
+        assert ("release", GID, 18) in calls
     output = capsys.readouterr().out
     assert "RuntimeError" in output
     assert "mongodb://" not in output
