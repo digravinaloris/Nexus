@@ -173,6 +173,7 @@ from stores.sanctions_store import (
     claim_sanction_appeal_by_case,
     release_sanction_appeal_claim_by_case,
     resolve_sanction_appeal_by_case,
+    resolve_submitted_sanction_appeal,
     delete_user_moderation_data,
     get_ban_appeal,
     get_ban_appeal_by_case,
