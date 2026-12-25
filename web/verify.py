@@ -93,8 +93,8 @@ def verify_submit(token):
         if doc is None:
             return _message("Link expired", "This verification link is invalid, expired or already used. "
                                             "Go back to Discord and click the Verify button again.", 410)
-    except Exception:
-        return _service_unavailable()
+    except Exception as exc:
+        return _service_unavailable(exc)
 
     response_token = request.form.get("cf-turnstile-response", "").strip()
     if not response_token:
