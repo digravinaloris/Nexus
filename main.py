@@ -82,7 +82,7 @@ from security.verification import (
     verification_url,
 )
 from services.activity_charts import _generate_activity_chart
-from services.guild_lock_state import is_guild_locked
+from services.guild_lock_state import guild_command_access_allowed, is_guild_locked
 from services.automod_checks import (
     SPAM_MESSAGE_COUNT,
     SPAM_WINDOW_SECONDS,
@@ -390,6 +390,22 @@ def has_owner():
         return True
     return app_commands.check(predicate)
 
+async def check_guild_command_lock(interaction: discord.Interaction) -> bool:
+    """Apply the shared per-guild lock policy to commands with custom staff checks."""
+    if not guild_command_access_allowed(
+        bot.locked_guilds,
+        bot.guild_lock_state_ready,
+        interaction.guild_id,
+        interaction.user,
+    ):
+        await interaction.response.send_message(
+            "🔒 The bot is currently locked on this server.",
+            ephemeral=True,
+        )
+        return False
+    return True
+
+
 async def check_access(interaction: discord.Interaction, command_name: str, native_permission: str = None) -> bool:
     """Vérifie si l'utilisateur peut utiliser une commande donnée.
     - Si CE serveur est verrouillé, seuls les admins passent.
@@ -401,9 +417,7 @@ async def check_access(interaction: discord.Interaction, command_name: str, nati
         embed = discord.Embed(description="❌ This command can only be used in a server.", color=0xff0000)
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return False
-    if not bot.guild_lock_state_ready or (interaction.guild_id in bot.locked_guilds and not getattr(getattr(interaction.user, "guild_permissions", None), "administrator", False)):
-        embed = discord.Embed(description="🔒 The bot is currently locked on this server.", color=0xff0000)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+    if not await check_guild_command_lock(interaction):
         return False
     if interaction.user.guild_permissions.administrator:
         return True
@@ -2407,6 +2421,8 @@ async def config_ticket_reopen(interaction: discord.Interaction):
     if not isinstance(channel, discord.TextChannel):
         await interaction.response.send_message("Use this command inside an archived ticket channel.", ephemeral=True)
         return
+    if not await check_guild_command_lock(interaction):
+        return
     opener_id, panel_id, topic_support_role_id, _ = _ticket_topic_parts(channel.topic)
     if not opener_id or not channel.name.startswith("closed-"):
         await interaction.response.send_message("This isn't an archived Nexus ticket.", ephemeral=True)
@@ -2459,6 +2475,8 @@ async def config_ticket_assign(interaction: discord.Interaction, member: discord
     if not isinstance(channel, discord.TextChannel):
         await interaction.response.send_message("Use this command inside a ticket channel.", ephemeral=True)
         return
+    if not await check_guild_command_lock(interaction):
+        return
     opener_id, panel_id, topic_support_role_id, _ = _ticket_topic_parts(channel.topic)
     if not opener_id:
         await interaction.response.send_message("This channel isn't a recognized Nexus ticket.", ephemeral=True)
@@ -2505,6 +2523,8 @@ async def config_ticket_unassign(interaction: discord.Interaction):
     if not isinstance(channel, discord.TextChannel):
         await interaction.response.send_message("Use this command inside a ticket channel.", ephemeral=True)
         return
+    if not await check_guild_command_lock(interaction):
+        return
     opener_id, panel_id, topic_support_role_id, _ = _ticket_topic_parts(channel.topic)
     if not opener_id:
         await interaction.response.send_message("This channel isn't a recognized Nexus ticket.", ephemeral=True)
@@ -2548,6 +2568,8 @@ async def config_ticket_priority(interaction: discord.Interaction, priority: app
     channel = interaction.channel
     if not isinstance(channel, discord.TextChannel):
         await interaction.response.send_message("Use this command inside a ticket channel.", ephemeral=True)
+        return
+    if not await check_guild_command_lock(interaction):
         return
     opener_id, panel_id, topic_support_role_id, _ = _ticket_topic_parts(channel.topic)
     if not opener_id:
