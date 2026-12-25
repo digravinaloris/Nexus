@@ -124,10 +124,17 @@ def killswitch_submit(token):
             if new_attempts is None:
                 return render_template("killswitch_invalid.html"), 410
             attempts_left = max(0, 5 - new_attempts)
-            service.api_record_audit(
-                "global", None, f"Unknown (IP {ip})",
-                "Failed kill-switch code attempt", f"{new_attempts}/5 attempts used",
-            )
+            try:
+                service.api_record_audit(
+                    "global", None, f"Unknown (IP {ip})",
+                    "Failed kill-switch code attempt", f"{new_attempts}/5 attempts used",
+                )
+            except Exception:
+                # The attempt counter is already committed; audit failure must
+                # not disguise the consumed attempt as an unprocessed request.
+                current_app.logger.warning(
+                    "Kill-switch failed-attempt audit recording failed"
+                )
             locked = service.public_global_lock_state()
         except Exception:
             current_app.logger.warning("Kill-switch submission unavailable")

@@ -705,3 +705,35 @@ def test_hsts_is_only_emitted_for_https_public_origins(env):
     env.nexus.api.config["PUBLIC_BASE_URL"] = "http://localhost"
     insecure_response = env.client.get("/")
     assert "Strict-Transport-Security" not in insecure_response.headers
+
+def test_killswitch_failed_attempt_audit_failure_keeps_consumed_attempt_visible(
+    env, monkeypatch, caplog
+):
+    from web import public
+
+    real_service = public.get_bot_service()
+
+    class AuditUnavailableService:
+        def api_record_audit(self, *_args, **_kwargs):
+            raise RuntimeError("private audit transport details")
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    monkeypatch.setattr(public, "get_bot_service", lambda: AuditUnavailableService())
+    secret = pyotp.random_base32()
+    monkeypatch.setitem(env.nexus.api.config, "TOTP_SECRET", secret)
+    monkeypatch.setattr(pyotp.TOTP, "verify", lambda *_args, **_kwargs: False)
+    _token(env)
+
+    response = env.client.post(
+        "/admin/kill-switch/tok",
+        data=_csrf_data(env, code="000000"),
+    )
+
+    assert response.status_code == 200
+    assert "Incorrect code" in response.get_data(as_text=True)
+    assert env.col.killswitch_tokens.find_one({"token": "tok"})["attempts"] == 1
+    assert env.col.killswitch_tokens.find_one({"token": "tok"})["used"] is False
+    assert "Kill-switch failed-attempt audit recording failed" in caplog.text
+    assert "private audit transport details" not in caplog.text
