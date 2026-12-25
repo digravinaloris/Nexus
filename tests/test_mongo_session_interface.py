@@ -23,7 +23,7 @@ class Clock:
         return self.value
 
 
-def make_app(*, database=None, clock=None, keyring=None, active=1):
+def make_app(*, database=None, clock=None, keyring=None, active=1, max_payload_bytes=16 * 1024):
     database = database if database is not None else mongomock.MongoClient().db
     clock = clock or Clock()
     store = MongoSessionStore(db_getter=lambda: database)
@@ -34,6 +34,7 @@ def make_app(*, database=None, clock=None, keyring=None, active=1):
         active_key_version=active,
         idle_timeout=300,
         absolute_timeout=3600,
+        max_payload_bytes=max_payload_bytes,
         clock=clock,
     )
     app = Flask(__name__)
@@ -62,6 +63,11 @@ def make_app(*, database=None, clock=None, keyring=None, active=1):
             "access_token": session.get("access_token"),
             "oauth_state": session.get("oauth_state"),
         })
+
+    @app.get("/oversized")
+    def oversized_session():
+        session["large"] = "x" * (interface.max_payload_bytes + 1)
+        return jsonify({"ok": True})
 
     @app.get("/clear")
     def clear_session():
@@ -360,6 +366,47 @@ def test_storage_outage_blocks_route_before_authenticated_logic_runs():
 
     assert response.status_code == 503
     assert side_effects == []
+
+
+
+def test_oversized_session_payload_is_rejected_before_insert():
+    app, database, _interface, _clock = make_app()
+    client = https_client(app)
+
+    response = client.get("/oversized", base_url="https://localhost")
+
+    assert response.status_code == 503
+    assert database.web_sessions.count_documents({}) == 0
+    assert cookie_value(client) is None
+
+
+def test_oversized_stored_ciphertext_fails_closed_before_decryption():
+    app, database, _interface, _clock = make_app()
+    client = https_client(app)
+    client.get("/set", base_url="https://localhost")
+    document = database.web_sessions.find_one({})
+    database.web_sessions.update_one(
+        {"_id": document["_id"]},
+        {"$set": {"ciphertext": b"x" * (16 * 1024 + 17)}},
+    )
+
+    response = client.get("/read", base_url="https://localhost")
+
+    assert response.status_code == 503
+
+
+def test_session_payload_limit_configuration_is_bounded():
+    database = mongomock.MongoClient().db
+    store = MongoSessionStore(db_getter=lambda: database)
+
+    for value in (True, 0, 1023, 1024 * 1024 + 1):
+        with pytest.raises(ValueError, match="max_payload_bytes"):
+            MongoSessionInterface(
+                store=store,
+                keyring={1: KEY_V1},
+                active_key_version=1,
+                max_payload_bytes=value,
+            )
 
 
 def test_host_cookie_security_attributes_are_not_overridable_by_app_config():

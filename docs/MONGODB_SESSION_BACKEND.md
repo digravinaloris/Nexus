@@ -47,7 +47,12 @@ and continues normally.
 
 The session collection is `discordbot.web_sessions`. The browser receives
 only an opaque `__Host-nexus_session` identifier; the database stores its
-SHA-256 digest and an AES-GCM encrypted payload.
+SHA-256 digest and an AES-GCM encrypted payload. Serialized session payloads
+are limited to 16 KiB by default (configurable from 1 KiB to 1 MiB when
+constructing the interface). The adapter rejects oversized payloads before
+encryption and oversized stored ciphertext before decryption, returning a
+fail-closed service-unavailable response rather than persisting or processing
+unbounded session data.
 
 ## Authenticated metadata and record compatibility
 
