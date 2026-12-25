@@ -35,6 +35,7 @@ def test_raid_lock_precedes_quarantine_roles_autoroles_and_welcome():
     assessment_line = call_line("record_join_and_assess_raid")
     username_pattern_line = call_line("record_join_name_and_check_pattern")
     lock_line = method_line("add")
+    persist_lock_line = call_line("add_locked_guild_id")
     role_line = method_line("add_roles")
     welcome_line = call_line("send_welcome")
     kick_line = method_line("kick")
@@ -42,7 +43,7 @@ def test_raid_lock_precedes_quarantine_roles_autoroles_and_welcome():
     # Count every join for raid scoring before an account-age kick can return
     # early; lock the guild before any subsequent role or welcome side effect.
     assert username_pattern_line < assessment_line
-    assert assessment_line < lock_line < kick_line < role_line
+    assert assessment_line < lock_line < persist_lock_line < kick_line < role_line
     assert assessment_line < welcome_line
 
     welcome_guard = next(
