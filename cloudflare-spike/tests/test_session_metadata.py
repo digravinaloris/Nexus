@@ -1483,6 +1483,7 @@ class SessionMetadataTests(unittest.TestCase):
             revision=4,
             created_at=100,
             expires_at=2000,
+            idle_expires_at=1800,
         )
         new_hash = "b" * 64
         with patch("d1_session_interface.secrets.token_urlsafe", return_value="N" * 43):
@@ -1500,8 +1501,8 @@ class SessionMetadataTests(unittest.TestCase):
         self.assertIn("revision = ?", revoke.sql)
         self.assertIn("INSERT INTO spike_flask_sessions", insert.sql)
         self.assertIn("WHERE EXISTS", insert.sql)
-        self.assertEqual(revoke.params[0], 1000)
-        self.assertEqual(revoke.params[2], interface._digest("S" * 43))
+        self.assertEqual(revoke.params[3], 1000)
+        self.assertEqual(revoke.params[5], interface._digest("S" * 43))
         self.assertEqual(revoke.params[-1], 4)
         self.assertEqual(session.sid, "N" * 43)
         self.assertEqual(session.revision, 0)
@@ -1534,7 +1535,10 @@ class SessionMetadataTests(unittest.TestCase):
             awaiter=lambda value: value,
             key_getter=lambda _version: b"k" * 32,
         )
-        session = D1ServerSession({"user_id": "123"}, sid="S" * 43, revision=2)
+        session = D1ServerSession(
+            {"user_id": "123"}, sid="S" * 43, revision=2,
+            created_at=100, expires_at=5000, idle_expires_at=4000,
+        )
         original_sid = session.sid
         with patch("d1_session_interface.secrets.token_urlsafe", return_value="N" * 43):
             with patch("d1_session_interface.time.time", return_value=1000):
@@ -1558,8 +1562,8 @@ class SessionMetadataTests(unittest.TestCase):
                 self.params = params
                 return self
 
-            def run(self):
-                return None
+            def first(self):
+                return {"revision": 3}
 
         class Database:
             def prepare(self, sql):
@@ -1572,16 +1576,61 @@ class SessionMetadataTests(unittest.TestCase):
             awaiter=lambda value: value,
             key_getter=lambda _version: b"k" * 32,
         )
-        session = D1ServerSession({}, sid="S" * 43)
+        session = D1ServerSession(
+            {"user_id": "123"}, sid="S" * 43, revision=2,
+            created_at=100, expires_at=5000, idle_expires_at=4000,
+        )
         with patch("d1_session_interface.time.time", return_value=1234):
-            interface.revoke_session(session)
+            with patch.object(
+                interface, "_encrypt", return_value=(
+                    interface._digest("S" * 43), "aa" * 18, "bb" * 12, 2
+                )
+            ):
+                interface.revoke_session(session)
 
         self.assertIn("UPDATE spike_flask_sessions", database.statement.sql)
         self.assertIn("session_hash = ?", database.statement.sql)
+        self.assertIn("ciphertext_hex = ?", database.statement.sql)
+        self.assertIn("revoked_at = ?", database.statement.sql)
         self.assertNotIn("sid", database.statement.sql.lower())
         self.assertEqual(
             database.statement.params,
-            (1234, interface._digest("S" * 43)),
+            ("aa" * 18, "bb" * 12, 2, 1234, interface._digest("S" * 43)),
+        )
+
+    def test_revocation_aad_binds_the_exact_timestamp_and_active_state(self):
+        interface = D1SessionInterface(
+            db_getter=lambda: None,
+            awaiter=lambda value: value,
+            key_getter=lambda _version: b"k" * 32,
+        )
+        captured = []
+
+        def encrypt(_key, _nonce, _plaintext, additional_data):
+            captured.append(additional_data)
+            return b"c" * 32
+
+        with patch("d1_session_interface.time.time", return_value=1234):
+            with patch("d1_session_interface.aes_gcm_encrypt", side_effect=encrypt):
+                interface._encrypt(
+                    "S" * 43,
+                    {"user_id": "123"},
+                    created_at=100,
+                    expires_at=5000,
+                    idle_expires_at=4000,
+                    revoked_at=1234,
+                )
+
+        session_hash = interface._digest("S" * 43)
+        self.assertEqual(
+            captured,
+            [interface._revocation_aad(session_hash, 2, 100, 5000, 4000, 1234)],
+        )
+        self.assertNotEqual(
+            captured[0], interface._aad(session_hash, 2, 100, 5000, 4000)
+        )
+        self.assertNotEqual(
+            captured[0], interface._revocation_aad(session_hash, 2, 100, 5000, 4000, 1235)
         )
 
     def test_accepts_valid_metadata(self):

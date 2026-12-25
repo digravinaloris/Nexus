@@ -134,6 +134,16 @@ class D1SessionInterface(SessionInterface):
         ).encode("ascii")
 
     @staticmethod
+    def _revocation_aad(
+        session_hash, key_version, created_at, expires_at, idle_expires_at, revoked_at
+    ):
+        """Authenticate revocation separately from the active-session AAD."""
+        return (
+            f"nexus-flask-session:revoked:v2:{key_version}:{session_hash}:"
+            f"{created_at}:{expires_at}:{idle_expires_at}:{revoked_at}"
+        ).encode("ascii")
+
+    @staticmethod
     def _valid_oauth_state(value):
         """Accept only the canonical token_urlsafe(32) OAuth state format."""
         return isinstance(value, str) and _OAUTH_STATE_RE.fullmatch(value) is not None
@@ -215,7 +225,9 @@ class D1SessionInterface(SessionInterface):
         """Fail fast when the configured active encryption key is unavailable or malformed."""
         self._key_for_version(self.active_key_version)
 
-    def _encrypt(self, sid, payload, *, created_at, expires_at, idle_expires_at):
+    def _encrypt(
+        self, sid, payload, *, created_at, expires_at, idle_expires_at, revoked_at=None
+    ):
         if (
             type(created_at) is not int
             or created_at < 1
@@ -224,6 +236,10 @@ class D1SessionInterface(SessionInterface):
             or type(idle_expires_at) is not int
             or idle_expires_at <= created_at
             or idle_expires_at > expires_at
+            or (
+                revoked_at is not None
+                and (type(revoked_at) is not int or revoked_at < 1)
+            )
         ):
             raise ValueError("session lifetime metadata is invalid")
         if created_at > int(time.time()):
@@ -236,11 +252,15 @@ class D1SessionInterface(SessionInterface):
         ).encode("utf-8")
         if len(plaintext) > _MAX_SESSION_BYTES:
             raise ValueError("session payload exceeds the configured limit")
+        aad = (
+            self._aad(session_hash, key_version, created_at, expires_at, idle_expires_at)
+            if revoked_at is None
+            else self._revocation_aad(
+                session_hash, key_version, created_at, expires_at, idle_expires_at, revoked_at
+            )
+        )
         ciphertext = aes_gcm_encrypt(
-            self._key_for_version(key_version),
-            nonce,
-            plaintext,
-            self._aad(session_hash, key_version, created_at, expires_at, idle_expires_at),
+            self._key_for_version(key_version), nonce, plaintext, aad
         )
         return session_hash, ciphertext.hex(), nonce.hex(), key_version
 
@@ -603,6 +623,14 @@ class D1SessionInterface(SessionInterface):
         expires_at = now + self.absolute_timeout
         idle_expires_at = min(expires_at, now + self.idle_timeout)
         try:
+            _, revoked_ciphertext_hex, revoked_nonce_hex, revoked_key_version = self._encrypt(
+                old_sid,
+                dict(session),
+                created_at=session.created_at,
+                expires_at=session.expires_at,
+                idle_expires_at=session.idle_expires_at,
+                revoked_at=now,
+            )
             session_hash, ciphertext_hex, nonce_hex, key_version = self._encrypt(
                 new_sid,
                 dict(session),
@@ -617,11 +645,15 @@ class D1SessionInterface(SessionInterface):
                         db.prepare(
                             """
                             UPDATE spike_flask_sessions
-                            SET revoked_at = ?, rotated_to = ?, revision = revision + 1
+                            SET ciphertext_hex = ?, nonce_hex = ?, key_version = ?,
+                                revoked_at = ?, rotated_to = ?, revision = revision + 1
                             WHERE session_hash = ? AND revoked_at IS NULL
                               AND expires_at > ? AND idle_expires_at > ? AND revision = ?
                             """
-                        ).bind(now, new_hash, old_hash, now, now, session.revision),
+                        ).bind(
+                            revoked_ciphertext_hex, revoked_nonce_hex, revoked_key_version,
+                            now, new_hash, old_hash, now, now, session.revision,
+                        ),
                         db.prepare(
                             """
                             INSERT INTO spike_flask_sessions
@@ -717,22 +749,37 @@ class D1SessionInterface(SessionInterface):
             raise SessionStorageUnavailable("D1 session cleanup failed") from exc
 
     def revoke_session(self, session):
-        """Immediately revoke the opaque ID in D1."""
+        """Atomically revoke the opaque ID with ciphertext bound to that state."""
         sid = getattr(session, "sid", None)
         if not isinstance(sid, str) or not _SESSION_ID_RE.fullmatch(sid):
             return
+        now = int(time.time())
         try:
-            self._awaiter(
+            _, ciphertext_hex, nonce_hex, key_version = self._encrypt(
+                sid,
+                dict(session),
+                created_at=session.created_at,
+                expires_at=session.expires_at,
+                idle_expires_at=session.idle_expires_at,
+                revoked_at=now,
+            )
+            updated = self._awaiter(
                 self._db_getter()
                 .prepare(
                     """
                     UPDATE spike_flask_sessions
-                    SET revoked_at = ?
+                    SET ciphertext_hex = ?, nonce_hex = ?, key_version = ?,
+                        revoked_at = ?, revision = revision + 1
                     WHERE session_hash = ? AND revoked_at IS NULL
+                    RETURNING revision
                     """
                 )
-                .bind(int(time.time()), self._digest(sid))
-                .run()
+                .bind(
+                    ciphertext_hex, nonce_hex, key_version, now, self._digest(sid)
+                )
+                .first()
             )
+            if updated is not None:
+                self._row_integer(updated, "revision", minimum=1)
         except Exception as exc:
             raise SessionStorageUnavailable("D1 session revocation failed") from exc
