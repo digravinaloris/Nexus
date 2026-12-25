@@ -135,19 +135,28 @@ def set_global_lock(locked: bool):
 
 
 def get_locked_guild_ids():
-    """Return persisted per-guild bot locks as positive integer IDs."""
+    """Return persisted per-guild bot locks, rejecting corrupt snapshots."""
     doc = col.bot_state.find_one({"_id": "guild_locks"})
-    values = doc.get("locked_guild_ids", []) if isinstance(doc, dict) else []
-    if not isinstance(values, list):
+    if doc is None:
         return set()
+    if not isinstance(doc, dict):
+        raise ValueError("persisted guild lock document must be a mapping")
+
+    values = doc.get("locked_guild_ids", [])
+    if not isinstance(values, list):
+        raise ValueError("persisted guild lock IDs must be a list")
+
     locked = set()
     for value in values:
+        if isinstance(value, bool):
+            raise ValueError("persisted guild lock ID must be a positive integer")
         try:
             guild_id = int(value)
-        except (TypeError, ValueError):
-            continue
-        if guild_id > 0:
-            locked.add(guild_id)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("persisted guild lock ID is invalid") from exc
+        if guild_id <= 0:
+            raise ValueError("persisted guild lock ID must be positive")
+        locked.add(guild_id)
     return locked
 
 
