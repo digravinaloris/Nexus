@@ -792,3 +792,20 @@ def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(en
         assert "oauth_state" not in sess
         assert "oauth_code_verifier" not in sess
         assert "access_token" not in sess
+
+
+
+def test_dashboard_permissions_fail_closed_when_injected_discord_transport_raises(env, monkeypatch):
+    from flask import session
+
+    def fail_request(*args, **kwargs):
+        raise RuntimeError("private transport diagnostics")
+
+    monkeypatch.setitem(
+        env.nexus.api.config,
+        "DISCORD_HTTP_CLIENT",
+        type("BrokenDiscordClient", (), {"get": staticmethod(fail_request)})(),
+    )
+    with env.nexus.api.test_request_context("/dashboard"):
+        session["access_token"] = "valid-access-token"
+        assert auth.get_user_admin_guilds() is None
