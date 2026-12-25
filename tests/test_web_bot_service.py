@@ -2656,3 +2656,71 @@ def test_api_moderation_action_succeeds_when_discord_log_fails(
     output = capsys.readouterr().out
     assert "Failed to send" in output
     assert "private Discord logging diagnostics" not in output
+
+
+
+@pytest.mark.parametrize(
+    "method_name,logger_name,args,expected_action",
+    [
+        ("api_mute_member", "log_mute", ("123", "10", 30, "test reason"), ("timeout", 1800, "test reason")),
+        ("api_ban_member", "log_ban", ("123", "10", "test reason"), ("ban", "test reason")),
+        ("api_kick_member", "log_kick", ("123", "10", "test reason"), ("kick", "test reason")),
+    ],
+)
+def test_api_moderation_action_succeeds_when_sanction_history_fails(
+    monkeypatch, capsys, method_name, logger_name, args, expected_action
+):
+    import asyncio
+    import web.in_process_bot_service as service_module
+
+    class Member:
+        top_role = 2
+
+        def __init__(self):
+            self.calls = []
+
+        async def timeout(self, duration, reason=None):
+            self.calls.append(("timeout", duration.total_seconds(), reason))
+
+        async def ban(self, reason=None):
+            self.calls.append(("ban", reason))
+
+        async def kick(self, reason=None):
+            self.calls.append(("kick", reason))
+
+    member = Member()
+
+    class Guild:
+        me = type("BotMember", (), {"top_role": 5})()
+
+        def get_member(self, user_id):
+            return member if user_id == 10 else None
+
+    guild = Guild()
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_guild(self, guild_id):
+            return guild if guild_id == 123 else None
+
+    async def successful_discord_log(*_args):
+        return None
+
+    def fail_sanction_history(*_args):
+        raise RuntimeError("private sanction database diagnostics")
+
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coro: asyncio.run(coro))
+    monkeypatch.setattr(service_module, "log_sanction", fail_sanction_history)
+    monkeypatch.setattr(service_module, logger_name, successful_discord_log)
+
+    result = getattr(InProcessBotService(), method_name)(*args)
+
+    assert result == (True, None)
+    assert member.calls == [expected_action]
+    output = capsys.readouterr().out
+    assert "Failed to persist" in output
+    assert "RuntimeError" in output
+    assert "private sanction database diagnostics" not in output
