@@ -858,4 +858,4 @@ def test_discord_login_survives_and_sanitizes_audit_failure(env, monkeypatch, ca
     assert "Discord dashboard login audit failed" in output
     assert "RuntimeError" in output
     assert "private audit database diagnostics" not in output
-\n
+
