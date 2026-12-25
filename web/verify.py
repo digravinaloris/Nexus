@@ -54,8 +54,13 @@ def _form(doc, status=200, error=None, service=None):
     )
 
 
-def _service_unavailable():
-    current_app.logger.warning("Public verification service unavailable")
+def _service_unavailable(exc=None):
+    if exc is None:
+        current_app.logger.warning("Public verification service unavailable")
+    else:
+        current_app.logger.warning(
+            "Public verification service unavailable (%s)", type(exc).__name__
+        )
     return _message(
         "Verification unavailable",
         "The verification service is temporarily unavailable. Please try again.",
@@ -74,8 +79,8 @@ def verify_page(token):
             return _message("Link expired", "This verification link is invalid, expired or already used. "
                                             "Go back to Discord and click the Verify button again.", 410)
         return _form(doc, service=service)
-    except Exception:
-        return _service_unavailable()
+    except Exception as exc:
+        return _service_unavailable(exc)
 
 
 @routes.route("/verify/<token>", methods=["POST"])
@@ -88,8 +93,8 @@ def verify_submit(token):
         if doc is None:
             return _message("Link expired", "This verification link is invalid, expired or already used. "
                                             "Go back to Discord and click the Verify button again.", 410)
-    except Exception:
-        return _service_unavailable()
+    except Exception as exc:
+        return _service_unavailable(exc)
 
     response_token = request.form.get("cf-turnstile-response", "").strip()
     if not response_token:
@@ -108,8 +113,8 @@ def verify_submit(token):
         try:
             service.verify_record_failed_attempt(token)
             updated = service.verify_challenge_form_snapshot(token)
-        except Exception:
-            return _service_unavailable()
+        except Exception as exc:
+            return _service_unavailable(exc)
         if updated is None:
             return _message("Too many attempts", "This link has been disabled. Go back to Discord and click "
                                                  "the Verify button again.", 410)

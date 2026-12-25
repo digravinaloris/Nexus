@@ -181,6 +181,7 @@ def test_verification_snapshot_and_form_failures_return_generic_503(monkeypatch,
         assert response.status_code == 503
         assert "temporarily unavailable" in response.get_data(as_text=True).lower()
         assert "private verification transport details" not in response.get_data(as_text=True)
+    assert "Public verification service unavailable (RuntimeError)" in caplog.text
     assert "private verification transport details" not in caplog.text
 
     class GuildLookupFailure:
@@ -194,6 +195,8 @@ def test_verification_snapshot_and_form_failures_return_generic_503(monkeypatch,
     response = client.get("/verify/challenge-token")
     assert response.status_code == 503
     assert "private guild lookup details" not in response.get_data(as_text=True)
+    assert caplog.text.count("Public verification service unavailable (RuntimeError)") >= 2
+    assert "private guild lookup details" not in caplog.text
 
 
 def test_failed_verification_attempt_storage_failure_returns_generic_503(monkeypatch, caplog):
@@ -223,6 +226,7 @@ def test_failed_verification_attempt_storage_failure_returns_generic_503(monkeyp
     assert response.status_code == 503
     assert "temporarily unavailable" in response.get_data(as_text=True).lower()
     assert "private attempt storage details" not in response.get_data(as_text=True)
+    assert "Public verification service unavailable (RuntimeError)" in caplog.text
     assert "private attempt storage details" not in caplog.text
 
 def test_verification_completion_reuses_the_validated_service_instance(monkeypatch):
