@@ -4,7 +4,23 @@ Extrait de main.py (étape 2a). N'importe JAMAIS main.py : les collections
 viennent de `core.col`. main.py ré-importe ces noms, donc tout le code existant
 (`get_config(...)`, `update_config(...)`) marche sans modification.
 """
+from pymongo.errors import DuplicateKeyError
+
 from nexus_runtime.core import col
+
+
+
+def _upsert_config(guild_id, update):
+    """Apply a guild config update safely when two workers create it together."""
+    query = {"guild_id": str(guild_id)}
+    try:
+        return col.config.update_one(query, update, upsert=True)
+    except DuplicateKeyError:
+        # The unique guild index means another worker won the first insert.
+        result = col.config.update_one(query, update, upsert=False)
+        if result.matched_count == 0:
+            raise
+        return result
 
 
 def get_config(guild_id):
@@ -79,50 +95,40 @@ def get_config(guild_id):
             "jtc_category_id": None,
             "pending_role_menu_items": [],
         }
-        col.config.insert_one(doc)
+        try:
+            col.config.insert_one(doc)
+        except DuplicateKeyError:
+            # Another worker created the guild defaults after our initial read.
+            doc = col.config.find_one({"guild_id": str(guild_id)})
+            if doc is None:
+                raise
     return doc
 
 
 def update_config(guild_id, key, value):
-    col.config.update_one({"guild_id": str(guild_id)}, {"$set": {key: value}}, upsert=True)
+    _upsert_config(guild_id, {"$set": {key: value}})
 
 
 def update_config_fields(guild_id, updates):
     """Atomically apply multiple top-level configuration fields for one guild."""
     if not isinstance(updates, dict) or not updates:
         raise ValueError("updates must be a non-empty dictionary")
-    col.config.update_one(
-        {"guild_id": str(guild_id)},
-        {"$set": updates},
-        upsert=True,
-    )
+    _upsert_config(guild_id, {"$set": updates})
 
 
 def add_command_role(guild_id, command_name, role_id):
     """Autorise un rôle à utiliser une commande spécifique pour ce serveur."""
-    col.config.update_one(
-        {"guild_id": str(guild_id)},
-        {"$addToSet": {f"command_roles.{command_name}": role_id}},
-        upsert=True,
-    )
+    _upsert_config(guild_id, {"$addToSet": {f"command_roles.{command_name}": role_id}})
 
 
 def remove_command_role(guild_id, command_name, role_id):
     """Retire l'autorisation d'un rôle pour une commande spécifique sur ce serveur."""
-    col.config.update_one(
-        {"guild_id": str(guild_id)},
-        {"$pull": {f"command_roles.{command_name}": role_id}},
-        upsert=True,
-    )
+    _upsert_config(guild_id, {"$pull": {f"command_roles.{command_name}": role_id}})
 
 
 def set_command_template(guild_id, template_name, commands_list):
     """Crée ou remplace un template de permissions propre à ce serveur."""
-    col.config.update_one(
-        {"guild_id": str(guild_id)},
-        {"$set": {f"command_templates.{template_name}": commands_list}},
-        upsert=True,
-    )
+    _upsert_config(guild_id, {"$set": {f"command_templates.{template_name}": commands_list}})
 
 
 def get_global_lock():

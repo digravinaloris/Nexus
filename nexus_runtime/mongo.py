@@ -128,6 +128,38 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="uniq_faq_per_guild",
     )
 
+    # Merge legacy duplicate guild configuration documents before enforcing uniqueness.
+    config = database["config"]
+    config_groups = config.aggregate([
+        {"$match": {"guild_id": {"$type": "string"}}},
+        {"$sort": {"_id": 1}},
+        {"$group": {"_id": "$guild_id", "documents": {"$push": "$$ROOT"}}},
+        {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
+    ])
+    for group in config_groups:
+        documents = group["documents"]
+        primary = documents[0]
+        merged = {}
+        for document in documents:
+            for key, value in document.items():
+                if key == "_id":
+                    continue
+                if key in ("command_roles", "command_templates") and isinstance(value, dict):
+                    merged.setdefault(key, {}).update(value)
+                else:
+                    merged[key] = value
+        config.update_one({"_id": primary["_id"]}, {"$set": merged})
+        config.delete_many({"_id": {"$in": [document["_id"] for document in documents[1:]]}})
+
+    # Config helpers address one document per string guild ID. Leave malformed
+    # legacy rows untouched while MongoDB enforces uniqueness for live records.
+    config.create_index(
+        [("guild_id", 1)],
+        unique=True,
+        partialFilterExpression={"guild_id": {"$type": "string"}},
+        name="uniq_config_per_guild",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(
