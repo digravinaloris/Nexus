@@ -83,14 +83,25 @@ def get_locked_channels(guild_id):
 
 
 def get_next_case_id(guild_id):
-    """Compteur atomique par serveur — jamais de doublon même avec des
-    sanctions concurrentes."""
-    doc = col.case_counters.find_one_and_update(
-        {"_id": str(guild_id)},
-        {"$inc": {"seq": 1}},
-        upsert=True,
-        return_document=ReturnDocument.AFTER,
-    )
+    """Atomically allocate a per-guild case ID, including concurrent first use."""
+    query = {"_id": str(guild_id)}
+    try:
+        doc = col.case_counters.find_one_and_update(
+            query,
+            {"$inc": {"seq": 1}},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError:
+        # Another worker created this guild's counter during our first upsert.
+        doc = col.case_counters.find_one_and_update(
+            query,
+            {"$inc": {"seq": 1}},
+            upsert=False,
+            return_document=ReturnDocument.AFTER,
+        )
+        if doc is None:
+            raise
     return doc["seq"]
 
 
