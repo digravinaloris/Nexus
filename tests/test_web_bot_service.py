@@ -2640,9 +2640,12 @@ def test_api_moderation_action_succeeds_when_discord_log_fails(
     result = getattr(InProcessBotService(), method_name)(*args)
 
     assert result == (True, None)
-    if expected_action[0] == "timeout":
+    if method_name == "api_unmute_member":
+        assert member.calls == [("timeout", None, None)]
+    elif method_name == "api_mute_member":
         assert member.calls[0][0] == "timeout"
-        assert member.calls[0][1] is None if method_name == "api_unmute_member" else member.calls[0][1].total_seconds() == 1800
+        assert member.calls[0][1].total_seconds() == 1800
+        assert member.calls[0][2] == "test reason"
     else:
         assert member.calls == [expected_action]
     if method_name == "api_unmute_member":
