@@ -76,6 +76,18 @@ def test_find_active_checks_idle_and_absolute_expiration():
     assert store.find_active("a" * 64, now=5000) is None
 
 
+
+
+def test_find_active_never_treats_a_missing_revocation_field_as_active():
+    database = mongomock.MongoClient().db
+    store = MongoSessionStore(db_getter=lambda: database)
+    store.ensure_indexes()
+    document = _document()
+    del document["revoked_at"]
+    database.web_sessions.insert_one(document)
+
+    assert store.find_active("a" * 64, now=1000) is None
+
 def test_compare_and_swap_updates_only_expected_live_revision():
     database = mongomock.MongoClient().db
     store = MongoSessionStore(db_getter=lambda: database)
@@ -135,7 +147,7 @@ def test_compare_and_swap_cannot_change_absolute_expiry_or_ttl_purge_date_or_wri
         {"ciphertext": b"short"},
         {"nonce": b"short"},
         {"key_version": True},
-        {"aad_version": 3},
+        {"aad_version": 4},
         {"idle_expires_at": True},
     )
     for updates in invalid_updates:
@@ -168,11 +180,15 @@ def test_revoke_is_atomic_and_stale_revision_cannot_revoke():
     store.ensure_indexes()
     store.insert(_document())
 
-    assert store.revoke("a" * 64, now=1000, expected_revision=4) is False
+    revocation = {
+        "ciphertext": b"r" * 32, "nonce": b"z" * 12,
+        "key_version": 1, "aad_version": 3,
+    }
+    assert store.revoke("a" * 64, now=1000, updates=revocation, expected_revision=4) is False
     assert store.find_active("a" * 64, now=1000) is not None
-    assert store.revoke("a" * 64, now=1000, expected_revision=0) is True
+    assert store.revoke("a" * 64, now=1000, updates=revocation, expected_revision=0) is True
     assert store.find_active("a" * 64, now=1000) is None
-    assert store.revoke("a" * 64, now=1000) is False
+    assert store.revoke("a" * 64, now=1000, updates=revocation) is False
 
 
 def test_malformed_documents_fail_closed():

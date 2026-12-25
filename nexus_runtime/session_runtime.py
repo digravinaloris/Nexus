@@ -59,11 +59,12 @@ class LazyIndexedMongoSessionStore(MongoSessionStore):
             now=now,
         )
 
-    def revoke(self, session_hash, *, now, expected_revision=None):
+    def revoke(self, session_hash, *, now, updates, expected_revision=None):
         self._ensure_indexes()
         return super().revoke(
             session_hash,
             now=now,
+            updates=updates,
             expected_revision=expected_revision,
         )
 

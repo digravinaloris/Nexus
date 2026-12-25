@@ -104,7 +104,7 @@ def test_cookie_is_opaque_and_payload_is_encrypted():
     assert b"state-value" not in document["ciphertext"]
     assert len(document["nonce"]) == 12
     assert document["key_version"] == 1
-    assert document["aad_version"] == 2
+    assert document["aad_version"] == 3
 
     set_cookie = response.headers.get("Set-Cookie", "")
     assert "Secure" in set_cookie
@@ -161,7 +161,7 @@ def test_authenticated_ciphertext_is_bound_to_all_lifecycle_metadata(field, muta
     assert response.status_code == 503
 
 
-def test_legacy_v1_session_is_read_and_upgraded_to_v2():
+def test_legacy_v1_session_is_read_and_upgraded_to_v3():
     app, database, interface, _clock = make_app()
     client = https_client(app)
     client.get("/set", base_url="https://localhost")
@@ -193,9 +193,46 @@ def test_legacy_v1_session_is_read_and_upgraded_to_v2():
     assert response.status_code == 200
     assert response.get_json()["access_token"] == "private-access-token"
     upgraded = database.web_sessions.find_one({"_id": document["_id"]})
-    assert upgraded["aad_version"] == 2
+    assert upgraded["aad_version"] == 3
     assert interface._decrypt(upgraded)["oauth_state"] == "state-value"
 
+
+
+
+def test_legacy_v2_session_is_read_and_upgraded_to_v3():
+    app, database, interface, clock = make_app()
+    client = https_client(app)
+    client.get("/set", base_url="https://localhost")
+    document = database.web_sessions.find_one({})
+    sid = cookie_value(client)
+
+    nonce = b"\x02" * 12
+    plaintext = TaggedJSONSerializer().dumps({
+        "access_token": "private-access-token",
+        "oauth_state": "state-value",
+        "oauth_state_created_at": clock.value,
+        "oauth_code_verifier": "verifier-value",
+    }).encode("utf-8")
+    ciphertext = AESGCM(KEY_V1).encrypt(
+        nonce,
+        plaintext,
+        interface._aad(
+            document["session_hash"], document["key_version"],
+            document["created_at"], document["expires_at"], document["idle_expires_at"],
+        ),
+    )
+    database.web_sessions.update_one(
+        {"_id": document["_id"]},
+        {"$set": {"ciphertext": ciphertext, "nonce": nonce, "aad_version": 2}},
+    )
+
+    client.set_cookie(COOKIE, sid, domain="localhost")
+    response = client.get("/read", base_url="https://localhost")
+    assert response.status_code == 200
+    assert response.get_json()["access_token"] == "private-access-token"
+    upgraded = database.web_sessions.find_one({"_id": document["_id"]})
+    assert upgraded["aad_version"] == 3
+    assert interface._decrypt(upgraded)["oauth_state"] == "state-value"
 
 def test_key_rotation_reads_old_key_and_reencrypts_with_active_key():
     app, database, _old_interface, clock = make_app()
@@ -430,3 +467,41 @@ def test_host_cookie_security_attributes_are_not_overridable_by_app_config():
     assert "SameSite=Lax" in header
     assert "Path=/" in header
     assert "Domain=" not in header
+
+
+def test_revoked_session_cannot_be_resurrected_by_resetting_revoked_at():
+    app, database, interface, _clock = make_app()
+    client = https_client(app)
+    client.get("/set", base_url="https://localhost")
+    sid = cookie_value(client)
+    session_hash = interface._hash_sid(sid)
+
+    assert client.get("/clear", base_url="https://localhost").status_code == 200
+    revoked = database.web_sessions.find_one({"session_hash": session_hash})
+    assert revoked["aad_version"] == 3
+    assert revoked["revoked_at"] is not None
+
+    database.web_sessions.update_one(
+        {"_id": revoked["_id"]}, {"$set": {"revoked_at": None}}
+    )
+    client.set_cookie(COOKIE, sid, domain="localhost")
+    response = client.get("/read", base_url="https://localhost")
+    assert response.status_code == 503
+
+
+def test_revoked_session_with_removed_revocation_field_is_never_loaded():
+    app, database, interface, _clock = make_app()
+    client = https_client(app)
+    client.get("/set", base_url="https://localhost")
+    sid = cookie_value(client)
+    session_hash = interface._hash_sid(sid)
+
+    client.get("/clear", base_url="https://localhost")
+    database.web_sessions.update_one(
+        {"session_hash": session_hash}, {"$unset": {"revoked_at": ""}}
+    )
+    client.set_cookie(COOKIE, sid, domain="localhost")
+    response = client.get("/read", base_url="https://localhost")
+    assert response.status_code == 200
+    assert response.get_json()["access_token"] is None
+
