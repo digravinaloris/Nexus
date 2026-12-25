@@ -511,7 +511,11 @@ def dash_callback():
         try:
             from web.account import start_google_authorization
             return start_google_authorization(user_id, refresh_token)
-        except Exception:
+        except Exception as exc:
+            current_app.logger.warning(
+                "Google account-link authorization start unavailable (%s)",
+                type(exc).__name__,
+            )
             session.clear()
             return jsonify({"error": "Unable to start Google account linking"}), 503
 
