@@ -28,7 +28,6 @@ _ALLOWED_UPDATES = frozenset({
     "key_version",
     "aad_version",
     "idle_expires_at",
-    "expires_at",
     "purge_at",
 })
 
@@ -210,18 +209,44 @@ class MongoSessionStore:
             raise ValueError("updates contain unsupported fields")
         if "revision" in updates or "session_hash" in updates or "revoked_at" in updates:
             raise ValueError("updates cannot change session identity or revision")
+        if "ciphertext" in updates and (
+            not isinstance(updates["ciphertext"], bytes) or len(updates["ciphertext"]) < 16
+        ):
+            raise ValueError("ciphertext must contain an authenticated payload")
+        if "nonce" in updates and (
+            not isinstance(updates["nonce"], bytes) or len(updates["nonce"]) != 12
+        ):
+            raise ValueError("AES-GCM nonce must be exactly 12 bytes")
+        if "key_version" in updates and (
+            type(updates["key_version"]) is not int or updates["key_version"] < 1
+        ):
+            raise ValueError("key_version must be a positive integer")
+        if "aad_version" in updates and (
+            type(updates["aad_version"]) is not int or updates["aad_version"] not in {1, 2}
+        ):
+            raise ValueError("session AAD version is unsupported")
+        if "idle_expires_at" in updates and (
+            type(updates["idle_expires_at"]) is not int or updates["idle_expires_at"] <= now
+        ):
+            raise ValueError("idle expiry must be a future integer timestamp")
         if "purge_at" in updates and not isinstance(updates["purge_at"], datetime):
             raise ValueError("purge_at must be a datetime")
 
+        query = {
+            "session_hash": session_hash,
+            "revoked_at": None,
+            "revision": expected_revision,
+            "idle_expires_at": {"$eq": expected_idle_expires_at, "$gt": now},
+            "expires_at": {"$gt": now},
+        }
+        if "idle_expires_at" in updates:
+            # Sliding expiry may move, but it must never outlive the immutable
+            # absolute expiry stored on the same document.
+            query["$expr"] = {"$gte": ["$expires_at", updates["idle_expires_at"]]}
+
         try:
             result = self._collection().update_one(
-                {
-                    "session_hash": session_hash,
-                    "revoked_at": None,
-                    "revision": expected_revision,
-                    "idle_expires_at": {"$eq": expected_idle_expires_at, "$gt": now},
-                    "expires_at": {"$gt": now},
-                },
+                query,
                 {"$set": dict(updates), "$inc": {"revision": 1}},
             )
             if result.matched_count != 1:
