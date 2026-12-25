@@ -391,7 +391,7 @@ def test_dashboard_request_returns_temporary_error_when_discord_is_unavailable(e
 
 
 @pytest.mark.parametrize("endpoint", ["token", "identity"])
-def test_callback_rejects_malformed_oauth_json_without_session(env, monkeypatch, endpoint):
+def test_callback_rejects_malformed_oauth_json_without_session(env, monkeypatch, caplog, endpoint):
     class MalformedResponse:
         status_code = 200
 
@@ -426,6 +426,8 @@ def test_callback_rejects_malformed_oauth_json_without_session(env, monkeypatch,
     assert response.get_json() == {
         "error": "Discord authentication is temporarily unavailable"
     }
+    assert "Discord OAuth callback exchange unavailable (ValueError)" in caplog.text
+    assert "invalid JSON" not in caplog.text
     with env.client.session_transaction() as sess:
         assert "access_token" not in sess
         assert "refresh_token" not in sess
