@@ -4229,6 +4229,16 @@ async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
             print(f"[ANTINUKE] Failed to strip roles: ({type(e).__name__})", flush=True)
 
     bot.locked_guilds.add(guild.id)
+    try:
+        # Anti-nuke locks must survive restarts just like owner and anti-raid locks.
+        add_locked_guild_id(guild.id)
+    except Exception:
+        # Keep the in-memory lock active if persistence is temporarily unavailable.
+        log_json(
+            "error",
+            "anti_nuke_lock_persistence_failed",
+            guild_id=guild.id,
+        )
     record_audit(
         guild.id, actor.id, str(actor), "Anti-nuke triggered",
         f"{len(timestamps)} destructive actions in {ANTINUKE_WINDOW_SECONDS}s — "
