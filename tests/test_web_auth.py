@@ -638,7 +638,7 @@ def test_dashboard_guild_guard_allows_present_guild_through_bot_service(env, mon
 
 
 
-def test_dashboard_guild_guard_returns_generic_503_when_bot_service_is_unavailable(env, monkeypatch):
+def test_dashboard_guild_guard_returns_generic_503_when_bot_service_is_unavailable(env, monkeypatch, caplog):
     from flask import session
 
     class BrokenBotService:
@@ -660,6 +660,8 @@ def test_dashboard_guild_guard_returns_generic_503_when_bot_service_is_unavailab
 
     assert status == 503
     assert response.get_json() == {"error": "Dashboard service temporarily unavailable"}
+    assert "Dashboard guild presence check unavailable (RuntimeError)" in caplog.text
+    assert "private bot transport details" not in caplog.text
 
 
 def test_callback_uses_app_injected_discord_http_client(env, monkeypatch):
@@ -827,7 +829,7 @@ def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(en
 
 
 
-def test_dashboard_permissions_fail_closed_when_injected_discord_transport_raises(env, monkeypatch):
+def test_dashboard_permissions_fail_closed_when_injected_discord_transport_raises(env, monkeypatch, caplog):
     from flask import session
 
     def fail_request(*args, **kwargs):
@@ -841,6 +843,8 @@ def test_dashboard_permissions_fail_closed_when_injected_discord_transport_raise
     with env.nexus.api.test_request_context("/dashboard"):
         session["access_token"] = "valid-access-token"
         assert auth.get_user_admin_guilds() is None
+    assert "Discord permission lookup transport unavailable (RuntimeError)" in caplog.text
+    assert "private transport diagnostics" not in caplog.text
 
 
 def test_discord_login_survives_and_sanitizes_audit_failure(env, monkeypatch, capsys):
@@ -1023,3 +1027,25 @@ def test_google_account_link_start_failure_is_logged_safely(env, monkeypatch, ca
         assert "csrf_token" not in sess
     assert "Google account-link authorization start unavailable (RuntimeError)" in caplog.text
     assert "private Google link database diagnostics" not in caplog.text
+
+
+def test_authenticated_login_page_reports_server_selection_failure_safely(env, monkeypatch, caplog):
+    class BrokenService:
+        def available_guild_ids(self, guild_ids):
+            raise RuntimeError("private bot service diagnostics")
+
+    monkeypatch.setattr(auth, "get_user_admin_guilds", lambda: [
+        {"id": "234567890123456789", "name": "Nexus Test Server", "owner": True}
+    ])
+    monkeypatch.setattr(auth, "get_bot_service", lambda: BrokenService())
+    with env.client.session_transaction() as sess:
+        sess["access_token"] = "valid-access-token"
+        sess["token_expires_at"] = auth.time.time() + 3600
+        sess["dash_user"] = {"id": "123456789012345678", "username": "loris"}
+
+    response = env.client.get("/login")
+    body = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Nexus service is temporarily unavailable. Please retry." in body
+    assert "Dashboard server selection service unavailable (RuntimeError)" in caplog.text
+    assert "private bot service diagnostics" not in caplog.text
