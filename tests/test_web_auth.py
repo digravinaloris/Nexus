@@ -809,3 +809,53 @@ def test_dashboard_permissions_fail_closed_when_injected_discord_transport_raise
     with env.nexus.api.test_request_context("/dashboard"):
         session["access_token"] = "valid-access-token"
         assert auth.get_user_admin_guilds() is None
+
+
+def test_discord_login_survives_and_sanitizes_audit_failure(env, monkeypatch, capsys):
+    class Response:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    class OAuthClient:
+        def post(self, url, **kwargs):
+            return Response(200, {
+                "access_token": "discord-access",
+                "expires_in": 3600,
+            })
+
+        def get(self, url, **kwargs):
+            return Response(200, {
+                "id": "123456789012345678",
+                "username": "nexus-user",
+            })
+
+    class AuditUnavailableService:
+        def api_record_audit(self, *_args, **_kwargs):
+            raise RuntimeError("private audit database diagnostics")
+
+    monkeypatch.setitem(env.nexus.api.config, "DISCORD_HTTP_CLIENT", OAuthClient())
+    monkeypatch.setattr(auth, "get_bot_service", lambda: AuditUnavailableService())
+    with env.client.session_transaction() as sess:
+        sess["oauth_state"] = "audit-failure-state"
+        sess["oauth_code_verifier"] = "A" * 43
+        sess["oauth_state_created_at"] = auth.time.time()
+
+    response = env.client.get(
+        "/callback?code=authorization-code&state=audit-failure-state"
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/login")
+    with env.client.session_transaction() as sess:
+        assert sess["access_token"] == "discord-access"
+        assert sess["dash_user"]["id"] == "123456789012345678"
+        assert sess["csrf_token"]
+    output = capsys.readouterr().out
+    assert "Discord dashboard login audit failed" in output
+    assert "RuntimeError" in output
+    assert "private audit database diagnostics" not in output
+

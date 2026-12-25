@@ -505,9 +505,12 @@ def dash_callback():
         get_bot_service().api_record_audit(
             "global", user_id, user_name, "Dashboard login", "Discord OAuth"
         )
-    except Exception:
+    except Exception as exc:
         # Authentication success must not depend on audit storage availability.
-        pass
+        print(
+            f"[AUTH] Discord dashboard login audit failed ({type(exc).__name__})",
+            flush=True,
+        )
 
     return redirect(url_for("dash_login"))
 
