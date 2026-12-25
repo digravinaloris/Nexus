@@ -584,6 +584,37 @@ def test_google_callback_returns_503_when_bot_service_is_unavailable(monkeypatch
 
 
 
+def test_google_link_callback_sanitizes_pending_state_failures(monkeypatch, caplog):
+    from web import account
+
+    class UnavailableLinkStateService(AccountBotService):
+        def account_pending_google_nonce_digest(self, state):
+            raise RuntimeError("private pending-state database details")
+
+    service = UnavailableLinkStateService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
+        },
+        bot_service=service,
+    )
+    client = app.test_client()
+    authenticate(client)
+    response = client.get(
+        "/account/google/callback?state=pending-state&code=google-code"
+    )
+    assert response.status_code == 503
+    assert b"temporarily unavailable" in response.data
+    assert "Google account-link state unavailable (RuntimeError)" in caplog.text
+    assert "private pending-state database details" not in caplog.text
+
+
+
 def test_login_page_remains_available_when_bot_server_selection_service_is_unavailable(monkeypatch):
     from web import auth
 
