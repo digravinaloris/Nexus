@@ -360,4 +360,13 @@ def account_google_callback():
         return "Google account linking is temporarily unavailable", 503
     if linked_user_id is None or not secrets.compare_digest(str(linked_user_id), user_id):
         return "Google account-link attempt expired or was already used", 403
+    try:
+        user_name = (user or {}).get("global_name") or (user or {}).get("username") or "Discord user"
+        service.api_record_audit(
+            "global", user_id, user_name, "Google account linked", "Account settings"
+        )
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google account link audit failed (%s)", type(exc).__name__
+        )
     return redirect(url_for("account_settings"))
