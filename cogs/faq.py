@@ -20,6 +20,7 @@ from discord.ext import commands
 
 from stores.faq_store import get_or_create_faq, save_faq_entries, set_faq_enabled
 from helpers.utils import looks_like_question, match_faq_entries
+from services.guild_lock_state import guild_command_access_allowed
 
 # Référence au bot, renseignée par setup() au chargement de l'extension.
 _bot = None
@@ -42,15 +43,21 @@ def _new_entry_id(existing_entries):
             return candidate
 
 
-async def _require_admin(interaction: discord.Interaction) -> bool:
-    """Check local (pas de dépendance à has_admin() de main.py, qui est un
-    decorator-factory -- ceux-ci doivent être évalués à la définition de la
-    classe, avant que _bot ne soit renseigné par setup())."""
+async def _require_admin(interaction: discord.Interaction, bot) -> bool:
+    """Require Administrator and apply the shared fail-closed guild lock policy."""
     if interaction.guild is None or not isinstance(interaction.user, discord.Member):
         await interaction.response.send_message("❌ This command can only be used in a server.", ephemeral=True)
         return False
     if not interaction.user.guild_permissions.administrator:
         await interaction.response.send_message("❌ You need Administrator permission to use this command.", ephemeral=True)
+        return False
+    if not guild_command_access_allowed(
+        bot.locked_guilds,
+        bot.guild_lock_state_ready,
+        interaction.guild_id,
+        interaction.user,
+    ):
+        await interaction.response.send_message("🔒 The bot is currently locked on this server.", ephemeral=True)
         return False
     return True
 
@@ -66,7 +73,7 @@ class Faq(commands.Cog):
     @faq_group.command(name="add", description="Add a FAQ entry (comma-separated keywords + a response)")
     @app_commands.describe(keywords="Comma-separated trigger words, e.g. 'rules, reglement'", response="The answer the bot should post")
     async def faq_add(self, interaction: discord.Interaction, keywords: str, response: str):
-        if not await _require_admin(interaction):
+        if not await _require_admin(interaction, self.bot):
             return
         parsed_keywords = [k.strip() for k in keywords.split(",") if k.strip()]
         if not parsed_keywords:
@@ -87,7 +94,7 @@ class Faq(commands.Cog):
     @faq_group.command(name="edit", description="Edit a FAQ entry's keywords and/or response")
     @app_commands.describe(entry_id="The FAQ entry ID (see /faq list)", keywords="New comma-separated keywords (optional)", response="New response text (optional)")
     async def faq_edit(self, interaction: discord.Interaction, entry_id: str, keywords: str = None, response: str = None):
-        if not await _require_admin(interaction):
+        if not await _require_admin(interaction, self.bot):
             return
         if keywords is None and response is None:
             await interaction.response.send_message("❌ Provide new keywords and/or a new response.", ephemeral=True)
@@ -115,7 +122,7 @@ class Faq(commands.Cog):
     @faq_group.command(name="remove", description="Remove a FAQ entry by its ID")
     @app_commands.describe(entry_id="The FAQ entry ID (see /faq list)")
     async def faq_remove(self, interaction: discord.Interaction, entry_id: str):
-        if not await _require_admin(interaction):
+        if not await _require_admin(interaction, self.bot):
             return
         doc = _get_faq_doc(interaction.guild_id)
         remaining = [e for e in doc["entries"] if e["id"] != entry_id]
@@ -127,7 +134,7 @@ class Faq(commands.Cog):
 
     @faq_group.command(name="list", description="List all FAQ entries configured on this server")
     async def faq_list(self, interaction: discord.Interaction):
-        if not await _require_admin(interaction):
+        if not await _require_admin(interaction, self.bot):
             return
         doc = _get_faq_doc(interaction.guild_id)
         state = "🟢 On" if doc.get("enabled") else "⚪ Off"
@@ -142,7 +149,7 @@ class Faq(commands.Cog):
     @faq_group.command(name="toggle", description="Turn the auto-help FAQ on or off for this server")
     @app_commands.describe(enabled="True to enable, False to disable")
     async def faq_toggle(self, interaction: discord.Interaction, enabled: bool):
-        if not await _require_admin(interaction):
+        if not await _require_admin(interaction, self.bot):
             return
         set_faq_enabled(interaction.guild_id, enabled)
         state = "🟢 enabled" if enabled else "⚪ disabled"
