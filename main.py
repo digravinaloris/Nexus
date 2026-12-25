@@ -184,6 +184,8 @@ from stores.sanctions_store import (
     get_sanction_stats,
     get_warnlist,
     get_warns,
+    increment_warns,
+    decrement_warns,
     list_guild_sanctions,
     list_sanctions_since,
     log_sanction,
@@ -191,7 +193,6 @@ from stores.sanctions_store import (
     mark_channel_unlocked,
     remove_tempban,
     save_tempban,
-    set_warns,
     submit_ban_appeal,
     update_case_reason,
     get_active_tempbans,
@@ -789,8 +790,7 @@ async def warn(interaction: discord.Interaction, member: discord.Member, reason:
         return
     await interaction.response.defer()
     dm_sent, appeal_token = await send_sanction_dm(member, interaction.guild, "warn", reason)
-    count = get_warns(interaction.guild_id, member.id) + 1
-    set_warns(interaction.guild_id, member.id, count)
+    count = increment_warns(interaction.guild_id, member.id)
     case_id = log_sanction(interaction.guild_id, member.id, "warn", reason, interaction.user.id)
     if appeal_token:
         create_sanction_appeal(interaction.guild_id, case_id, "warn", member.id, str(member), reason, appeal_token)
@@ -848,13 +848,11 @@ async def unwarn(interaction: discord.Interaction, member: discord.Member):
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     await interaction.response.defer()
-    count = get_warns(interaction.guild_id, member.id)
-    if count == 0:
+    count = decrement_warns(interaction.guild_id, member.id)
+    if count is None:
         embed = discord.Embed(description=f"❌ **{member}** has no warnings.", color=0xff0000)
         await interaction.followup.send(embed=embed)
         return
-    count -= 1
-    set_warns(interaction.guild_id, member.id, count)
     embed = discord.Embed(title="✅ Warning Removed", color=0xffcc00)
     embed.add_field(name="User", value=f"**{member}**", inline=True)
     embed.add_field(name="Unwarn by", value=f"**{interaction.user.top_role.name}** · {interaction.user.name}", inline=True)
@@ -4371,8 +4369,7 @@ async def apply_automod_action(message, violation_type, reason):
     except Exception as e:
         print(f"AutoMod: failed to delete message: ({type(e).__name__})", flush=True)
 
-    count = get_warns(message.guild.id, message.author.id) + 1
-    set_warns(message.guild.id, message.author.id, count)
+    count = increment_warns(message.guild.id, message.author.id)
     log_sanction(message.guild.id, message.author.id, violation_type, reason, "automod")
 
     warning_embed = discord.Embed(
