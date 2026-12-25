@@ -45,7 +45,7 @@ def fake_cloudflare(monkeypatch, result=None, exc=None):
         calls.append({"url": url, "data": data, "timeout": timeout})
         if exc:
             raise exc
-        return types.SimpleNamespace(json=lambda: result if result is not None else {"success": True})
+        return types.SimpleNamespace(json=lambda: result if result is not None else {"success": True, "hostname": "nexus.example"})
 
     monkeypatch.setattr(verification.requests, "post", post)
     return calls
@@ -153,14 +153,14 @@ def test_expired_challenges_are_cleaned_up(env):
 # --------------------------------------------------------------- Cloudflare
 
 def test_check_turnstile_rejects_empty_or_oversized_tokens_without_provider_call(keys, monkeypatch):
-    calls = fake_cloudflare(monkeypatch, {"success": True})
+    calls = fake_cloudflare(monkeypatch, {"success": True, "hostname": "nexus.example"})
     assert verification.check_turnstile("") == (False, "failed")
     assert verification.check_turnstile("   ") == (False, "failed")
     assert verification.check_turnstile("x" * 2049) == (False, "failed")
     assert calls == []
 
 def test_check_turnstile_success_sends_secret_response_and_ip(keys, monkeypatch):
-    calls = fake_cloudflare(monkeypatch, {"success": True})
+    calls = fake_cloudflare(monkeypatch, {"success": True, "hostname": "nexus.example"})
     assert verification.check_turnstile("tok", "1.2.3.4") == (True, None)
     assert calls[0]["url"] == "https://challenges.cloudflare.com/turnstile/v0/siteverify"
     assert calls[0]["data"] == {"secret": SECRET, "response": "tok", "remoteip": "1.2.3.4"}
@@ -176,7 +176,7 @@ def test_check_turnstile_uses_injected_http_client(keys):
     class InjectedClient:
         def post(self, url, data=None, timeout=None):
             calls.append({"url": url, "data": data, "timeout": timeout})
-            return types.SimpleNamespace(json=lambda: {"success": True})
+            return types.SimpleNamespace(json=lambda: {"success": True, "hostname": "nexus.example"})
 
     assert verification.check_turnstile("worker-token", "1.2.3.4", http_client=InjectedClient()) == (True, None)
     assert calls == [{
@@ -193,7 +193,7 @@ def test_check_turnstile_requires_the_configured_hostname_when_requested(keys, m
 
 
 @pytest.mark.parametrize("response", [
-    {"success": True},
+    {"success": True, "hostname": "nexus.example"},
     {"success": True, "hostname": "attacker.example"},
     {"success": True, "hostname": 123},
 ])
@@ -334,7 +334,7 @@ def test_submit_uses_app_injected_turnstile_http_client(vguild, keys, monkeypatc
     class InjectedClient:
         def post(self, url, data=None, timeout=None):
             calls.append({"url": url, "data": data, "timeout": timeout})
-            return types.SimpleNamespace(json=lambda: {"success": True})
+            return types.SimpleNamespace(json=lambda: {"success": True, "hostname": "nexus.example"})
 
     monkeypatch.setitem(vguild.nexus.api.config, "TURNSTILE_HTTP_CLIENT", InjectedClient())
     token = _link(vguild)
@@ -501,7 +501,7 @@ def test_optional_autorole_is_added_after_verification(vguild):
 
 
 def test_successful_check_grants_roles_audits_and_burns_the_link(vguild, keys, monkeypatch):
-    calls = fake_cloudflare(monkeypatch, {"success": True})
+    calls = fake_cloudflare(monkeypatch, {"success": True, "hostname": "nexus.example"})
     token = _link(vguild)
     resp = vguild.client.post(f"/verify/{token}", data={"cf-turnstile-response": "good"},
                               headers={"X-Forwarded-For": "9.9.9.9, 10.0.0.1"})
@@ -520,7 +520,7 @@ def test_successful_check_grants_roles_audits_and_burns_the_link(vguild, keys, m
 
 
 def test_role_problems_are_reported_not_hidden(vguild, keys, monkeypatch):
-    fake_cloudflare(monkeypatch, {"success": True})
+    fake_cloudflare(monkeypatch, {"success": True, "hostname": "nexus.example"})
     from config_store import update_config
     update_config(GID, "verified_role_id", 12345)  # rôle supprimé
     resp = vguild.client.post(f"/verify/{_link(vguild)}", data={"cf-turnstile-response": "ok"})
@@ -624,7 +624,7 @@ def test_web_verification_uses_app_injected_turnstile_settings(vguild, monkeypat
     class InjectedClient:
         def post(self, url, data=None, timeout=None):
             calls.append({"url": url, "data": data, "timeout": timeout})
-            return types.SimpleNamespace(json=lambda: {"success": True})
+            return types.SimpleNamespace(json=lambda: {"success": True, "hostname": "nexus.example"})
 
     monkeypatch.setitem(app.config, "TURNSTILE_HTTP_CLIENT", InjectedClient())
     response = vguild.client.post(
