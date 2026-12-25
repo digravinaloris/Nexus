@@ -473,7 +473,10 @@ def dash_callback():
             _session_backend_action("rotate_session")
             service = get_bot_service()
             service.account_unlink_google_for_discord_user(user_id)
-        except Exception:
+        except Exception as exc:
+            current_app.logger.warning(
+                "Google account unlink unavailable (%s)", type(exc).__name__
+            )
             session.clear()
             return jsonify({"error": "Unable to unlink Google account safely"}), 503
         try:
