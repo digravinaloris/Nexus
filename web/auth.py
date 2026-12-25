@@ -552,8 +552,11 @@ def dash_logout():
         return jsonify({"error": "Invalid CSRF token"}), 403
     try:
         _session_backend_action("revoke_session")
-    except Exception:
+    except Exception as exc:
         # Never leave credentials in a session after logout invalidation fails.
+        current_app.logger.warning(
+            "Dashboard logout session revocation unavailable (%s)", type(exc).__name__
+        )
         session.clear()
         return jsonify({"error": "Unable to revoke session. Please retry."}), 503
     session.clear()

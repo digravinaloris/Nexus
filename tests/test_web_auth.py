@@ -199,6 +199,26 @@ def test_logout_with_valid_csrf_clears_session(env):
         assert not sess
 
 
+def test_logout_clears_session_and_logs_sanitized_revocation_failure(env, monkeypatch, caplog):
+    def fail_revoke(_session):
+        raise RuntimeError("private session backend diagnostics")
+
+    monkeypatch.setattr(env.nexus.api.session_interface, "revoke_session", fail_revoke, raising=False)
+    csrf_token = "expected-csrf-token-" + "x" * 32
+    with env.client.session_transaction() as sess:
+        sess["access_token"] = "valid"
+        sess["csrf_token"] = csrf_token
+
+    response = env.client.post("/logout", data={"csrf_token": csrf_token})
+
+    assert response.status_code == 503
+    assert "Unable to revoke session. Please retry." in response.get_json()["error"]
+    with env.client.session_transaction() as sess:
+        assert not sess
+    assert "Dashboard logout session revocation unavailable (RuntimeError)" in caplog.text
+    assert "private session backend diagnostics" not in caplog.text
+
+
 @pytest.mark.parametrize("access_token", [" ", "token\\nInjected: yes", "token\\rvalue", "x" * 4097])
 def test_callback_rejects_malformed_access_tokens(env, monkeypatch, access_token):
     class TokenResponse:
