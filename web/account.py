@@ -273,7 +273,10 @@ def _complete_google_login(state, code, service):
             return "Unable to restore the linked Discord session. Please sign in with Discord.", 401
     except (OAuthTransportError, GoogleIdentityError, ValueError):
         return "Google identity verification failed", 400
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google sign-in identity resolution unavailable (%s)", type(exc).__name__
+        )
         return "Google sign-in is temporarily unavailable", 503
 
     from web.auth import _session_backend_action
