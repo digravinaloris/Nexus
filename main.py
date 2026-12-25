@@ -1467,7 +1467,7 @@ async def setup_wizard(interaction: discord.Interaction):
     embed.add_field(name="Anti-nuke", value="🟢 On" if cfg.get("antinuke_enabled") else "⚪ Off", inline=True)
     embed.set_footer(text="This wizard stays open for 5 minutes.")
 
-    view = SetupWizardView(interaction.guild_id, interaction.user.id)
+    view = SetupWizardView(interaction.guild_id, interaction.user.id, bot)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
