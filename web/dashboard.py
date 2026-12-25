@@ -1090,13 +1090,31 @@ def dash_appeal_accept(guild_id, case_id):
     try:
         resolved = service.api_resolve_appeal_by_case(guild_id, case_id, "accepted")
     except Exception as exc:
-        print(f"[APPEAL] Failed to finalize accepted dashboard appeal ({type(exc).__name__})", flush=True)
-        _release_dashboard_appeal_claim(service, guild_id, case_id)
-        return jsonify({"error": "Unable to finalize this appeal. Please retry later."}), 503
+        # The sanction reversal may already have succeeded. Keep the processing
+        # claim so a retry cannot apply a non-idempotent reversal a second time.
+        print(
+            f"[APPEAL] Accepted appeal finalization failed; claim retained "
+            f"({type(exc).__name__})",
+            flush=True,
+        )
+        return jsonify({
+            "error": (
+                "The appeal action may already have been applied. This case remains "
+                "locked to prevent duplicate changes and requires staff review."
+            )
+        }), 503
     if not resolved:
-        _release_dashboard_appeal_claim(service, guild_id, case_id)
-        flash("This appeal is no longer available.")
-        return redirect(url_for("dash_appeals_page", guild_id=guild_id))
+        # A false result can also mean the write outcome is ambiguous. Do not
+        # release the claim after reversing the sanction.
+        current_app.logger.warning(
+            "Accepted appeal finalization was not confirmed; processing claim retained"
+        )
+        return jsonify({
+            "error": (
+                "The appeal action may already have been applied. This case remains "
+                "locked to prevent duplicate changes and requires staff review."
+            )
+        }), 503
     try:
         service.dashboard_record_audit(
             guild_id, *dash_actor(), "Accepted appeal (via dashboard)",
