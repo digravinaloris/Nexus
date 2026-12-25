@@ -3988,16 +3988,14 @@ class VerificationView(discord.ui.View):
 
     @discord.ui.button(label="Verify", style=discord.ButtonStyle.success, emoji="✅", custom_id="nexus_verify")
     async def verify(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if (
-            is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, interaction.guild_id)
-            and not getattr(
-                getattr(interaction.user, "guild_permissions", None),
-                "administrator",
-                False,
-            )
+        if not guild_command_access_allowed(
+            bot.locked_guilds,
+            bot.guild_lock_state_ready,
+            interaction.guild_id,
+            interaction.user,
         ):
             await interaction.response.send_message(
-                "🔒 Verification is temporarily paused while this server is protected against a raid.",
+                "🔒 Verification is temporarily unavailable while server protection is initializing or active.",
                 ephemeral=True,
             )
             return
