@@ -633,3 +633,60 @@ def test_login_page_remains_available_when_bot_server_selection_service_is_unava
     assert response.status_code == 200
     assert b"temporarily unavailable" in response.data
     assert b"private service details" not in response.data
+
+def test_google_login_start_sanitizes_pending_state_creation_failure(monkeypatch, caplog):
+    from web import account
+
+    class UnavailableLoginStateService(AccountBotService):
+        def account_create_pending_google_login(self, *args):
+            raise RuntimeError("private pending-login database details")
+
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+        },
+        bot_service=UnavailableLoginStateService(),
+    )
+    response = app.test_client().get("/login/google")
+    assert response.status_code == 503
+    assert b"temporarily unavailable" in response.data
+    assert "Google sign-in state creation unavailable (RuntimeError)" in caplog.text
+    assert "private pending-login database details" not in caplog.text
+
+
+def test_google_login_callback_sanitizes_pending_state_read_failures(monkeypatch, caplog):
+    from web import account
+
+    class UnavailableLoginStateService(AccountBotService):
+        def account_pending_google_login_nonce_digest(self, state):
+            raise RuntimeError("private pending-login database details")
+
+    service = UnavailableLoginStateService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+        },
+        bot_service=service,
+    )
+    client = app.test_client()
+    start = client.get("/login/google")
+    assert start.status_code == 302
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+    response = client.get(
+        "/account/google/callback?state=" + state + "&code=google-code"
+    )
+    assert response.status_code == 503
+    assert b"temporarily unavailable" in response.data
+    assert "Google sign-in state unavailable (RuntimeError)" in caplog.text
+    assert "private pending-login database details" not in caplog.text
+
