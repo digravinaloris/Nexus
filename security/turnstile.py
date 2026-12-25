@@ -48,7 +48,7 @@ def verification_url(token):
     return f"{public_base_url()}/verify/{token}"
 
 
-def check_turnstile(response_token, remote_ip=None, http_client=None, secret_key=None):
+def check_turnstile(response_token, remote_ip=None, http_client=None, secret_key=None, expected_hostname=None):
     """Validate a response with Cloudflare; fail closed on provider errors.
 
     http_client may provide a requests-compatible post method. Keeping the
@@ -83,6 +83,12 @@ def check_turnstile(response_token, remote_ip=None, http_client=None, secret_key
         log_json("error", "turnstile_invalid_response", response_type=type(data).__name__)
         return False, "service_unavailable"
     if data.get("success") is True:
+        if expected_hostname is not None:
+            returned_hostname = data.get("hostname")
+            expected = expected_hostname.lower().rstrip(".") if isinstance(expected_hostname, str) else ""
+            returned = returned_hostname.lower().rstrip(".") if isinstance(returned_hostname, str) else ""
+            if not expected or returned != expected:
+                return False, "hostname_mismatch"
         return True, None
     error_codes = data.get("error-codes", [])
     if not isinstance(error_codes, list) or not all(isinstance(code, str) for code in error_codes):
