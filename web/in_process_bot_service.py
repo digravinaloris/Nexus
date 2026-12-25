@@ -1219,7 +1219,10 @@ class InProcessBotService(BotService):
             if member is None:
                 return False, "Member not found"
             await member.timeout(None)
-            await log_unmute(guild, member)
+            try:
+                await log_unmute(guild, member)
+            except Exception as exc:
+                print(f"[API] Failed to send unmute log ({type(exc).__name__})", flush=True)
             return True, None
 
         return run_coroutine(unmute())
@@ -1269,7 +1272,10 @@ class InProcessBotService(BotService):
             duration = datetime.timedelta(minutes=minutes)
             await member.timeout(duration, reason=reason)
             log_sanction(guild_id, user_id, "mute", f"{reason} ({minutes} min)", "mobile_app")
-            await log_mute(guild, member, minutes, reason)
+            try:
+                await log_mute(guild, member, minutes, reason)
+            except Exception as exc:
+                print(f"[API] Failed to send mute log ({type(exc).__name__})", flush=True)
             return True, None
 
         return run_coroutine(mute())
@@ -1290,7 +1296,10 @@ class InProcessBotService(BotService):
                 return False, "Role too high"
             await member.ban(reason=reason)
             log_sanction(guild_id, user_id, "ban", reason, "mobile_app")
-            await log_ban(guild, member, reason)
+            try:
+                await log_ban(guild, member, reason)
+            except Exception as exc:
+                print(f"[API] Failed to send ban log ({type(exc).__name__})", flush=True)
             return True, None
 
         return run_coroutine(ban())
@@ -1311,7 +1320,10 @@ class InProcessBotService(BotService):
                 return False, "Role too high"
             await member.kick(reason=reason)
             log_sanction(guild_id, user_id, "kick", reason, "mobile_app")
-            await log_kick(guild, member, reason)
+            try:
+                await log_kick(guild, member, reason)
+            except Exception as exc:
+                print(f"[API] Failed to send kick log ({type(exc).__name__})", flush=True)
             return True, None
 
         return run_coroutine(kick())
