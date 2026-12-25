@@ -1350,7 +1350,10 @@ class InProcessBotService(BotService):
             return False, "Member not found"
         count = get_warns(guild_id, user_id) + 1
         set_warns(guild_id, user_id, count)
-        log_sanction(guild_id, user_id, "warn", reason, "mobile_app")
+        try:
+            log_sanction(guild_id, user_id, "warn", reason, "mobile_app")
+        except Exception as exc:
+            print(f"[API] Failed to persist warn sanction ({type(exc).__name__})", flush=True)
         try:
             run_coroutine(log_warn(guild, member, reason, count))
         except Exception:
