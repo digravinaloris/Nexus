@@ -131,6 +131,16 @@ def test_warns_default_zero_and_set():
     sanctions_store.set_warns(1, 42, 0)
     assert sanctions_store.get_warns(1, 42) == 0
 
+def test_warn_counter_updates_are_atomic_and_never_negative(mongo_db):
+    assert sanctions_store.increment_warns(1, 42) == 1
+    assert sanctions_store.increment_warns(1, 42) == 2
+    assert sanctions_store.increment_warns(2, 42) == 1
+    assert sanctions_store.decrement_warns(1, 42) == 1
+    assert sanctions_store.decrement_warns(1, 42) == 0
+    assert sanctions_store.decrement_warns(1, 42) is None
+    assert sanctions_store.get_warns(1, 42) == 0
+    assert sanctions_store.get_warns(2, 42) == 1
+
 def test_dashboard_warning_counts_are_scoped_and_time_bounded():
     since = datetime.datetime(2026, 11, 27, tzinfo=UTC)
     sanctions_store.set_warns(1, 42, 2)
