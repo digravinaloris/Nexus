@@ -46,4 +46,4 @@ Do not add new implementation logic to compatibility aliases. Keep `main.py` as 
 - **Full Nexus runtime:** `main.py` starts the Discord bot and the primary Flask application. The `web/` package owns Flask construction and route registration; bot-dependent web operations must use the `BotService` boundary rather than importing `main.py` from web modules.
 - **Emergency fallback:** `fallback/main.py` is an independent recovery entrypoint. It uses only environment configuration and the existing Python dependencies; it must not import the full Nexus runtime, web dashboard, stores, or MongoDB. It intentionally provides only essential moderation and join/leave behavior.
 
-Keep these processes independently startable. A failure or missing configuration in Nexus Utils or the fallback runtime must not prevent the primary Nexus process from starting.
+Keep these processes independently startable. A failure or missing configuration in the emergency fallback runtime must not prevent the primary Nexus process from starting.
