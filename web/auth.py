@@ -130,8 +130,11 @@ def get_user_admin_guilds():
         )
     except OAuthTransportError:
         return None
-    except Exception:
-        current_app.logger.warning("Discord permission lookup transport unavailable")
+    except Exception as exc:
+        current_app.logger.warning(
+            "Discord permission lookup transport unavailable (%s)",
+            type(exc).__name__,
+        )
         return None
 
     if response.status_code == 401:
@@ -198,8 +201,11 @@ def dash_guild_admin_required(f):
             return jsonify({"error": "Forbidden"}), 403
         try:
             presence = get_bot_service().guild_presence(guild_id)
-        except Exception:
-            current_app.logger.warning("Dashboard guild presence check unavailable")
+        except Exception as exc:
+            current_app.logger.warning(
+                "Dashboard guild presence check unavailable (%s)",
+                type(exc).__name__,
+            )
             return jsonify({"error": "Dashboard service temporarily unavailable"}), 503
         if not presence["bot_ready"] or not presence["guild_present"]:
             return jsonify({"error": "Bot not present on this server"}), 403
@@ -240,8 +246,11 @@ def dash_login():
             try:
                 bot_guild_ids = set(get_bot_service().available_guild_ids([guild["id"] for guild in admin_guilds]))
                 guilds = [guild for guild in admin_guilds if guild["id"] in bot_guild_ids]
-            except Exception:
-                current_app.logger.warning("Dashboard server selection service unavailable")
+            except Exception as exc:
+                current_app.logger.warning(
+                    "Dashboard server selection service unavailable (%s)",
+                    type(exc).__name__,
+                )
                 server_error = (
                     "Nexus service is temporarily unavailable. Please retry."
                     if session.get("lang", "en") != "fr"
