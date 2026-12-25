@@ -74,6 +74,20 @@ def get_case(guild_id, case_id):
     return col.sanctions.find_one({"guild_id": str(guild_id), "case_id": case_id})
 
 
+def get_latest_sanction_case(guild_id, user_id, sanction_types):
+    """Return the latest case for this user among the specified sanction types."""
+    if not sanction_types:
+        return None
+    return col.sanctions.find_one(
+        {
+            "guild_id": str(guild_id),
+            "user_id": str(user_id),
+            "type": {"$in": list(sanction_types)},
+        },
+        sort=[("timestamp", -1), ("case_id", -1)],
+    )
+
+
 def create_sanction_appeal(guild_id, case_id, sanction_type, user_id, user_name, reason, token):
     col.ban_appeals.insert_one({
         "token": token,
