@@ -53,20 +53,20 @@ class FakeResponse:
         self.messages.append((message, ephemeral))
 
 
-def make_interaction(guild, locked_guilds=None, administrator=False):
+def make_interaction(guild, locked_guilds=None, administrator=False, lock_state_ready=True):
     return SimpleNamespace(
         guild=guild,
         message=SimpleNamespace(id=500),
         user=FakeMember(guild, administrator=administrator),
-        client=SimpleNamespace(locked_guilds=set(locked_guilds or [])),
+        client=SimpleNamespace(locked_guilds=set(locked_guilds or []), guild_lock_state_ready=lock_state_ready),
         response=FakeResponse(),
     )
 
 
-def run_callback(monkeypatch, menu, values, guild=None, locked_guilds=None, administrator=False):
+def run_callback(monkeypatch, menu, values, guild=None, locked_guilds=None, administrator=False, lock_state_ready=True):
     guild = guild or FakeGuild(100, [FakeRole(10), FakeRole(20)])
     monkeypatch.setattr(role_menus, "get_role_menu", lambda _message_id: menu)
-    interaction = make_interaction(guild, locked_guilds=locked_guilds, administrator=administrator)
+    interaction = make_interaction(guild, locked_guilds=locked_guilds, administrator=administrator, lock_state_ready=lock_state_ready)
     asyncio.run(role_menus.RoleMenuSelect.callback(
         SimpleNamespace(values=values), interaction
     ))
@@ -153,7 +153,7 @@ def test_role_menu_blocks_member_role_changes_during_raid_lock(monkeypatch):
     )
     assert interaction.user.added == []
     assert interaction.user.removed == []
-    assert "raid" in interaction.response.messages[0][0].lower()
+    assert "unavailable" in interaction.response.messages[0][0].lower()
 
 
 def test_role_menu_allows_administrators_during_raid_lock(monkeypatch):
@@ -192,3 +192,29 @@ def test_role_menu_rejects_role_at_or_above_bot_hierarchy(monkeypatch):
     assert interaction.user.added == []
     assert interaction.user.removed == []
     assert "invalid role" in interaction.response.messages[0][0].lower()
+
+
+
+def test_role_menu_fails_closed_when_guild_lock_snapshot_is_not_ready(monkeypatch):
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 10}]},
+        ["10"],
+        lock_state_ready=False,
+    )
+    assert interaction.user.added == []
+    assert interaction.user.removed == []
+    assert "unavailable" in interaction.response.messages[0][0].lower()
+
+
+def test_role_menu_does_not_allow_admin_bypass_before_lock_snapshot_is_ready(monkeypatch):
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 10}]},
+        ["10"],
+        administrator=True,
+        lock_state_ready=False,
+    )
+    assert interaction.user.added == []
+    assert interaction.user.removed == []
+    assert "unavailable" in interaction.response.messages[0][0].lower()
