@@ -25,8 +25,8 @@ def test_slash_appeal_accept_claims_before_reversal_and_keeps_failed_finalizatio
     for name, line in calls:
         lines.setdefault(name, []).append(line)
 
-    assert lines["claim_sanction_appeal_by_case"][0] < lines["reverse_sanction"][0]
-    assert lines["reverse_sanction"][0] < lines["resolve_sanction_appeal_by_case"][0]
+    assert min(lines["claim_sanction_appeal_by_case"]) < min(lines["reverse_sanction"])
+    assert min(lines["reverse_sanction"]) < min(lines["resolve_sanction_appeal_by_case"])
     assert "release_sanction_appeal_claim_by_case" in lines
 
 
@@ -36,5 +36,5 @@ def test_slash_appeal_deny_uses_atomic_claim_before_resolution():
     for name, line in calls:
         lines.setdefault(name, []).append(line)
 
-    assert lines["claim_sanction_appeal_by_case"][0] < lines["resolve_sanction_appeal_by_case"][0]
+    assert min(lines["claim_sanction_appeal_by_case"]) < min(lines["resolve_sanction_appeal_by_case"])
     assert "release_sanction_appeal_claim_by_case" in lines
