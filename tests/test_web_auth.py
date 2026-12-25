@@ -759,7 +759,7 @@ def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch):
         assert "csrf_token" not in sess
 
 
-def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(env, monkeypatch):
+def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(env, monkeypatch, caplog):
     from flask.sessions import SecureCookieSessionInterface
 
     class UnavailableSessionInterface(SecureCookieSessionInterface):
@@ -791,6 +791,8 @@ def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(en
     assert response.get_json() == {
         "error": "OAuth session storage unavailable"
     }
+    assert "OAuth session state consumption unavailable (RuntimeError)" in caplog.text
+    assert "session storage unavailable" not in caplog.text
     assert calls == []
     with env.client.session_transaction() as sess:
         assert "oauth_state" not in sess

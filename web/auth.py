@@ -354,7 +354,11 @@ def dash_callback():
     if callable(consume_state):
         try:
             consumed = consume_state(session, state)
-        except Exception:
+        except Exception as exc:
+            current_app.logger.warning(
+                "OAuth session state consumption unavailable (%s)",
+                type(exc).__name__,
+            )
             session.clear()
             return jsonify({"error": "OAuth session storage unavailable"}), 503
         if not consumed:
