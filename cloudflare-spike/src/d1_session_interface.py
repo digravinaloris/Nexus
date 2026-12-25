@@ -337,11 +337,11 @@ class D1SessionInterface(SessionInterface):
                     self._db_getter()
                     .prepare(
                         """
-                        UPDATE spike_flask_sessions SET revoked_at = ?
+                        DELETE FROM spike_flask_sessions
                         WHERE session_hash = ? AND revoked_at IS NULL AND revision = ?
                         """
                     )
-                    .bind(now, session_hash, revision)
+                    .bind(session_hash, revision)
                     .run()
                 )
             except Exception:
