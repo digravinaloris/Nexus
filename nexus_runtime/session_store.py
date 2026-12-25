@@ -28,7 +28,6 @@ _ALLOWED_UPDATES = frozenset({
     "key_version",
     "aad_version",
     "idle_expires_at",
-    "purge_at",
 })
 
 
@@ -132,8 +131,17 @@ class MongoSessionStore:
             raise ValueError("ciphertext must contain an authenticated payload")
         if not isinstance(result["nonce"], bytes) or len(result["nonce"]) != 12:
             raise ValueError("AES-GCM nonce must be exactly 12 bytes")
-        if not isinstance(result["purge_at"], datetime):
+        purge_at = result["purge_at"]
+        if not isinstance(purge_at, datetime):
             raise ValueError("purge_at must be a datetime")
+        # PyMongo returns naive UTC datetimes by default. Treat those as UTC,
+        # while normalizing explicitly aware values before comparing them.
+        if purge_at.tzinfo is None:
+            purge_at = purge_at.replace(tzinfo=timezone.utc)
+        else:
+            purge_at = purge_at.astimezone(timezone.utc)
+        if purge_at < _utc_datetime(result["expires_at"]):
+            raise ValueError("purge_at cannot precede absolute session expiry")
         return result
 
     def insert(self, document: Mapping) -> None:
@@ -229,8 +237,6 @@ class MongoSessionStore:
             type(updates["idle_expires_at"]) is not int or updates["idle_expires_at"] <= now
         ):
             raise ValueError("idle expiry must be a future integer timestamp")
-        if "purge_at" in updates and not isinstance(updates["purge_at"], datetime):
-            raise ValueError("purge_at must be a datetime")
 
         query = {
             "session_hash": session_hash,

@@ -385,7 +385,6 @@ class MongoSessionInterface(SessionInterface):
                     "key_version": version,
                     "aad_version": 2,
                     "idle_expires_at": idle_expires_at,
-                    "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
                 },
                 now=now,
             )
@@ -509,7 +508,6 @@ class MongoSessionInterface(SessionInterface):
                     "key_version": version,
                     "aad_version": 2,
                     "idle_expires_at": idle_expires_at,
-                    "purge_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc),
                 },
                 now=now,
             )
