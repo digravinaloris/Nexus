@@ -8,24 +8,24 @@ def get_faq(guild_id):
 
 
 def add_faq_entry(guild_id, entry):
-    """Append a prepared FAQ entry; initialize the document if necessary."""
-    doc = get_faq(guild_id) or {"guild_id": str(guild_id), "enabled": False, "entries": []}
-    entries = doc.get("entries", [])
-    entries.append(entry)
-    col.faq.update_one({"guild_id": str(guild_id)}, {"$set": {"entries": entries}}, upsert=True)
+    """Atomically append a prepared FAQ entry, creating the guild document if needed."""
+    col.faq.update_one(
+        {"guild_id": str(guild_id)},
+        {
+            "$setOnInsert": {"enabled": False},
+            "$push": {"entries": entry},
+        },
+        upsert=True,
+    )
 
 
 def remove_faq_entry(guild_id, entry_id):
-    """Remove an FAQ entry and report whether it existed."""
-    doc = get_faq(guild_id)
-    if not doc:
-        return False
-    entries = doc.get("entries", [])
-    remaining = [entry for entry in entries if entry.get("id") != entry_id]
-    if len(remaining) == len(entries):
-        return False
-    col.faq.update_one({"guild_id": str(guild_id)}, {"$set": {"entries": remaining}})
-    return True
+    """Atomically remove an FAQ entry and report whether it existed."""
+    result = col.faq.update_one(
+        {"guild_id": str(guild_id), "entries.id": entry_id},
+        {"$pull": {"entries": {"id": entry_id}}},
+    )
+    return result.modified_count == 1
 
 
 

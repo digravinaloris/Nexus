@@ -350,22 +350,30 @@ def test_get_sanction_types_is_guild_scoped(mongo_db):
 
 
 
-def test_faq_store_add_remove_toggle_lifecycle(mongo_db):
+def test_faq_store_add_remove_toggle_lifecycle(mongo_db, monkeypatch):
     import faq_store
 
     assert faq_store.get_faq(1) is None
-    faq_store.add_faq_entry(1, {"id": "abc", "keywords": ["help"], "response": "answer"})
+
+    # Appends/removals must use Mongo atomic operators, not a stale read/replace.
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            faq_store,
+            "get_faq",
+            lambda guild_id: (_ for _ in ()).throw(AssertionError("unexpected read")),
+        )
+        faq_store.add_faq_entry(1, {"id": "abc", "keywords": ["help"], "response": "answer"})
+        faq_store.add_faq_entry(1, {"id": "def", "keywords": ["rules"], "response": "rules answer"})
+        assert faq_store.remove_faq_entry(1, "abc") is True
+        assert faq_store.remove_faq_entry(1, "missing") is False
+
     doc = faq_store.get_faq(1)
-    assert doc.get("enabled", False) is False and doc["entries"] == [{"id": "abc", "keywords": ["help"], "response": "answer"}]
-    faq_store.add_faq_entry(1, {"id": "def", "keywords": ["rules"], "response": "rules answer"})
-    assert len(faq_store.get_faq(1)["entries"]) == 2
-    assert faq_store.remove_faq_entry(1, "abc") is True
-    assert faq_store.remove_faq_entry(1, "missing") is False
+    assert doc.get("enabled", False) is False
+    assert doc["entries"] == [{"id": "def", "keywords": ["rules"], "response": "rules answer"}]
     faq_store.set_faq_enabled(1, True)
     faq_store.set_faq_enabled(2, False)
     assert faq_store.get_faq(1)["enabled"] is True
     assert faq_store.get_faq(2)["enabled"] is False
-    assert faq_store.get_faq(1)["entries"] == [{"id": "def", "keywords": ["rules"], "response": "rules answer"}]
 
 
 
