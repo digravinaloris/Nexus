@@ -1,6 +1,7 @@
 """Interactive first-run configuration wizard for Discord servers."""
 import discord
 
+from services.guild_lock_state import guild_command_access_allowed
 from stores.config_store import update_config
 
 
@@ -9,15 +10,36 @@ class SetupWizardView(discord.ui.View):
     commande /config une par une. Chaque sélecteur applique son réglage
     immédiatement, pour que l'assistant reste utile même si on le quitte
     en cours de route."""
-    def __init__(self, guild_id, author_id):
+    def __init__(self, guild_id, author_id, bot):
         super().__init__(timeout=300)
         self.guild_id = guild_id
         self.author_id = author_id
+        self.bot = bot
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.author_id:
+        if (
+            interaction.guild_id != self.guild_id
+            or interaction.guild is None
+            or interaction.user.id != self.author_id
+        ):
             await interaction.response.send_message(
-                "Only the person who started the setup can use it.", ephemeral=True
+                "Only the person who started the setup can use it in this server.", ephemeral=True
+            )
+            return False
+
+        if (
+            not isinstance(interaction.user, discord.Member)
+            or not interaction.user.guild_permissions.administrator
+            or not guild_command_access_allowed(
+                self.bot.locked_guilds,
+                self.bot.guild_lock_state_ready,
+                interaction.guild_id,
+                interaction.user,
+            )
+        ):
+            await interaction.response.send_message(
+                "Administrator access is required, and server actions must be unlocked.",
+                ephemeral=True,
             )
             return False
         return True
