@@ -193,7 +193,7 @@ def test_check_turnstile_requires_the_configured_hostname_when_requested(keys, m
 
 
 @pytest.mark.parametrize("response", [
-    {"success": True, "hostname": "nexus.example"},
+    {"success": True},
     {"success": True, "hostname": "attacker.example"},
     {"success": True, "hostname": 123},
 ])
