@@ -142,7 +142,11 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         merged = {}
         for document in documents:
             for key, value in document.items():
-                if key != "_id":
+                if key == "_id":
+                    continue
+                if key in ("command_roles", "command_templates") and isinstance(value, dict):
+                    merged.setdefault(key, {}).update(value)
+                else:
                     merged[key] = value
         config.update_one({"_id": primary["_id"]}, {"$set": merged})
         config.delete_many({"_id": {"$in": [document["_id"] for document in documents[1:]]}})
