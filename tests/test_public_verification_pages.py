@@ -224,3 +224,43 @@ def test_failed_verification_attempt_storage_failure_returns_generic_503(monkeyp
     assert "temporarily unavailable" in response.get_data(as_text=True).lower()
     assert "private attempt storage details" not in response.get_data(as_text=True)
     assert "private attempt storage details" not in caplog.text
+
+def test_verification_completion_reuses_the_validated_service_instance(monkeypatch):
+    from web import verify
+    from web.app_factory import create_web_app
+
+    calls = []
+
+    class Service:
+        def verify_challenge_form_snapshot(self, token):
+            return {"guild_id": "123", "attempts_left": 2}
+
+        def verify_complete(self, token):
+            calls.append(("complete", token))
+            return {"granted": True, "error": None}
+
+        def guild_name(self, guild_id):
+            return "Test Server"
+
+    service = Service()
+
+    def get_service():
+        calls.append(("factory", None))
+        if calls.count(("factory", None)) == 1:
+            return service
+        raise RuntimeError("service factory became unavailable")
+
+    app = create_web_app(config={"SECRET_KEY": "test-secret"}, environ={})
+    monkeypatch.setattr(verify, "_turnstile_is_configured", lambda: True)
+    monkeypatch.setattr(verify, "_turnstile_settings", lambda: ("site-key", "secret-key", "https://nexus.example"))
+    monkeypatch.setattr(verify, "check_turnstile", lambda *args, **kwargs: (True, "success"))
+    monkeypatch.setattr(verify, "get_bot_service", get_service)
+
+    response = app.test_client().post(
+        "/verify/challenge-token",
+        data={"cf-turnstile-response": "valid-turnstile-token"},
+    )
+
+    assert response.status_code == 200
+    assert "verified" in response.get_data(as_text=True).lower()
+    assert calls == [("factory", None), ("complete", "challenge-token")]
