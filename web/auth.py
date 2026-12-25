@@ -97,9 +97,12 @@ def dash_login_required(f):
         ):
             try:
                 _session_backend_action("revoke_session")
-            except Exception:
+            except Exception as exc:
                 # Credentials must not survive a failed backend revocation.
-                pass
+                current_app.logger.warning(
+                    "Expired dashboard session revocation unavailable (%s)",
+                    type(exc).__name__,
+                )
             finally:
                 session.clear()
             return redirect(url_for("dash_login"))
@@ -134,9 +137,12 @@ def get_user_admin_guilds():
     if response.status_code == 401:
         try:
             _session_backend_action("revoke_session")
-        except Exception:
+        except Exception as exc:
             # A backend outage must not keep an invalid token in the session.
-            pass
+            current_app.logger.warning(
+                "Discord unauthorized session revocation unavailable (%s)",
+                type(exc).__name__,
+            )
         finally:
             session.clear()
         return None
