@@ -31,7 +31,7 @@ from d1_session_interface import D1ServerSession, D1SessionInterface
 
 
 class SessionFailurePathTests(unittest.TestCase):
-    def test_corrupt_session_is_unavailable_when_conditional_revocation_fails(self):
+    def test_corrupt_session_is_unavailable_when_conditional_deletion_fails(self):
         sid = "S" * 43
         row = {
             "ciphertext_hex": "aa" * 18,
@@ -87,10 +87,11 @@ class SessionFailurePathTests(unittest.TestCase):
         self.assertTrue(opened.unavailable)
         self.assertFalse(opened.invalid)
         self.assertFalse(opened)
+        self.assertIn("DELETE FROM spike_flask_sessions", database.revocation_sql)
         self.assertIn("revision = ?", database.revocation_sql)
         self.assertEqual(
             database.revocation_params,
-            (1000, interface._digest(sid), 7),
+            (interface._digest(sid), 7),
         )
 
     def test_unavailable_session_storage_returns_503_without_database_access(self):
