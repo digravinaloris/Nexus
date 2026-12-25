@@ -28,7 +28,7 @@ from audit_services.audit import get_audit_log, record_audit
 from audit_services.export import _get_audit_records
 from services.bridge import run_coroutine
 from services.discord_logging import log_ban, log_dashboard_action, log_kick, log_mute, log_unmute, log_unwarn, log_warn
-from stores.sanctions_store import claim_sanction_appeal, claim_sanction_appeal_by_case, get_ban_appeal, get_dashboard_warning_counts, get_sanction_cases, get_sanction_stats, get_sanction_types, get_submitted_appeals, get_warnlist, get_warns, log_sanction, release_sanction_appeal_claim, release_sanction_appeal_claim_by_case, resolve_sanction_appeal, resolve_sanction_appeal_by_case, set_warns, submit_ban_appeal
+from stores.sanctions_store import claim_sanction_appeal, claim_sanction_appeal_by_case, get_ban_appeal, get_dashboard_warning_counts, get_sanction_cases, get_sanction_stats, get_sanction_types, get_submitted_appeals, get_warnlist, get_warns, increment_warns, decrement_warns, log_sanction, release_sanction_appeal_claim, release_sanction_appeal_claim_by_case, resolve_sanction_appeal, resolve_sanction_appeal_by_case, submit_ban_appeal
 from helpers import utils
 from services.moderation_actions import _dm_user_appeal_result, post_appeal_for_review, reverse_sanction
 from services.owner_notify import notify_owner_bruteforce, notify_owner_killswitch
@@ -1348,8 +1348,7 @@ class InProcessBotService(BotService):
         member = guild.get_member(int(user_id))
         if member is None:
             return False, "Member not found"
-        count = get_warns(guild_id, user_id) + 1
-        set_warns(guild_id, user_id, count)
+        count = increment_warns(guild_id, user_id)
         try:
             log_sanction(guild_id, user_id, "warn", reason, "mobile_app")
         except Exception as exc:
@@ -1362,11 +1361,9 @@ class InProcessBotService(BotService):
         return True, count
 
     def api_unwarn_member(self, guild_id: str, user_id: str):
-        count = get_warns(guild_id, user_id)
-        if count <= 0:
+        count = decrement_warns(guild_id, user_id)
+        if count is None:
             return False, "No warnings to remove"
-        count -= 1
-        set_warns(guild_id, user_id, count)
 
         bot = core.bot
         if bot is not None and bot.is_ready():
