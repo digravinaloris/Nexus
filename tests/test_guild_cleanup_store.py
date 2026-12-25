@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import core  # noqa: E402
+import nexus_runtime.core as core  # noqa: E402
 from stores.guild_cleanup_store import cleanup_guild_data  # noqa: E402
 
 
