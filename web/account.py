@@ -283,7 +283,10 @@ def _complete_google_login(state, code, service):
     session.clear()
     try:
         _session_backend_action("rotate_session")
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google sign-in session rotation unavailable (%s)", type(exc).__name__
+        )
         session.clear()
         return "Session storage is temporarily unavailable", 503
     session["access_token"] = access_token
