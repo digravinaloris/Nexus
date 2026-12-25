@@ -178,7 +178,10 @@ def login_google_start():
     verifier = secrets.token_urlsafe(64)
     try:
         get_bot_service().account_create_pending_google_login(state, nonce, verifier, 600)
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google sign-in state creation unavailable (%s)", type(exc).__name__
+        )
         abort(503, description="Google sign-in is temporarily unavailable")
     session.clear()
     # Bind this pre-authentication flow to the initiating browser session to
@@ -209,7 +212,10 @@ def _complete_google_login(state, code, service):
     try:
         nonce_digest = service.account_pending_google_login_nonce_digest(state)
         verifier = service.account_pending_google_login_code_verifier(state)
-    except Exception:
+    except Exception as exc:
+        current_app.logger.warning(
+            "Google sign-in state unavailable (%s)", type(exc).__name__
+        )
         return "Google sign-in is temporarily unavailable", 503
     if not isinstance(nonce_digest, str) or not is_valid_code_verifier(verifier):
         return "Invalid or expired Google sign-in attempt", 403
