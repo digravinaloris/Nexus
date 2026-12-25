@@ -235,7 +235,7 @@ class MongoSessionStore:
         ):
             raise ValueError("key_version must be a positive integer")
         if "aad_version" in updates and (
-            type(updates["aad_version"]) is not int or updates["aad_version"] not in {1, 2}
+            type(updates["aad_version"]) is not int or updates["aad_version"] not in {1, 2, 3}
         ):
             raise ValueError("session AAD version is unsupported")
         if "idle_expires_at" in updates and (
