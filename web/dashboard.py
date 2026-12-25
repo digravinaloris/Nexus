@@ -1097,8 +1097,31 @@ def dash_appeal_accept(guild_id, case_id):
         _release_dashboard_appeal_claim(service, guild_id, case_id)
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
-    service.dashboard_record_audit(guild_id, *dash_actor(), "Accepted appeal (via dashboard)", f"Case #{case_id} ({sanction_type}) — {result}")
-    service.api_notify_appeal_result(guild_id, str(appeal["user_id"]), str(case_id), True, result)
+    try:
+        service.dashboard_record_audit(
+            guild_id, *dash_actor(), "Accepted appeal (via dashboard)",
+            f"Case #{case_id} ({sanction_type}) — {result}",
+        )
+    except Exception:
+        current_app.logger.warning("Dashboard accepted-appeal audit recording failed")
+        flash(
+            "Appeal accepted, but the audit log is temporarily unavailable."
+            if current_lang() == "en"
+            else "Recours accepté, mais le journal d'audit est temporairement indisponible.",
+            "warning",
+        )
+    try:
+        service.api_notify_appeal_result(
+            guild_id, str(appeal["user_id"]), str(case_id), True, result
+        )
+    except Exception:
+        current_app.logger.warning("Dashboard accepted-appeal notification failed")
+        flash(
+            "Appeal accepted, but the member could not be notified."
+            if current_lang() == "en"
+            else "Recours accepté, mais le membre n'a pas pu être notifié.",
+            "warning",
+        )
     flash(f"Case #{case_id} accepted — {result}.")
     return redirect(url_for("dash_appeals_page", guild_id=guild_id))
 
@@ -1122,7 +1145,29 @@ def dash_appeal_deny(guild_id, case_id):
         _release_dashboard_appeal_claim(service, guild_id, case_id)
         flash("This appeal is no longer available.")
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
-    service.dashboard_record_audit(guild_id, *dash_actor(), "Denied appeal (via dashboard)", f"Case #{case_id}")
-    service.api_notify_appeal_result(guild_id, str(appeal["user_id"]), str(case_id), False, None)
+    try:
+        service.dashboard_record_audit(
+            guild_id, *dash_actor(), "Denied appeal (via dashboard)", f"Case #{case_id}"
+        )
+    except Exception:
+        current_app.logger.warning("Dashboard denied-appeal audit recording failed")
+        flash(
+            "Appeal denied, but the audit log is temporarily unavailable."
+            if current_lang() == "en"
+            else "Recours refusé, mais le journal d'audit est temporairement indisponible.",
+            "warning",
+        )
+    try:
+        service.api_notify_appeal_result(
+            guild_id, str(appeal["user_id"]), str(case_id), False, None
+        )
+    except Exception:
+        current_app.logger.warning("Dashboard denied-appeal notification failed")
+        flash(
+            "Appeal denied, but the member could not be notified."
+            if current_lang() == "en"
+            else "Recours refusé, mais le membre n'a pas pu être notifié.",
+            "warning",
+        )
     flash(f"Case #{case_id} denied.")
     return redirect(url_for("dash_appeals_page", guild_id=guild_id))
