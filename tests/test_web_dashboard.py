@@ -1320,7 +1320,8 @@ def test_failed_appeal_finalization_preserves_claim_after_acceptance(dash, monke
             calls.append(("claim", guild_id, case_id))
             return True
 
-        def api_accept_appeal(self, guild_id, user_id, sanction_type):
+        def api_accept_appeal(self, guild_id, user_id, sanction_type, case_id):
+            calls.append(("reverse", case_id))
             return True, "Unbanned"
 
         def api_resolve_appeal_by_case(self, guild_id, case_id, status):
@@ -1373,7 +1374,8 @@ def test_appeal_finalization_exception_releases_claim_and_returns_generic_503(
             calls.append(("claim", guild_id, case_id))
             return True
 
-        def api_accept_appeal(self, guild_id, user_id, sanction_type):
+        def api_accept_appeal(self, guild_id, user_id, sanction_type, case_id):
+            calls.append(("reverse", case_id))
             return True, "Unbanned"
 
         def api_resolve_appeal_by_case(self, guild_id, case_id, status):
