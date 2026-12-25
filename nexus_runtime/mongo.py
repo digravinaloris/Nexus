@@ -45,6 +45,29 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         for alias, collection in COLLECTION_BINDINGS.items()
     }
 
+    # Collapse legacy duplicate warning rows before enforcing one counter per
+    # guild/member pair. This keeps the accumulated warning total intact.
+    warns = database["warns"]
+    duplicate_groups = warns.aggregate([
+        {
+            "$group": {
+                "_id": {"guild_id": "$guild_id", "user_id": "$user_id"},
+                "ids": {"$push": "$_id"},
+                "total": {"$sum": {"$ifNull": ["$count", 0]}},
+            }
+        },
+        {"$match": {"$expr": {"$gt": [{"$size": "$ids"}, 1]}}},
+    ])
+    for group in duplicate_groups:
+        ids = group["ids"]
+        warns.update_one({"_id": ids[0]}, {"$set": {"count": group["total"]}})
+        warns.delete_many({"_id": {"$in": ids[1:]}})
+    warns.create_index(
+        [("guild_id", 1), ("user_id", 1)],
+        unique=True,
+        name="uniq_warning_counter_per_member",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(

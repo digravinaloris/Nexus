@@ -7,6 +7,7 @@ ces noms pour que le code existant marche sans modification.
 import datetime
 
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from nexus_runtime.core import col
 
@@ -21,12 +22,25 @@ def set_warns(guild_id, user_id, count):
 
 def increment_warns(guild_id, user_id):
     """Atomically add one warning and return the resulting count."""
-    doc = col.warns.find_one_and_update(
-        {"guild_id": str(guild_id), "user_id": str(user_id)},
-        {"$inc": {"count": 1}},
-        upsert=True,
-        return_document=ReturnDocument.AFTER,
-    )
+    query = {"guild_id": str(guild_id), "user_id": str(user_id)}
+    try:
+        doc = col.warns.find_one_and_update(
+            query,
+            {"$inc": {"count": 1}},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError:
+        # A concurrent first insert may win the unique compound index while
+        # this upsert is being created. Retry as an update of that row.
+        doc = col.warns.find_one_and_update(
+            query,
+            {"$inc": {"count": 1}},
+            upsert=False,
+            return_document=ReturnDocument.AFTER,
+        )
+        if doc is None:
+            raise
     return doc["count"]
 
 

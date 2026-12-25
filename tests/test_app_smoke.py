@@ -112,6 +112,10 @@ def test_core_stays_in_sync_with_main_collections(nexus, monkeypatch):
             self.name = name
             self.indexes = []
 
+        def aggregate(self, pipeline):
+            # The smoke-test fake has no legacy documents to migrate.
+            return []
+
         def create_index(self, keys, **options):
             self.indexes.append((keys, options))
             return options.get("name")
