@@ -246,11 +246,11 @@ def get_sanction_types(guild_id):
 
 
 
-def submit_ban_appeal(token, appeal_text, submitted_at=None):
-    """Atomically transition a pending public appeal to submitted."""
+def submit_ban_appeal(token, user_id, appeal_text, submitted_at=None):
+    """Atomically submit a pending appeal for the sanctioned account only."""
     submitted_at = submitted_at or datetime.datetime.now(datetime.timezone.utc)
     result = col.ban_appeals.update_one(
-        {"token": token, "status": "pending"},
+        {"token": token, "user_id": str(user_id), "status": "pending"},
         {"$set": {
             "status": "submitted",
             "appeal_text": appeal_text,
