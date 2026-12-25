@@ -131,7 +131,6 @@ from services.ticket_transcripts import (
     _generate_ticket_transcript,
     _render_ticket_transcript,
 )
-from services.nexus_utils_client import upload_ticket_transcript_to_utils
 from services.welcome import (
     DEFAULT_WELCOME_MESSAGE,
     MAX_WELCOME_MESSAGE_LENGTH,
@@ -3744,35 +3743,12 @@ class TicketCloseView(discord.ui.View):
         try:
             transcript_html = await _generate_ticket_transcript(channel)
             filename = f"transcript-{channel.name}.html"
-            utils_transcript_id = None
-            try:
-                utils_transcript_id = await asyncio.to_thread(
-                    upload_ticket_transcript_to_utils,
-                    guild_id=str(interaction.guild_id),
-                    channel_id=str(channel.id),
-                    ticket_name=channel.name,
-                    html=transcript_html,
-                )
-            except Exception as upload_error:
-                # The standalone archive is optional: preserve the existing
-                # Discord transcript delivery if Nexus Utils is unavailable.
-                log_json(
-                    "warning",
-                    "ticket_transcript_utils_upload_failed",
-                    channel_id=channel.id,
-                    guild_id=interaction.guild_id,
-                    error=type(upload_error).__name__,
-                )
-            archive_note = (
-                f"\\nNexus Utils archive ID: {utils_transcript_id}"
-                if utils_transcript_id else ""
-            )
             logs_channel = discord.utils.get(interaction.guild.text_channels, name=cfg.get("logs_channel", "logs"))
             if logs_channel:
                 await logs_channel.send(
                     content=(
                         f"📜 Transcript for closed ticket **#{channel.name}** "
-                        f"(by {interaction.user.mention}):{archive_note}"
+                        f"(by {interaction.user.mention})."
                     ),
                     file=discord.File(io.BytesIO(transcript_html.encode("utf-8")), filename=filename),
                 )
