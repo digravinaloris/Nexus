@@ -6,7 +6,7 @@ import discord
 
 from nexus_runtime import core
 from stores.config_store import get_config
-from stores.sanctions_store import get_latest_sanction_case, get_warns, set_warns
+from stores.sanctions_store import decrement_warns, get_latest_sanction_case
 
 SANCTION_ICONS = {
     "ban": "🔨",
@@ -61,9 +61,8 @@ async def reverse_sanction(guild, sanction_type, user_id, case_id):
                 return "couldn't remove the timeout"
         return "user isn't currently timed out"
     if sanction_type == "warn":
-        count = get_warns(guild.id, user_id)
-        if count > 0:
-            set_warns(guild.id, user_id, count - 1)
+        count = decrement_warns(guild.id, user_id)
+        if count is not None:
             return "one warning removed"
         return "no warnings left to remove"
     return "no automatic action for this sanction type — reviewed manually"

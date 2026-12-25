@@ -19,6 +19,33 @@ def get_warns(guild_id, user_id):
 def set_warns(guild_id, user_id, count):
     col.warns.update_one({"guild_id": str(guild_id), "user_id": str(user_id)}, {"$set": {"count": count}}, upsert=True)
 
+def increment_warns(guild_id, user_id):
+    """Atomically add one warning and return the resulting count."""
+    doc = col.warns.find_one_and_update(
+        {"guild_id": str(guild_id), "user_id": str(user_id)},
+        {"$inc": {"count": 1}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    return doc["count"]
+
+
+def decrement_warns(guild_id, user_id):
+    """Atomically remove one warning without allowing the count below zero.
+
+    Returns the new count, or None when no warning was available to remove.
+    """
+    doc = col.warns.find_one_and_update(
+        {
+            "guild_id": str(guild_id),
+            "user_id": str(user_id),
+            "count": {"$gt": 0},
+        },
+        {"$inc": {"count": -1}},
+        return_document=ReturnDocument.AFTER,
+    )
+    return doc["count"] if doc is not None else None
+
 
 def mark_channel_locked(guild_id, channel_id, channel_name, locked_by, channel_type="text"):
     col.locked_channels.update_one(

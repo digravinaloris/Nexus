@@ -1556,8 +1556,7 @@ def test_api_warn_member_records_warning_and_attempts_discord_log(monkeypatch):
             return guild if gid == 123 else None
 
     monkeypatch.setattr(core, "bot", ReadyBot())
-    monkeypatch.setattr(service_module, "get_warns", lambda gid, uid: 3)
-    monkeypatch.setattr(service_module, "set_warns", lambda gid, uid, count: records.append((gid, uid, count)))
+    monkeypatch.setattr(service_module, "increment_warns", lambda gid, uid: (records.append((gid, uid, 4)) or 4))
     monkeypatch.setattr(service_module, "log_sanction", lambda *args: records.append(args))
     monkeypatch.setattr(service_module, "run_coroutine", lambda coro: asyncio.run(coro))
     async def fake_log_warn(g, m, reason, count):
@@ -1599,8 +1598,7 @@ def test_api_warn_member_succeeds_when_sanction_history_fails(monkeypatch, capsy
         raise RuntimeError("private sanction database diagnostics")
 
     monkeypatch.setattr(core, "bot", ReadyBot())
-    monkeypatch.setattr(service_module, "get_warns", lambda *_args: 3)
-    monkeypatch.setattr(service_module, "set_warns", lambda gid, uid, count: warnings.append((gid, uid, count)))
+    monkeypatch.setattr(service_module, "increment_warns", lambda gid, uid: (warnings.append((gid, uid, 4)) or 4))
     monkeypatch.setattr(service_module, "log_sanction", fail_sanction_history)
     monkeypatch.setattr(service_module, "run_coroutine", lambda coro: asyncio.run(coro))
     monkeypatch.setattr(service_module, "log_warn", successful_discord_log)
@@ -1641,10 +1639,9 @@ def test_api_warn_member_succeeds_and_sanitizes_discord_log_failure(monkeypatch,
         raise RuntimeError("private Discord logging transport diagnostics")
 
     monkeypatch.setattr(core, "bot", ReadyBot())
-    monkeypatch.setattr(service_module, "get_warns", lambda *_args: 3)
     monkeypatch.setattr(
-        service_module, "set_warns",
-        lambda gid, uid, count: warnings.append((gid, uid, count)),
+        service_module, "increment_warns",
+        lambda gid, uid: (warnings.append((gid, uid, 4)) or 4),
     )
     monkeypatch.setattr(service_module, "log_sanction", lambda *_args: None)
     monkeypatch.setattr(service_module, "run_coroutine", lambda coro: asyncio.run(coro))
@@ -1705,11 +1702,11 @@ def test_api_unwarn_member_decrements_and_best_effort_logs(monkeypatch):
             return guild if gid == 123 else None
 
     monkeypatch.setattr(core, "bot", ReadyBot())
-    monkeypatch.setattr(service_module, "get_warns", lambda gid, uid: warnings["count"])
-    def fake_set_warns(gid, uid, count):
-        warnings["count"] = count
-        records.append((gid, uid, count))
-    monkeypatch.setattr(service_module, "set_warns", fake_set_warns)
+    def fake_decrement_warns(gid, uid):
+        warnings["count"] -= 1
+        records.append((gid, uid, warnings["count"]))
+        return warnings["count"] if warnings["count"] >= 0 else None
+    monkeypatch.setattr(service_module, "decrement_warns", fake_decrement_warns)
     monkeypatch.setattr(service_module, "run_coroutine", lambda coro: asyncio.run(coro))
     async def fake_log_unwarn(g, m, count):
         logs.append((g, m, count))
@@ -1745,12 +1742,11 @@ def test_api_unwarn_member_succeeds_and_sanitizes_log_failure(monkeypatch, capsy
             return guild if gid == 123 else None
 
     monkeypatch.setattr(core, "bot", ReadyBot())
-    monkeypatch.setattr(service_module, "get_warns", lambda gid, uid: warnings["count"])
+    def decrement_warns(gid, uid):
+        warnings["count"] -= 1
+        return warnings["count"] if warnings["count"] >= 0 else None
 
-    def set_warns(gid, uid, count):
-        warnings["count"] = count
-
-    monkeypatch.setattr(service_module, "set_warns", set_warns)
+    monkeypatch.setattr(service_module, "decrement_warns", decrement_warns)
 
     async def failing_log(g, m, count):
         raise RuntimeError("private Discord logging transport details")
@@ -1776,11 +1772,10 @@ def test_api_unwarn_member_succeeds_and_sanitizes_log_failure(monkeypatch, capsy
 def test_api_unwarn_member_handles_zero_and_bot_offline(monkeypatch):
     import web.in_process_bot_service as service_module
 
-    monkeypatch.setattr(service_module, "get_warns", lambda gid, uid: 0)
+    monkeypatch.setattr(service_module, "decrement_warns", lambda gid, uid: None)
     assert InProcessBotService().api_unwarn_member("123", "10") == (False, "No warnings to remove")
-    monkeypatch.setattr(service_module, "get_warns", lambda gid, uid: 1)
     records = []
-    monkeypatch.setattr(service_module, "set_warns", lambda gid, uid, count: records.append(count))
+    monkeypatch.setattr(service_module, "decrement_warns", lambda gid, uid: (records.append(0) or 0))
     monkeypatch.setattr(core, "bot", FakeBot(ready=False))
     assert InProcessBotService().api_unwarn_member("123", "10") == (True, 0)
     assert records == [0]
