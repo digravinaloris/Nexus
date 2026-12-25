@@ -100,6 +100,7 @@ class MongoSessionStore:
             "expires_at",
             "idle_expires_at",
             "revision",
+            "revoked_at",
             "purge_at",
         }
         if not required.issubset(document):
@@ -115,9 +116,13 @@ class MongoSessionStore:
         )):
             raise ValueError("session metadata must use integer values")
         if "aad_version" in result and (
-            type(result["aad_version"]) is not int or result["aad_version"] not in {1, 2}
+            type(result["aad_version"]) is not int or result["aad_version"] not in {1, 2, 3}
         ):
             raise ValueError("session AAD version is unsupported")
+        if result["revoked_at"] is not None and (
+            type(result["revoked_at"]) is not int or result["revoked_at"] < 1
+        ):
+            raise ValueError("revoked_at must be null or a positive integer timestamp")
         if (
             result["key_version"] < 1
             or result["created_at"] < 1
@@ -169,7 +174,7 @@ class MongoSessionStore:
         try:
             document = self._collection().find_one({
                 "session_hash": session_hash,
-                "revoked_at": None,
+                "revoked_at": {"$eq": None, "$exists": True},
                 "expires_at": {"$gt": now},
                 "idle_expires_at": {"$gt": now},
             })
@@ -240,7 +245,7 @@ class MongoSessionStore:
 
         query = {
             "session_hash": session_hash,
-            "revoked_at": None,
+            "revoked_at": {"$eq": None, "$exists": True},
             "revision": expected_revision,
             "idle_expires_at": {"$eq": expected_idle_expires_at, "$gt": now},
             "expires_at": {"$gt": now},
@@ -268,9 +273,10 @@ class MongoSessionStore:
         session_hash: str,
         *,
         now: int,
+        updates: Mapping,
         expected_revision: int | None = None,
     ) -> bool:
-        """Revoke once; optional revision prevents stale cleanup from revoking a refresh."""
+        """Atomically store AAD-v3 ciphertext bound to the revocation timestamp."""
         if (
             not isinstance(session_hash, str)
             or re.fullmatch(r"[0-9a-f]{64}", session_hash) is None
@@ -278,7 +284,21 @@ class MongoSessionStore:
             raise ValueError("session_hash must be a canonical lowercase SHA-256 digest")
         if type(now) is not int or now < 1:
             raise ValueError("now must be a positive integer")
-        query = {"session_hash": session_hash, "revoked_at": None}
+        if not isinstance(updates, Mapping) or set(updates) != {
+            "ciphertext", "nonce", "key_version", "aad_version"
+        }:
+            raise ValueError("revocation requires a complete authenticated ciphertext update")
+        if (
+            not isinstance(updates["ciphertext"], bytes) or len(updates["ciphertext"]) < 16
+            or not isinstance(updates["nonce"], bytes) or len(updates["nonce"]) != 12
+            or type(updates["key_version"]) is not int or updates["key_version"] < 1
+            or type(updates["aad_version"]) is not int or updates["aad_version"] != 3
+        ):
+            raise ValueError("revocation ciphertext metadata is invalid")
+        query = {
+            "session_hash": session_hash,
+            "revoked_at": {"$eq": None, "$exists": True},
+        }
         if expected_revision is not None:
             if type(expected_revision) is not int or expected_revision < 0:
                 raise ValueError("expected_revision must be a non-negative integer")
@@ -286,7 +306,11 @@ class MongoSessionStore:
         try:
             result = self._collection().update_one(
                 query,
-                {"$set": {"revoked_at": now, "purge_at": _utc_datetime(now + 86400)}},
+                {"$set": {
+                    **dict(updates),
+                    "revoked_at": now,
+                    "purge_at": _utc_datetime(now + 86400),
+                }},
             )
             return result.modified_count == 1
         except Exception as exc:
