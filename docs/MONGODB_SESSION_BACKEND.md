@@ -49,6 +49,26 @@ The session collection is `discordbot.web_sessions`. The browser receives
 only an opaque `__Host-nexus_session` identifier; the database stores its
 SHA-256 digest and an AES-GCM encrypted payload.
 
+## Authenticated metadata and record compatibility
+
+New session records use authenticated-data version 2 (aad_version: 2).
+AES-GCM authentication binds the encrypted payload to the session digest,
+encryption-key version, creation timestamp, absolute expiry, and idle expiry.
+Changing any of those stored lifecycle fields without re-encrypting the payload
+causes authentication to fail; the adapter rejects the record rather than
+trusting modified expiry metadata.
+
+Existing version-1 records remain readable for compatibility. Records without
+an explicit aad_version are interpreted as version 1 and are decrypted with
+the legacy authenticated-data layout. When a legacy session is next
+successfully saved, the adapter writes it using version 2. This upgrade is
+automatic and does not require manually editing MongoDB documents.
+
+Do not change aad_version or lifecycle timestamps directly in MongoDB.
+The record version describes the authenticated-data format, not the encryption
+key version; key rotation remains controlled separately by the keyring and
+NEXUS_SESSION_ACTIVE_KEY_VERSION.
+
 ## Key rotation
 
 1. Add the new key under a new, never-reused positive version while retaining
