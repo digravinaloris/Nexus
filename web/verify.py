@@ -113,8 +113,8 @@ def verify_submit(token):
         try:
             service.verify_record_failed_attempt(token)
             updated = service.verify_challenge_form_snapshot(token)
-        except Exception:
-            return _service_unavailable()
+        except Exception as exc:
+            return _service_unavailable(exc)
         if updated is None:
             return _message("Too many attempts", "This link has been disabled. Go back to Discord and click "
                                                  "the Verify button again.", 410)
