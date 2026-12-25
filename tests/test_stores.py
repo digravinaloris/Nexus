@@ -728,3 +728,63 @@ def test_per_guild_lock_store_rejects_non_positive_ids():
         config_store.add_locked_guild_id(0)
     with pytest.raises(ValueError):
         config_store.remove_locked_guild_id(-1)
+
+def test_latest_sanction_case_is_scoped_to_user_and_sanction_types(mongo_db):
+    old = datetime.datetime(2026, 12, 1, tzinfo=UTC)
+    newer = datetime.datetime(2026, 12, 2, tzinfo=UTC)
+    core.col.sanctions.insert_many([
+        {"guild_id": "1", "case_id": 10, "user_id": "42", "type": "ban", "timestamp": old},
+        {"guild_id": "1", "case_id": 11, "user_id": "42", "type": "warn", "timestamp": newer},
+        {"guild_id": "1", "case_id": 12, "user_id": "99", "type": "ban", "timestamp": newer},
+        {"guild_id": "2", "case_id": 13, "user_id": "42", "type": "ban", "timestamp": newer},
+    ])
+
+    latest = sanctions_store.get_latest_sanction_case(1, 42, ("ban", "softban"))
+    assert latest["case_id"] == 10
+
+    core.col.sanctions.insert_one({
+        "guild_id": "1", "case_id": 14, "user_id": "42",
+        "type": "softban", "timestamp": newer,
+    })
+    latest = sanctions_store.get_latest_sanction_case(1, 42, ("ban", "softban"))
+    assert latest["case_id"] == 14
+
+def test_stale_ban_appeal_does_not_unban_a_newer_ban(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+    from services import moderation_actions
+
+    lookup = Mock(return_value={"case_id": 22})
+    monkeypatch.setattr(moderation_actions, "get_latest_sanction_case", lookup)
+    guild = SimpleNamespace(id=123, unban=AsyncMock())
+
+    result = asyncio.run(
+        moderation_actions.reverse_sanction(guild, "ban", "456", 18)
+    )
+
+    assert "no automatic change" in result
+    lookup.assert_called_once_with(123, "456", ("ban", "tempban", "softban"))
+    guild.unban.assert_not_awaited()
+
+
+def test_matching_ban_appeal_reverses_only_its_current_case(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from services import moderation_actions
+
+    monkeypatch.setattr(
+        moderation_actions,
+        "get_latest_sanction_case",
+        lambda guild_id, user_id, sanction_types: {"case_id": 18},
+    )
+    guild = SimpleNamespace(id=123, unban=AsyncMock())
+
+    result = asyncio.run(
+        moderation_actions.reverse_sanction(guild, "ban", "456", 18)
+    )
+
+    assert result == "user unbanned"
+    guild.unban.assert_awaited_once()
+

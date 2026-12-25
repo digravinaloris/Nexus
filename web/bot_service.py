@@ -338,8 +338,8 @@ class BotService:
         """Remove one warning and best-effort log the updated count."""
         raise NotImplementedError
 
-    def api_accept_appeal(self, guild_id: str, user_id: str, sanction_type: str):
-        """Reverse a sanction and return the result without sending notifications."""
+    def api_accept_appeal(self, guild_id: str, user_id: str, sanction_type: str, case_id: int):
+        """Reverse only the exact sanction case associated with the approved appeal."""
         raise NotImplementedError
 
     def api_notify_appeal_result(self, guild_id: str, user_id: str, case_id: str, accepted: bool, result=None):
