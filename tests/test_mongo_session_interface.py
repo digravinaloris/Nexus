@@ -197,6 +197,43 @@ def test_legacy_v1_session_is_read_and_upgraded_to_v3():
     assert interface._decrypt(upgraded)["oauth_state"] == "state-value"
 
 
+
+
+def test_legacy_v2_session_is_read_and_upgraded_to_v3():
+    app, database, interface, clock = make_app()
+    client = https_client(app)
+    client.get("/set", base_url="https://localhost")
+    document = database.web_sessions.find_one({})
+    sid = cookie_value(client)
+
+    nonce = b"\\x02" * 12
+    plaintext = TaggedJSONSerializer().dumps({
+        "access_token": "private-access-token",
+        "oauth_state": "state-value",
+        "oauth_state_created_at": clock.value,
+        "oauth_code_verifier": "verifier-value",
+    }).encode("utf-8")
+    ciphertext = AESGCM(KEY_V1).encrypt(
+        nonce,
+        plaintext,
+        interface._aad(
+            document["session_hash"], document["key_version"],
+            document["created_at"], document["expires_at"], document["idle_expires_at"],
+        ),
+    )
+    database.web_sessions.update_one(
+        {"_id": document["_id"]},
+        {"$set": {"ciphertext": ciphertext, "nonce": nonce, "aad_version": 2}},
+    )
+
+    client.set_cookie(COOKIE, sid, domain="localhost")
+    response = client.get("/read", base_url="https://localhost")
+    assert response.status_code == 200
+    assert response.get_json()["access_token"] == "private-access-token"
+    upgraded = database.web_sessions.find_one({"_id": document["_id"]})
+    assert upgraded["aad_version"] == 3
+    assert interface._decrypt(upgraded)["oauth_state"] == "state-value"
+
 def test_key_rotation_reads_old_key_and_reencrypts_with_active_key():
     app, database, _old_interface, clock = make_app()
     old_client = https_client(app)
