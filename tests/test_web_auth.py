@@ -751,7 +751,7 @@ def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch, cap
 
     class OAuthClient:
         def post(self, url, **kwargs):
-            return Response(200, {"access_token": "must-not-be-saved", "expires_in": 3600})
+            return Response(200, {"access_token": "must-not-be-saved", "refresh_token": "valid-refresh-token", "expires_in": 3600})
 
         def get(self, url, **kwargs):
             return Response(200, {"id": "123456789012345678"})
@@ -767,7 +767,6 @@ def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch, cap
         sess["oauth_state_created_at"] = auth.time.time()
         sess["oauth_intent"] = "google_link"
         sess["link_discord_user_id"] = "123456789012345678"
-        sess["google_refresh_token"] = "valid-refresh-token"
         sess["pre_auth_data"] = "must-be-cleared"
 
     response = env.client.get(
