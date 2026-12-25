@@ -53,6 +53,8 @@ class AccountBotService:
         return True
 
     def api_record_audit(self, *args, **kwargs):
+        self.audit_records = getattr(self, "audit_records", [])
+        self.audit_records.append(args)
         return None
 
     def account_pending_google_discord_user_id(self, state):
@@ -299,6 +301,7 @@ def test_google_callback_verifies_claims_before_consuming_pending_link(monkeypat
     assert service.completed == (
         "pending-state", "https://accounts.google.com", "verified-google-subject"
     )
+    assert service.audit_records[-1][3] == "Google account linked"
 
 
 
@@ -521,6 +524,7 @@ def test_unlink_callback_removes_link_only_after_same_discord_identity_is_confir
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/account")
     assert service.unlinked == "123456789012345678"
+    assert service.audit_records[-1][3] == "Google account unlinked"
 
 
 

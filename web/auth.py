@@ -458,10 +458,20 @@ def dash_callback():
     if oauth_intent == "google_unlink":
         try:
             _session_backend_action("rotate_session")
-            get_bot_service().account_unlink_google_for_discord_user(user_id)
+            service = get_bot_service()
+            service.account_unlink_google_for_discord_user(user_id)
         except Exception:
             session.clear()
             return jsonify({"error": "Unable to unlink Google account safely"}), 503
+        try:
+            user_name = user_data.get("global_name") or user_data.get("username") or "Discord user"
+            service.api_record_audit(
+                "global", user_id, user_name, "Google account unlinked", "Account settings"
+            )
+        except Exception as exc:
+            current_app.logger.warning(
+                "Google account unlink audit failed (%s)", type(exc).__name__
+            )
         session["access_token"] = access_token
         session["token_expires_at"] = time.time() + min(expires_in, 60 * 60 * 24)
         session["dash_user"] = user_data
