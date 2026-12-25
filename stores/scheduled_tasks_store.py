@@ -20,9 +20,12 @@ def get_due_announcements(now):
 
 
 def mark_announcement_sent(announcement_id):
-    return col.scheduled.update_one(
-        {"_id": announcement_id}, {"$set": {"sent": True}},
+    """Mark a pending announcement sent once, after successful delivery."""
+    result = col.scheduled.update_one(
+        {"_id": announcement_id, "sent": False},
+        {"$set": {"sent": True}},
     )
+    return result.modified_count == 1
 
 
 def create_reminder(user_id, guild_id, text, due_at, created_at):
@@ -43,6 +46,9 @@ def get_due_reminders(now):
 
 
 def mark_reminder_sent(reminder_id):
-    return col.reminders.update_one(
-        {"_id": reminder_id}, {"$set": {"sent": True}},
+    """Mark a pending reminder sent once, after successful delivery."""
+    result = col.reminders.update_one(
+        {"_id": reminder_id, "sent": False},
+        {"$set": {"sent": True}},
     )
+    return result.modified_count == 1

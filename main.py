@@ -3208,11 +3208,15 @@ async def scheduled_announcements_loop():
             due = get_due_announcements(now)
             for doc in due:
                 channel = bot.get_channel(int(doc["channel_id"]))
-                if channel:
-                    try:
-                        await channel.send(doc["content"])
-                    except discord.HTTPException as e:
-                        print(f"[SCHEDULE] Failed to send scheduled announcement: ({type(e).__name__})", flush=True)
+                if channel is None:
+                    log_json("error", "scheduled_announcement_channel_unavailable", channel_id=doc["channel_id"])
+                    continue
+                try:
+                    await channel.send(doc["content"])
+                except discord.HTTPException as e:
+                    log_json("error", "scheduled_announcement_send_failed", channel_id=doc["channel_id"], error=type(e).__name__)
+                    continue
+                # Keep failed deliveries pending so the next polling cycle retries them.
                 mark_announcement_sent(doc["_id"])
         except Exception as e:
             print(f"[SCHEDULE] loop error: ({type(e).__name__})", flush=True)
@@ -3275,6 +3279,8 @@ async def reminders_loop():
                     await user.send(embed=embed)
                 except discord.HTTPException as e:
                     log_json("error", "remindme_dm_failed", user_id=doc["user_id"], error=type(e).__name__)
+                    continue
+                # A reminder is complete only after Discord accepts the DM.
                 mark_reminder_sent(doc["_id"])
         except Exception as e:
             log_json("error", "remindme_loop_error", error=type(e).__name__)
