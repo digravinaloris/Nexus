@@ -740,7 +740,7 @@ def test_discord_401_clears_session_even_if_backend_revoke_fails(env, monkeypatc
     assert "session store unavailable" not in caplog.text
 
 
-def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch):
+def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch, caplog):
     class Response:
         def __init__(self, status_code, payload):
             self.status_code = status_code
@@ -765,6 +765,7 @@ def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch):
         sess["oauth_state"] = "rotation-failure-state"
         sess["oauth_code_verifier"] = "A" * 43
         sess["oauth_state_created_at"] = auth.time.time()
+        sess["oauth_intent"] = "google_link"
         sess["pre_auth_data"] = "must-be-cleared"
 
     response = env.client.get(
@@ -777,6 +778,8 @@ def test_callback_fails_closed_when_session_rotation_fails(env, monkeypatch):
         assert not sess
         assert "access_token" not in sess
         assert "csrf_token" not in sess
+    assert "Google account-link session rotation unavailable (RuntimeError)" in caplog.text
+    assert "session store unavailable" not in caplog.text
 
 
 def test_callback_fails_closed_when_server_side_oauth_state_consumption_fails(env, monkeypatch, caplog):
