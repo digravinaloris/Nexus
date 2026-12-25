@@ -283,8 +283,9 @@ def _complete_google_login(state, code, service):
         service.api_record_audit(
             "global", discord_user_id, user_name, "Dashboard login", "Google OIDC"
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        # The Google login is already established; audit storage is secondary.
+        print(f"[AUTH] Google dashboard login audit failed ({type(exc).__name__})", flush=True)
     return redirect(url_for("dash_login"))
 
 
