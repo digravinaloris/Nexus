@@ -4464,6 +4464,16 @@ async def on_member_join(member):
     )
     if raid_assessment and not is_guild_locked(bot.locked_guilds, bot.guild_lock_state_ready, member.guild.id):
         bot.locked_guilds.add(member.guild.id)
+        try:
+            # Automatic raid locks must survive process restarts just like owner locks.
+            add_locked_guild_id(member.guild.id)
+        except Exception:
+            # Keep the in-memory lock active even if persistence is temporarily unavailable.
+            log_json(
+                "error",
+                "anti_raid_lock_persistence_failed",
+                guild_id=member.guild.id,
+            )
         signals = ", ".join(raid_assessment["signals"]) or "join-rate threshold"
         alert = discord.Embed(
             title="🚨 Raid Detected",
