@@ -1380,7 +1380,7 @@ class InProcessBotService(BotService):
                     print(f"[API] Failed to send unwarn log ({type(exc).__name__})", flush=True)
         return True, count
 
-    def api_accept_appeal(self, guild_id: str, user_id: str, sanction_type: str):
+    def api_accept_appeal(self, guild_id: str, user_id: str, sanction_type: str, case_id: int):
         bot = core.bot
         if bot is None or not bot.is_ready():
             return False, "Bot not ready"
@@ -1388,7 +1388,7 @@ class InProcessBotService(BotService):
         if guild is None:
             return False, "Guild not found"
         try:
-            result = run_coroutine(reverse_sanction(guild, sanction_type, user_id))
+            result = run_coroutine(reverse_sanction(guild, sanction_type, user_id, case_id))
         except Exception:
             return False, "Unable to resolve appeal"
         return True, result
