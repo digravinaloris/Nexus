@@ -2578,3 +2578,78 @@ def test_public_submit_appeal_rejects_invalid_input_before_store(monkeypatch, to
             token, text, datetime.datetime.now(datetime.timezone.utc)
         )
     assert calls == []
+
+
+
+@pytest.mark.parametrize(
+    "method_name,logger_name,args,expected_action",
+    [
+        ("api_unmute_member", "log_unmute", ("123", "10"), ("timeout", None)),
+        ("api_mute_member", "log_mute", ("123", "10", 30, "test reason"), ("timeout", "reason")),
+        ("api_ban_member", "log_ban", ("123", "10", "test reason"), ("ban", "test reason")),
+        ("api_kick_member", "log_kick", ("123", "10", "test reason"), ("kick", "test reason")),
+    ],
+)
+def test_api_moderation_action_succeeds_when_discord_log_fails(
+    monkeypatch, capsys, method_name, logger_name, args, expected_action
+):
+    import asyncio
+    import web.in_process_bot_service as service_module
+
+    class Member:
+        top_role = 2
+
+        def __init__(self):
+            self.calls = []
+
+        async def timeout(self, duration, reason=None):
+            self.calls.append(("timeout", duration, reason))
+
+        async def ban(self, reason=None):
+            self.calls.append(("ban", reason))
+
+        async def kick(self, reason=None):
+            self.calls.append(("kick", reason))
+
+    member = Member()
+    sanctions = []
+
+    class Guild:
+        me = type("BotMember", (), {"top_role": 5})()
+
+        def get_member(self, user_id):
+            return member if user_id == 10 else None
+
+    guild = Guild()
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_guild(self, guild_id):
+            return guild if guild_id == 123 else None
+
+    async def fail_discord_log(*_args):
+        raise RuntimeError("private Discord logging diagnostics")
+
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coro: asyncio.run(coro))
+    monkeypatch.setattr(service_module, logger_name, fail_discord_log)
+    monkeypatch.setattr(service_module, "log_sanction", lambda *entry: sanctions.append(entry))
+
+    result = getattr(InProcessBotService(), method_name)(*args)
+
+    assert result == (True, None)
+    if expected_action[0] == "timeout":
+        assert member.calls[0][0] == "timeout"
+        assert member.calls[0][1] is None if method_name == "api_unmute_member" else member.calls[0][1].total_seconds() == 1800
+    else:
+        assert member.calls == [expected_action]
+    if method_name == "api_unmute_member":
+        assert sanctions == []
+    else:
+        assert len(sanctions) == 1
+
+    output = capsys.readouterr().out
+    assert "Failed to send" in output
+    assert "private Discord logging diagnostics" not in output
