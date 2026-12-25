@@ -499,6 +499,44 @@ def test_google_login_button_is_shown_only_when_google_is_configured():
     assert b"Continue with Google" in response.data
 
 
+def test_unlink_callback_logs_backend_failure_without_exposing_details(monkeypatch, caplog):
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_CLIENT_ID": "discord-client",
+            "DISCORD_CLIENT_SECRET": "discord-secret",
+            "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
+            "DISCORD_HTTP_CLIENT": FakeDiscordHttp(),
+        },
+        bot_service=service,
+    )
+
+    def fail_unlink(discord_user_id):
+        raise RuntimeError("private account database diagnostics")
+
+    monkeypatch.setattr(service, "account_unlink_google_for_discord_user", fail_unlink)
+    client = app.test_client()
+    with client.session_transaction() as state:
+        state["oauth_state"] = "discord-unlink-failure-state"
+        state["oauth_state_created_at"] = time.time()
+        state["oauth_code_verifier"] = secrets.token_urlsafe(64)
+        state["oauth_intent"] = "google_unlink"
+        state["link_discord_user_id"] = "123456789012345678"
+
+    response = client.get(
+        "/callback?state=discord-unlink-failure-state&code=discord-code"
+    )
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Unable to unlink Google account safely"}
+    with client.session_transaction() as state:
+        assert not state
+    assert "Google account unlink unavailable (RuntimeError)" in caplog.text
+    assert "private account database diagnostics" not in caplog.text
+
+
 def test_unlink_callback_removes_link_only_after_same_discord_identity_is_confirmed():
     service = AccountBotService()
     app = create_web_app(
