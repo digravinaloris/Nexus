@@ -1613,6 +1613,51 @@ def test_api_warn_member_succeeds_when_sanction_history_fails(monkeypatch, capsy
     assert "private sanction database diagnostics" not in output
 
 
+def test_api_warn_member_succeeds_and_sanitizes_discord_log_failure(monkeypatch, capsys):
+    import asyncio
+    import web.in_process_bot_service as service_module
+
+    class Member:
+        pass
+
+    member = Member()
+
+    class Guild:
+        def get_member(self, user_id):
+            return member if user_id == 10 else None
+
+    guild = Guild()
+
+    class ReadyBot:
+        def is_ready(self):
+            return True
+
+        def get_guild(self, guild_id):
+            return guild if guild_id == 123 else None
+
+    warnings = []
+
+    async def fail_discord_log(*_args):
+        raise RuntimeError("private Discord logging transport diagnostics")
+
+    monkeypatch.setattr(core, "bot", ReadyBot())
+    monkeypatch.setattr(service_module, "get_warns", lambda *_args: 3)
+    monkeypatch.setattr(
+        service_module, "set_warns",
+        lambda gid, uid, count: warnings.append((gid, uid, count)),
+    )
+    monkeypatch.setattr(service_module, "log_sanction", lambda *_args: None)
+    monkeypatch.setattr(service_module, "run_coroutine", lambda coro: asyncio.run(coro))
+    monkeypatch.setattr(service_module, "log_warn", fail_discord_log)
+
+    assert InProcessBotService().api_warn_member("123", "10", "spam") == (True, 4)
+    assert warnings == [("123", "10", 4)]
+    output = capsys.readouterr().out
+    assert "Failed to send warn log" in output
+    assert "RuntimeError" in output
+    assert "private Discord logging transport diagnostics" not in output
+
+
 def test_api_warn_member_handles_missing_member_and_guild(monkeypatch):
     class Guild:
         def get_member(self, uid):

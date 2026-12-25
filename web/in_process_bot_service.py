@@ -1356,8 +1356,9 @@ class InProcessBotService(BotService):
             print(f"[API] Failed to persist warn sanction ({type(exc).__name__})", flush=True)
         try:
             run_coroutine(log_warn(guild, member, reason, count))
-        except Exception:
-            pass  # The warning is already recorded; Discord logging is secondary.
+        except Exception as exc:
+            # The warning is already recorded; Discord logging is secondary.
+            print(f"[API] Failed to send warn log ({type(exc).__name__})", flush=True)
         return True, count
 
     def api_unwarn_member(self, guild_id: str, user_id: str):
