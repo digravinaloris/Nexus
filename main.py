@@ -3619,6 +3619,8 @@ class ApplicationModal(discord.ui.Modal):
         self.add_item(self.question3)
 
     async def on_submit(self, interaction: discord.Interaction):
+        if not await check_guild_command_lock(interaction):
+            return
         await interaction.response.send_message(
             "✅ Your application has been submitted! You'll be notified of the decision.", ephemeral=True
         )
