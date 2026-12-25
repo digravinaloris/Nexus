@@ -690,3 +690,48 @@ def test_google_login_callback_sanitizes_pending_state_read_failures(monkeypatch
     assert "Google sign-in state unavailable (RuntimeError)" in caplog.text
     assert "private pending-login database details" not in caplog.text
 
+def test_google_login_callback_sanitizes_identity_resolution_failures(monkeypatch, caplog):
+    from web import account
+
+    service = AccountBotService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "DISCORD_CLIENT_ID": "discord-client",
+            "DISCORD_CLIENT_SECRET": "discord-secret",
+            "DISCORD_REDIRECT_URI": "https://nexus.example/callback",
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
+        },
+        bot_service=service,
+    )
+    monkeypatch.setattr(
+        account,
+        "verify_google_id_token",
+        lambda token, **kwargs: {
+            "issuer": "https://accounts.google.com",
+            "subject": "verified-google-subject",
+        },
+    )
+
+    def fail_identity_resolution(*_args, **_kwargs):
+        raise RuntimeError("private Google identity database diagnostics")
+
+    monkeypatch.setattr(
+        service, "account_resolve_google_identity", fail_identity_resolution
+    )
+    client = app.test_client()
+    start = client.get("/login/google")
+    assert start.status_code == 302
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+    response = client.get(
+        "/account/google/callback?state=" + state + "&code=google-code"
+    )
+    assert response.status_code == 503
+    assert b"temporarily unavailable" in response.data
+    assert "Google sign-in identity resolution unavailable (RuntimeError)" in caplog.text
+    assert "private Google identity database diagnostics" not in caplog.text
