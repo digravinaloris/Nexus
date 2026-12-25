@@ -76,6 +76,18 @@ def test_find_active_checks_idle_and_absolute_expiration():
     assert store.find_active("a" * 64, now=5000) is None
 
 
+
+
+def test_find_active_never_treats_a_missing_revocation_field_as_active():
+    database = mongomock.MongoClient().db
+    store = MongoSessionStore(db_getter=lambda: database)
+    store.ensure_indexes()
+    document = _document()
+    del document["revoked_at"]
+    database.web_sessions.insert_one(document)
+
+    assert store.find_active("a" * 64, now=1000) is None
+
 def test_compare_and_swap_updates_only_expected_live_revision():
     database = mongomock.MongoClient().db
     store = MongoSessionStore(db_getter=lambda: database)
