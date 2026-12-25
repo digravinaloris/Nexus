@@ -735,3 +735,43 @@ def test_google_login_callback_sanitizes_identity_resolution_failures(monkeypatc
     assert b"temporarily unavailable" in response.data
     assert "Google sign-in identity resolution unavailable (RuntimeError)" in caplog.text
     assert "private Google identity database diagnostics" not in caplog.text
+
+
+def test_google_link_callback_sanitizes_completion_failures(monkeypatch, caplog):
+    from web import account
+
+    class UnavailableCompletionService(AccountBotService):
+        def account_complete_pending_google_link(self, state, issuer, subject):
+            raise RuntimeError("private Google link completion database details")
+
+    service = UnavailableCompletionService()
+    app = create_web_app(
+        config={
+            "SECRET_KEY": "test-secret",
+            "SESSION_COOKIE_SECURE": False,
+            "GOOGLE_CLIENT_ID": "google-client",
+            "GOOGLE_CLIENT_SECRET": "google-secret",
+            "GOOGLE_REDIRECT_URI": "https://nexus.example/account/google/callback",
+            "DISCORD_HTTP_CLIENT": FakeGoogleHttp(),
+        },
+        bot_service=service,
+    )
+    monkeypatch.setattr(
+        account,
+        "verify_google_id_token",
+        lambda token, **kwargs: {
+            "issuer": "https://accounts.google.com",
+            "subject": "verified-google-subject",
+        },
+    )
+    client = app.test_client()
+    authenticate(client)
+    response = client.get(
+        "/account/google/callback?state=pending-state&code=google-code"
+    )
+
+    assert response.status_code == 503
+    assert b"temporarily unavailable" in response.data
+    assert "Google account-link completion unavailable (RuntimeError)" in caplog.text
+    assert "private Google link completion database details" not in response.data.decode()
+    assert "private Google link completion database details" not in caplog.text
