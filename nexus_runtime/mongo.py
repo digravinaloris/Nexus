@@ -75,7 +75,7 @@ def initialize_mongo(client_factory, mongo_uri, bot):
     faq_groups = faq.aggregate([
         {"$match": {"guild_id": {"$type": "string"}}},
         {"$sort": {"_id": 1}},
-        {"$group": {"_id": "$guild_id", "documents": {"$push": "$ROOT"}}},
+        {"$group": {"_id": "$guild_id", "documents": {"$push": "$$ROOT"}}},
         {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
     ])
     for group in faq_groups:
