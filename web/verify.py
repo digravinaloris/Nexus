@@ -54,8 +54,13 @@ def _form(doc, status=200, error=None, service=None):
     )
 
 
-def _service_unavailable():
-    current_app.logger.warning("Public verification service unavailable")
+def _service_unavailable(exc=None):
+    if exc is None:
+        current_app.logger.warning("Public verification service unavailable")
+    else:
+        current_app.logger.warning(
+            "Public verification service unavailable (%s)", type(exc).__name__
+        )
     return _message(
         "Verification unavailable",
         "The verification service is temporarily unavailable. Please try again.",
@@ -74,8 +79,8 @@ def verify_page(token):
             return _message("Link expired", "This verification link is invalid, expired or already used. "
                                             "Go back to Discord and click the Verify button again.", 410)
         return _form(doc, service=service)
-    except Exception:
-        return _service_unavailable()
+    except Exception as exc:
+        return _service_unavailable(exc)
 
 
 @routes.route("/verify/<token>", methods=["POST"])
