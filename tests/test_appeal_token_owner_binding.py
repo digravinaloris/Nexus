@@ -41,5 +41,5 @@ def test_appeal_store_update_is_scoped_to_sanctioned_user():
         if isinstance(node, ast.FunctionDef) and node.name == "submit_ban_appeal"
     )
     source = ast.unparse(function)
-    assert "user_id" in source
-    assert "status" in source
+    assert "query['user_id'] = str(user_id)" in source
+    assert "query = {'token': token, 'status': 'pending'}" in source
