@@ -494,7 +494,11 @@ def dash_callback():
     if oauth_intent == "google_link":
         try:
             _session_backend_action("rotate_session")
-        except Exception:
+        except Exception as exc:
+            current_app.logger.warning(
+                "Google account-link session rotation unavailable (%s)",
+                type(exc).__name__,
+            )
             session.clear()
             return jsonify({"error": "OAuth session storage unavailable"}), 503
         session["access_token"] = access_token
