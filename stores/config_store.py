@@ -148,15 +148,16 @@ def get_locked_guild_ids():
 
     locked = set()
     for value in values:
+        # Keep legacy behavior for individual malformed entries: ignore them,
+        # but never discard valid locks from the same snapshot.
         if isinstance(value, bool):
-            raise ValueError("persisted guild lock ID must be a positive integer")
+            continue
         try:
             guild_id = int(value)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("persisted guild lock ID is invalid") from exc
-        if guild_id <= 0:
-            raise ValueError("persisted guild lock ID must be positive")
-        locked.add(guild_id)
+        except (TypeError, ValueError):
+            continue
+        if guild_id > 0:
+            locked.add(guild_id)
     return locked
 
 
