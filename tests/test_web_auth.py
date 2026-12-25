@@ -916,3 +916,46 @@ def test_authenticated_login_page_survives_and_sanitizes_login_history_failure(e
     assert "No recent sign-in history is available yet." in body
     assert "Dashboard login history unavailable (RuntimeError)" in caplog.text
     assert "private audit database connection details" not in caplog.text
+
+
+def test_discord_callback_rotation_failure_is_logged_safely(env, monkeypatch, caplog):
+    class Response:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    class OAuthClient:
+        def post(self, url, **kwargs):
+            return Response(200, {"access_token": "must-not-be-saved", "expires_in": 3600})
+
+        def get(self, url, **kwargs):
+            return Response(200, {"id": "123456789012345678"})
+
+    def fail_rotation(_session):
+        raise RuntimeError("private session backend diagnostics")
+
+    monkeypatch.setitem(env.nexus.api.config, "DISCORD_HTTP_CLIENT", OAuthClient())
+    monkeypatch.setattr(
+        env.nexus.api.session_interface, "rotate_session", fail_rotation, raising=False
+    )
+    with env.client.session_transaction() as sess:
+        sess["oauth_state"] = "discord-rotation-failure-state"
+        sess["oauth_code_verifier"] = "A" * 43
+        sess["oauth_state_created_at"] = auth.time.time()
+        sess["pre_auth_data"] = "must-be-cleared"
+
+    response = env.client.get(
+        "/callback?code=authorization-code&state=discord-rotation-failure-state"
+    )
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "OAuth session storage unavailable"}
+    with env.client.session_transaction() as sess:
+        assert not sess
+        assert "access_token" not in sess
+        assert "csrf_token" not in sess
+    assert "Discord OAuth session rotation unavailable (RuntimeError)" in caplog.text
+    assert "private session backend diagnostics" not in caplog.text
