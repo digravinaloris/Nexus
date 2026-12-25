@@ -254,3 +254,18 @@ This section supersedes the older PR #761 and PR #769 checkpoint summaries above
 - Production readiness is still unproven: complete route/template/static-asset parity, deployment configuration, monitoring, backups, rollback, session-key provisioning, and operational validation remain outstanding.
 
 The latest verified `main` commit at this checkpoint is `2d30c977e4e62249f14b7e52c2ff7803c24bc9ac` (PR #789). PRs #785–#789 were merged only after their required checks passed. No Cloudflare deployment, resource creation, secret provisioning, DNS change, OAuth redirect change, or production traffic cutover was performed.
+
+
+## Current-state checkpoint (2026-12-25 — after PRs #862–#864)
+
+This checkpoint supersedes the older "latest main" statements above. Earlier sections remain as dated historical audit evidence.
+
+- PR #862 removed the cancelled Nexus Utils companion service, its Render blueprint, and its optional ticket-transcript upload integration. The bot's existing Render service and direct Discord transcript delivery were preserved; no hosting migration or deployment was performed.
+- PR #863 removed the remaining current-runtime Nexus Utils reference from `docs/PROJECT_STRUCTURE.md`.
+- PR #864 corrected `SECURITY.md` to distinguish the default Flask signed-cookie session from the implemented, opt-in MongoDB session backend. The backend supports opaque browser identifiers, hashed lookup keys, AES-GCM-encrypted server-side payloads, OAuth-state consumption, session rotation/revocation, expiry, and fail-closed storage errors. It is not enabled by default.
+- The normal Render runtime still uses the in-process BotService adapter. The isolated Cloudflare Worker Fetch client is not wired into the production app.
+- The default Flask cookie session remains a confidentiality limitation: the Discord access token is readable by anyone who obtains that signed cookie. Cookie flags provide transport/browser protections, not encryption.
+- The MongoDB session backend must pass real staging validation—including Discord login/callback, Google account linking, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback—before production activation or use as a Cloudflare migration foundation. Follow `docs/MONGODB_SESSION_BACKEND.md`; do not provision keys in the repository or chat.
+- Full Worker route/template/static-asset parity and production operational readiness remain unproven. Keep the Worker isolated and default-deny. No Cloudflare resource creation, secret provisioning, DNS change, deployment, OAuth redirect change, or production traffic cutover has occurred.
+
+The verified `main` commit at this checkpoint is `a2572a15e55ed34753cea4b490cf07de7d15da2b` (PR #864). PR #862, #863, and #864 were merged only after their required checks passed. There were no open pull requests immediately after this checkpoint.
