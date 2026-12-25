@@ -96,6 +96,7 @@ def test_cookie_is_opaque_and_payload_is_encrypted():
     assert b"state-value" not in document["ciphertext"]
     assert len(document["nonce"]) == 12
     assert document["key_version"] == 1
+    assert document["aad_version"] == 2
 
     set_cookie = response.headers.get("Set-Cookie", "")
     assert "Secure" in set_cookie
@@ -129,7 +130,15 @@ def test_invalid_cookie_is_cleared_without_creating_an_empty_record():
     assert "Max-Age=0" in response.headers.get("Set-Cookie", "")
 
 
-def test_authenticated_ciphertext_is_bound_to_expiry_metadata():
+@pytest.mark.parametrize(
+    "field, mutate",
+    [
+        ("created_at", lambda value: value - 1),
+        ("expires_at", lambda value: value + 1),
+        ("idle_expires_at", lambda value: value + 1),
+    ],
+)
+def test_authenticated_ciphertext_is_bound_to_all_lifecycle_metadata(field, mutate):
     app, database, _interface, _clock = make_app()
     client = https_client(app)
     client.get("/set", base_url="https://localhost")
@@ -137,7 +146,7 @@ def test_authenticated_ciphertext_is_bound_to_expiry_metadata():
     document = database.web_sessions.find_one({})
     database.web_sessions.update_one(
         {"_id": document["_id"]},
-        {"$set": {"expires_at": document["expires_at"] + 1}},
+        {"$set": {field: mutate(document[field])}},
     )
 
     response = client.get("/read", base_url="https://localhost")
