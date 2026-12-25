@@ -752,10 +752,10 @@ def test_latest_sanction_case_is_scoped_to_user_and_sanction_types(mongo_db):
 def test_stale_ban_appeal_does_not_unban_a_newer_ban(monkeypatch):
     import asyncio
     from types import SimpleNamespace
-    from unittest.mock import AsyncMock
+    from unittest.mock import AsyncMock, Mock
     from services import moderation_actions
 
-    lookup = AsyncMock(return_value={"case_id": 22})
+    lookup = Mock(return_value={"case_id": 22})
     monkeypatch.setattr(moderation_actions, "get_latest_sanction_case", lookup)
     guild = SimpleNamespace(id=123, unban=AsyncMock())
 
@@ -764,7 +764,7 @@ def test_stale_ban_appeal_does_not_unban_a_newer_ban(monkeypatch):
     )
 
     assert "no automatic change" in result
-    lookup.assert_awaited_once_with(123, "456", ("ban", "tempban", "softban"))
+    lookup.assert_called_once_with(123, "456", ("ban", "tempban", "softban"))
     guild.unban.assert_not_awaited()
 
 
