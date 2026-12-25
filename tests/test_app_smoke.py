@@ -204,7 +204,7 @@ def test_extracted_helpers_are_reexported_by_main(nexus):
     for mod, names in {
         config_store: ["get_config", "update_config", "add_command_role", "remove_command_role",
                        "set_command_template", "get_global_lock", "set_global_lock"],
-        sanctions_store: ["get_warns", "set_warns", "mark_channel_locked", "mark_channel_unlocked",
+        sanctions_store: ["get_warns", "set_warns", "increment_warns", "decrement_warns", "mark_channel_locked", "mark_channel_unlocked",
                           "get_locked_channels", "get_next_case_id", "log_sanction", "get_case",
                           "create_sanction_appeal", "get_ban_appeal", "get_ban_appeal_by_case",
                           "get_sanction_stats"],
