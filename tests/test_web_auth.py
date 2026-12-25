@@ -959,3 +959,65 @@ def test_discord_callback_rotation_failure_is_logged_safely(env, monkeypatch, ca
         assert "csrf_token" not in sess
     assert "Discord OAuth session rotation unavailable (RuntimeError)" in caplog.text
     assert "private session backend diagnostics" not in caplog.text
+
+
+def test_google_account_link_start_failure_is_logged_safely(env, monkeypatch, caplog):
+    import web.account as account
+
+    class Response:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    class OAuthClient:
+        def post(self, url, **kwargs):
+            return Response(200, {
+                "access_token": "discord-access",
+                "refresh_token": "valid-refresh-token",
+                "expires_in": 3600,
+            })
+
+        def get(self, url, **kwargs):
+            return Response(200, {
+                "id": "123456789012345678",
+                "username": "nexus-user",
+            })
+
+    class BrokenAccountService:
+        def account_create_pending_google_link(self, *_args, **_kwargs):
+            raise RuntimeError("private Google link database diagnostics")
+
+    monkeypatch.setitem(env.nexus.api.config, "DISCORD_HTTP_CLIENT", OAuthClient())
+    monkeypatch.setitem(env.nexus.api.config, "GOOGLE_CLIENT_ID", "google-client")
+    monkeypatch.setitem(env.nexus.api.config, "GOOGLE_CLIENT_SECRET", "google-secret")
+    monkeypatch.setitem(
+        env.nexus.api.config, "GOOGLE_REDIRECT_URI", "https://nexus.example/google/callback"
+    )
+    monkeypatch.setitem(
+        env.nexus.api.config, "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY", "test-encryption-key"
+    )
+    monkeypatch.setattr(account, "get_bot_service", lambda: BrokenAccountService())
+
+    with env.client.session_transaction() as sess:
+        sess["oauth_state"] = "google-start-failure-state"
+        sess["oauth_code_verifier"] = "A" * 43
+        sess["oauth_state_created_at"] = auth.time.time()
+        sess["oauth_intent"] = "google_link"
+        sess["link_discord_user_id"] = "123456789012345678"
+        sess["pre_auth_data"] = "must-be-cleared"
+
+    response = env.client.get(
+        "/callback?code=authorization-code&state=google-start-failure-state"
+    )
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "Unable to start Google account linking"}
+    with env.client.session_transaction() as sess:
+        assert not sess
+        assert "access_token" not in sess
+        assert "csrf_token" not in sess
+    assert "Google account-link authorization start unavailable (RuntimeError)" in caplog.text
+    assert "private Google link database diagnostics" not in caplog.text
