@@ -1,7 +1,5 @@
 """Regression tests for concurrent first-use case counter upserts."""
 
-from types import SimpleNamespace
-
 import mongomock
 import pytest
 from pymongo import ReturnDocument
