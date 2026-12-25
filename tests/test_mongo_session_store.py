@@ -147,7 +147,7 @@ def test_compare_and_swap_cannot_change_absolute_expiry_or_ttl_purge_date_or_wri
         {"ciphertext": b"short"},
         {"nonce": b"short"},
         {"key_version": True},
-        {"aad_version": 3},
+        {"aad_version": 4},
         {"idle_expires_at": True},
     )
     for updates in invalid_updates:
