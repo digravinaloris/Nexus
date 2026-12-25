@@ -1591,3 +1591,46 @@ def test_permission_template_keeps_changes_when_audit_recording_fails(dash, monk
     messages = [message for _, message in flashes(dash.client)]
     assert any("audit log is temporarily unavailable" in message for message in messages)
     assert all("private audit transport details" not in message for message in messages)
+
+@pytest.mark.parametrize(
+    ("action", "failing_operation"),
+    [
+        ("accept", "dashboard_record_audit"),
+        ("accept", "api_notify_appeal_result"),
+        ("deny", "dashboard_record_audit"),
+        ("deny", "api_notify_appeal_result"),
+    ],
+)
+def test_dashboard_appeal_decision_survives_followup_outage(
+    dash, monkeypatch, caplog, action, failing_operation
+):
+    import web.dashboard as dashboard_module
+
+    token = f"followup-{action}-{failing_operation}"
+    _submitted(dash, token, case_id=17)
+
+    real_service = dashboard_module.get_bot_service()
+
+    class FollowupUnavailableService:
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+        def __getattribute__(self, name):
+            if name in {"dashboard_record_audit", "api_notify_appeal_result"}:
+                if name == failing_operation:
+                    def fail(*_args, **_kwargs):
+                        raise RuntimeError("private appeal follow-up transport details")
+                    return fail
+            return object.__getattribute__(self, name)
+
+    monkeypatch.setattr(
+        dashboard_module, "get_bot_service", lambda: FollowupUnavailableService()
+    )
+
+    response = dash.client.post(dash.url(f"/appeals/17/{action}"))
+
+    expected_status = "accepted" if action == "accept" else "denied"
+    assert response.status_code == 302
+    assert dash.col.ban_appeals.find_one({"token": token})["status"] == expected_status
+    assert "private appeal follow-up transport details" not in caplog.text
+    assert "Dashboard" in caplog.text
