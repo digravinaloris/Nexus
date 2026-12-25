@@ -55,6 +55,16 @@ def test_indexes_enforce_unique_hash_and_ttl_cleanup():
     assert indexes["ttl_web_session_purge"]["expireAfterSeconds"] == 0
 
 
+def test_insert_rejects_ttl_purge_before_absolute_expiry():
+    database = mongomock.MongoClient().db
+    store = MongoSessionStore(db_getter=lambda: database)
+    document = _document()
+    document["purge_at"] = datetime.fromtimestamp(2000, tz=timezone.utc)
+
+    with pytest.raises(ValueError, match="purge_at cannot precede"):
+        store.insert(document)
+
+
 def test_find_active_checks_idle_and_absolute_expiration():
     database = mongomock.MongoClient().db
     store = MongoSessionStore(db_getter=lambda: database)
@@ -113,7 +123,7 @@ def test_compare_and_swap_rejects_identity_and_unknown_field_changes():
             )
 
 
-def test_compare_and_swap_cannot_change_absolute_expiry_or_write_invalid_metadata():
+def test_compare_and_swap_cannot_change_absolute_expiry_or_ttl_purge_date_or_write_invalid_metadata():
     database = mongomock.MongoClient().db
     store = MongoSessionStore(db_getter=lambda: database)
     store.ensure_indexes()
@@ -121,6 +131,7 @@ def test_compare_and_swap_cannot_change_absolute_expiry_or_write_invalid_metadat
 
     invalid_updates = (
         {"expires_at": 2000},
+        {"purge_at": datetime(2100, 1, 1, tzinfo=timezone.utc)},
         {"ciphertext": b"short"},
         {"nonce": b"short"},
         {"key_version": True},
