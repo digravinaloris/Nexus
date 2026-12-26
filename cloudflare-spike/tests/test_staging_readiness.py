@@ -1,0 +1,82 @@
+"""Tests for the read-only Cloudflare staging preflight."""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from check_staging_readiness import REQUIRED_SETTINGS, check_staging_readiness
+
+
+class StagingReadinessTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        (self.root / "migrations").mkdir()
+        (self.root / "public").mkdir()
+        self.config = self.root / "wrangler.flask.jsonc"
+        self.config.write_text(json.dumps({
+            "main": "src/flask_app_worker.py",
+            "compatibility_flags": ["python_workers"],
+            "assets": {"directory": "./public", "binding": "ASSETS"},
+            "d1_databases": [{
+                "binding": "DB",
+                "database_id": "12345678-1234-1234-1234-123456789abc",
+                "migrations_dir": "./migrations",
+            }],
+        }), encoding="utf-8")
+        self.environ = {name: "configured" for name in REQUIRED_SETTINGS}
+        self.environ.update({
+            "NEXUS_SESSION_ACTIVE_KEY_VERSION": "2",
+            "NEXUS_REQUIRE_SERVER_SIDE_SESSIONS": "true",
+            "NEXUS_SESSION_ENCRYPTION_KEY_V1": "a" * 64,
+            "NEXUS_SESSION_ENCRYPTION_KEY_V2": "b" * 64,
+            "NEXUS_BOT_SERVICE_HMAC_SECRET": "c" * 64,
+            "DISCORD_REDIRECT_URI": "https://staging.example.test/callback",
+            "PUBLIC_BASE_URL": "https://staging.example.test",
+            "NEXUS_BOT_SERVICE_URL": "https://bot-staging.example.test",
+        })
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def test_valid_isolated_staging_configuration_passes(self):
+        self.assertEqual(check_staging_readiness(self.config, self.environ), [])
+
+    def test_placeholder_d1_id_fails_closed(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["d1_databases"][0]["database_id"] = "00000000-0000-0000-0000-000000000000"
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertTrue(any("placeholder D1" in error for error in errors))
+
+    def test_missing_secret_is_reported_by_name_only(self):
+        self.environ["DISCORD_CLIENT_SECRET"] = ""
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("Required staging setting is missing: DISCORD_CLIENT_SECRET.", errors)
+        self.assertFalse(any("configured" in error for error in errors))
+
+    def test_non_https_endpoints_fail_closed(self):
+        self.environ["NEXUS_BOT_SERVICE_URL"] = "http://bot.internal"
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertTrue(any("NEXUS_BOT_SERVICE_URL must be an HTTPS URL" in error for error in errors))
+
+    def test_malformed_encryption_key_fails_closed(self):
+        self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V2"] = "not-a-key"
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertTrue(any("NEXUS_SESSION_ENCRYPTION_KEY_V2 must be exactly" in error for error in errors))
+
+    def test_native_worker_entrypoint_is_not_accepted_as_flask_staging(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["main"] = "src/worker.py"
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertTrue(any("src/flask_app_worker.py" in error for error in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
