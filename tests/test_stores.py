@@ -807,3 +807,53 @@ def test_matching_ban_appeal_reverses_only_its_current_case(monkeypatch):
     assert result == "user unbanned"
     guild.unban.assert_awaited_once()
 
+
+
+
+def test_matching_ban_appeal_treats_only_not_found_as_already_unbanned(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    import discord
+    from services import moderation_actions
+
+    monkeypatch.setattr(
+        moderation_actions,
+        "get_latest_sanction_case",
+        lambda guild_id, user_id, sanction_types: {"case_id": 18},
+    )
+    response = SimpleNamespace(status=404, reason="Not Found")
+    guild = SimpleNamespace(
+        id=123,
+        unban=AsyncMock(side_effect=discord.NotFound(response, "Unknown Ban")),
+    )
+
+    result = asyncio.run(
+        moderation_actions.reverse_sanction(guild, "ban", "456", 18)
+    )
+
+    assert result == "user was already not banned"
+
+
+def test_matching_ban_appeal_propagates_forbidden_unban_error(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    import discord
+    from services import moderation_actions
+
+    monkeypatch.setattr(
+        moderation_actions,
+        "get_latest_sanction_case",
+        lambda guild_id, user_id, sanction_types: {"case_id": 18},
+    )
+    response = SimpleNamespace(status=403, reason="Forbidden")
+    guild = SimpleNamespace(
+        id=123,
+        unban=AsyncMock(side_effect=discord.Forbidden(response, "Missing Permissions")),
+    )
+
+    with pytest.raises(discord.Forbidden):
+        asyncio.run(
+            moderation_actions.reverse_sanction(guild, "ban", "456", 18)
+        )
