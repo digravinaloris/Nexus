@@ -286,6 +286,20 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_audit_log_guild_recent",
     )
 
+    # Guild departure cleanup deletes by guild_id; these collections have
+    # other leading query indexes, so add a dedicated cleanup lookup index.
+    for collection_name in (
+        "role_menus",
+        "scheduled_announcements",
+        "quarantine",
+        "reminders",
+        "verification_challenges",
+    ):
+        database[collection_name].create_index(
+            [("guild_id", 1)],
+            name=f"idx_{collection_name}_guild_cleanup",
+        )
+
     # Support the moderation history, case browser, and active-tempban queries.
     sanctions = database["sanctions"]
     sanctions.create_index(
