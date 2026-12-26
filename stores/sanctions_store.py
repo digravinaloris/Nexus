@@ -242,12 +242,20 @@ def get_sanction_stats(guild_id, days=30):
     since = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
     counts = {}
     try:
-        for doc in col.sanctions.find({"guild_id": str(guild_id), "timestamp": {"$gte": since}}):
-            ts = doc["timestamp"]
-            if ts.tzinfo is None:
-                ts = ts.replace(tzinfo=datetime.timezone.utc)
-            key = ts.strftime("%Y-%m-%d")
-            counts[key] = counts.get(key, 0) + 1
+        pipeline = [
+            {"$match": {"guild_id": str(guild_id), "timestamp": {"$gte": since}}},
+            {"$group": {
+                "_id": {
+                    "$dateToString": {
+                        "format": "%Y-%m-%d",
+                        "date": "$timestamp",
+                        "timezone": "UTC",
+                    }
+                },
+                "count": {"$sum": 1},
+            }},
+        ]
+        counts = {doc["_id"]: doc["count"] for doc in col.sanctions.aggregate(pipeline)}
     except Exception as e:
         print(f"[STATS] Failed to aggregate sanctions ({type(e).__name__})", flush=True)
         return []
