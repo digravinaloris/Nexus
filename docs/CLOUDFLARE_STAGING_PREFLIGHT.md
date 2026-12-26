@@ -57,3 +57,19 @@ Remote staging validation remains a separate, manually approved step.
   live guild data in staging.
 - Keep the Worker route gate default-deny. Do not enable dashboard, moderation,
   verification, appeal, or webhook routes as part of staging setup.
+
+
+## Observed resource state (2026-12-26)
+
+The isolated Cloudflare staging D1 database has been created as `nexus-staging`
+in the EU jurisdiction. It is intentionally still empty: no migration has been
+applied and no table has been created. The staging Worker has not been deployed,
+and its secrets, Discord OAuth staging callback, and dedicated HTTPS BotService
+endpoint have not been configured.
+
+The D1 schema hardening in PR #947 is merged into `main`; it changes the local
+migration file and its tests only. It has not been applied to the Cloudflare D1
+database. Before continuing, use a separately reviewed staging Wrangler config
+that targets only `nexus-staging`, then obtain explicit approval for each
+state-changing staging action. Production DNS, OAuth callbacks, website traffic,
+and Render hosting remain out of scope.
