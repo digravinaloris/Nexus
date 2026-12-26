@@ -197,6 +197,40 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="uniq_reaction_role_mapping",
     )
 
+    # Collapse legacy duplicate sticky-message records before enforcing one
+    # configuration per channel. Keep the oldest document ID, but take the
+    # current content and repost metadata from the newest legacy record.
+    sticky_messages = database["sticky_messages"]
+    sticky_groups = {}
+    for document in sticky_messages.find({
+        "channel_id": {"$type": "string"},
+    }).sort("_id", 1):
+        sticky_groups.setdefault(document["channel_id"], []).append(document)
+
+    for documents in sticky_groups.values():
+        if len(documents) < 2:
+            continue
+        primary = documents[0]
+        latest = documents[-1]
+        merged = {
+            key: latest[key]
+            for key in ("guild_id", "content", "last_message_id", "last_reposted_at")
+            if key in latest
+        }
+        sticky_messages.update_one({"_id": primary["_id"]}, {"$set": merged})
+        sticky_messages.delete_many({
+            "_id": {"$in": [document["_id"] for document in documents[1:]]}
+        })
+
+    # Sticky-message helpers address records by channel ID. The partial index
+    # protects valid writes while leaving malformed legacy rows untouched.
+    sticky_messages.create_index(
+        [("channel_id", 1)],
+        unique=True,
+        partialFilterExpression={"channel_id": {"$type": "string"}},
+        name="uniq_sticky_message_per_channel",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(
