@@ -159,7 +159,7 @@ from stores.killswitch_store import create_killswitch_token
 from stores.notes_store import add_member_note, get_member_notes
 from stores.quarantine_store import (
     create_quarantine_entry,
-    get_pending_quarantine_reviews,
+    iter_pending_quarantine_reviews,
     mark_quarantine_reminded,
 )
 from stores.reaction_roles_store import (
@@ -3331,7 +3331,7 @@ async def quarantine_review_loop():
     while not bot.is_closed():
         try:
             now = datetime.datetime.now(datetime.timezone.utc)
-            pending = get_pending_quarantine_reviews()
+            pending = iter_pending_quarantine_reviews()
             for doc in pending:
                 guild = bot.get_guild(int(doc["guild_id"]))
                 if not guild:
