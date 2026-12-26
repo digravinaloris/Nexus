@@ -34,6 +34,15 @@ HEX_KEY_SETTINGS = (
     "NEXUS_BOT_SERVICE_HMAC_SECRET",
 )
 
+# These values serve different trust boundaries and must never be reused.
+SECRET_SETTINGS = (
+    "FLASK_SECRET_KEY",
+    "DISCORD_CLIENT_SECRET",
+    "NEXUS_SESSION_ENCRYPTION_KEY_V1",
+    "NEXUS_SESSION_ENCRYPTION_KEY_V2",
+    "NEXUS_BOT_SERVICE_HMAC_SECRET",
+)
+
 
 def _https_url(value: str) -> bool:
     parsed = urlparse(value)
@@ -88,6 +97,19 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         value = environ.get(name, "")
         if value and not re.fullmatch(r"[0-9a-fA-F]{64}", value):
             errors.append(f"{name} must be exactly 32 bytes encoded as 64 hexadecimal characters.")
+
+    values_to_names: dict[str, list[str]] = {}
+    for name in SECRET_SETTINGS:
+        value = environ.get(name, "").strip()
+        if value:
+            values_to_names.setdefault(value, []).append(name)
+    for names in values_to_names.values():
+        if len(names) > 1:
+            errors.append(
+                "Staging secrets must be unique; the following settings reuse a value: "
+                + ", ".join(names)
+                + "."
+            )
 
     if environ.get("NEXUS_SESSION_ACTIVE_KEY_VERSION") != "2":
         errors.append("NEXUS_SESSION_ACTIVE_KEY_VERSION must be 2 for the current key-rotation setup.")
