@@ -647,35 +647,6 @@ def create_internal_bot_service_blueprint(
 
         try:
             result = operation(*operation_args)
-            if method_name == "account_google_link_status":
-                if (
-                    not isinstance(result, dict)
-                    or set(result) != {"linked", "linked_at"}
-                    or type(result.get("linked")) is not bool
-                    or (result.get("linked") is False and result.get("linked_at") is not None)
-                ):
-                    return jsonify({"error": "internal service unavailable"}), 503
-                linked_at = result.get("linked_at")
-                if isinstance(linked_at, datetime):
-                    stamp = linked_at
-                    if stamp.tzinfo is None:
-                        stamp = stamp.replace(tzinfo=timezone.utc)
-                    else:
-                        stamp = stamp.astimezone(timezone.utc)
-                    linked_at = stamp.isoformat().replace("+00:00", "Z")
-                elif isinstance(linked_at, str):
-                    if not 1 <= len(linked_at) <= 64:
-                        return jsonify({"error": "internal service unavailable"}), 503
-                    try:
-                        stamp = datetime.fromisoformat(linked_at.replace("Z", "+00:00"))
-                    except ValueError:
-                        return jsonify({"error": "internal service unavailable"}), 503
-                    if stamp.tzinfo is None:
-                        return jsonify({"error": "internal service unavailable"}), 503
-                    linked_at = stamp.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-                elif linked_at is not None:
-                    return jsonify({"error": "internal service unavailable"}), 503
-                result = {"linked": result["linked"], "linked_at": linked_at}
             if method_name == "public_global_lock_state" and type(result) is not bool:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "verify_record_failed_attempt" and (
