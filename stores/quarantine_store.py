@@ -13,8 +13,14 @@ def create_quarantine_entry(guild_id, user_id, account_age_days, joined_at):
     })
 
 
+def iter_pending_quarantine_reviews():
+    """Yield pending reviews from Mongo without loading the entire queue."""
+    return col.quarantine.find({"reviewed": False, "reminded": False})
+
+
 def get_pending_quarantine_reviews():
-    return list(col.quarantine.find({"reviewed": False, "reminded": False}))
+    """Return pending reviews as a list for legacy callers."""
+    return list(iter_pending_quarantine_reviews())
 
 
 def mark_quarantine_reminded(entry_id):
