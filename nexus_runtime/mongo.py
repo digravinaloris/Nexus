@@ -55,19 +55,34 @@ def initialize_mongo(client_factory, mongo_uri, bot):
             "guild_id": {"$type": "string"},
             "user_id": {"$type": "string"},
         }},
-        {
-            "$group": {
-                "_id": {"guild_id": "$guild_id", "user_id": "$user_id"},
-                "ids": {"$push": "$_id"},
-                "total": {"$sum": {"$ifNull": ["$count", 0]}},
-            }
-        },
-        {"$match": {"$expr": {"$gt": [{"$size": "$ids"}, 1]}}},
+        {"$group": {
+            "_id": {"guild_id": "$guild_id", "user_id": "$user_id"},
+            "count": {"$sum": 1},
+        }},
+        {"$match": {"count": {"$gt": 1}}},
     ])
     for group in duplicate_groups:
-        ids = group["ids"]
-        warns.update_one({"_id": ids[0]}, {"$set": {"count": group["total"]}})
-        warns.delete_many({"_id": {"$in": ids[1:]}})
+        key = group["_id"]
+        primary_id = None
+        total = 0
+        documents = warns.find({
+            "guild_id": key["guild_id"],
+            "user_id": key["user_id"],
+        }).sort("_id", 1)
+        for document in documents:
+            if primary_id is None:
+                primary_id = document["_id"]
+            value = document.get("count", 0)
+            if isinstance(value, (int, float)):
+                total += value
+        if primary_id is None:
+            continue
+        warns.update_one({"_id": primary_id}, {"$set": {"count": total}})
+        warns.delete_many({
+            "guild_id": key["guild_id"],
+            "user_id": key["user_id"],
+            "_id": {"$ne": primary_id},
+        })
     warns.create_index(
         [("guild_id", 1), ("user_id", 1)],
         unique=True,
