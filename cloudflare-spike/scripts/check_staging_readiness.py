@@ -58,6 +58,12 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
     except (OSError, json.JSONDecodeError) as exc:
         return [f"Cannot read Wrangler JSONC config as JSON: {type(exc).__name__}"]
 
+    if config.get("name") != "nexus-staging":
+        errors.append("Wrangler Worker name must be nexus-staging.")
+    if config.get("workers_dev") is not True:
+        errors.append("Staging must deploy only to its workers.dev hostname.")
+    if config.get("routes") or config.get("custom_domains"):
+        errors.append("Staging config must not define production routes or custom domains.")
     if config.get("main") != "src/flask_app_worker.py":
         errors.append("Wrangler main must be src/flask_app_worker.py for the staged Flask app.")
     if "python_workers" not in config.get("compatibility_flags", []):
@@ -68,6 +74,8 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         errors.append("Exactly one D1 binding is required for staging.")
     else:
         database = databases[0]
+        if database.get("database_name") != "nexus-staging":
+            errors.append("The D1 database name must be nexus-staging.")
         if database.get("binding") != "DB":
             errors.append("The D1 binding must be named DB.")
         raw_id = database.get("database_id")
