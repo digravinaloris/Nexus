@@ -30,7 +30,6 @@ COLLECTION_BINDINGS = {
     "quarantine_col": "quarantine",
     "reminders_col": "reminders",
     "templates_col": "templates",
-    "account_links_col": "account_links",
 }
 
 
@@ -431,13 +430,6 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_templates_public_latest",
     )
 
-    # Ensure the Google identity can belong to exactly one Discord account.
-    # MongoDB enforces this across concurrent workers/processes, not in Python.
-    database["account_links"].create_index(
-        [("google_issuer", 1), ("google_subject", 1)],
-        unique=True,
-        name="uniq_google_identity",
-    )
 
     # Publish a complete collection set through the stable runtime object.
     core.init_db(mongo, database)
