@@ -157,6 +157,21 @@ def create_internal_bot_service_blueprint(
         except BotServiceAuthError:
             return jsonify({"error": "unauthorized"}), 401
 
+        # Claim every authenticated request before parsing, authorization, or
+        # dispatch. A denied request must not become replayable if permissions
+        # change during the signature's validity window.
+        try:
+            consumed = nonce_store.consume(
+                claims.key_id,
+                claims.nonce,
+                claims.timestamp + CLOCK_SKEW_SECONDS,
+            )
+        except Exception:
+            # Replay-store outages must never fall back to process memory.
+            return jsonify({"error": "internal service unavailable"}), 503
+        if not consumed:
+            return jsonify({"error": "request already used"}), 409
+
         try:
             payload = json.loads(body, object_pairs_hook=_reject_duplicate_json_keys)
         except (UnicodeDecodeError, ValueError):
@@ -632,18 +647,6 @@ def create_internal_bot_service_blueprint(
         if method_name == "dashboard_presence_ping":
             if principal is None or args[1] != principal["user_id"]:
                 return jsonify({"error": "authenticated principal required"}), 403
-
-        try:
-            consumed = nonce_store.consume(
-                claims.key_id,
-                claims.nonce,
-                claims.timestamp + CLOCK_SKEW_SECONDS,
-            )
-        except Exception:
-            # Replay-store outages must never fall back to process memory.
-            return jsonify({"error": "internal service unavailable"}), 503
-        if not consumed:
-            return jsonify({"error": "request already used"}), 409
 
         try:
             result = operation(*operation_args)
