@@ -160,6 +160,52 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="uniq_config_per_guild",
     )
 
+    # Merge legacy duplicate reaction-role mappings before enforcing uniqueness.
+    reaction_roles = database["reaction_roles"]
+    reaction_role_groups = reaction_roles.aggregate([
+        {"$match": {
+            "guild_id": {"$type": "string"},
+            "message_id": {"$type": "string"},
+            "emoji": {"$type": "string"},
+        }},
+        {"$sort": {"_id": 1}},
+        {"$group": {
+            "_id": {
+                "guild_id": "$guild_id",
+                "message_id": "$message_id",
+                "emoji": "$emoji",
+            },
+            "documents": {"$push": "$ROOT"},
+        }},
+        {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
+    ])
+    for group in reaction_role_groups:
+        documents = group["documents"]
+        primary = documents[0]
+        merged = {}
+        for document in documents:
+            for key in ("channel_id", "role_id", "creator_id"):
+                if key in document:
+                    merged[key] = document[key]
+        reaction_roles.update_one({"_id": primary["_id"]}, {"$set": merged})
+        reaction_roles.delete_many({
+            "_id": {"$in": [document["_id"] for document in documents[1:]]}
+        })
+
+    # One mapping per guild/message/emoji; malformed legacy rows remain untouched.
+    reaction_roles.create_index(
+        [("guild_id", 1), ("message_id", 1), ("emoji", 1)],
+        unique=True,
+        partialFilterExpression={
+            "$and": [
+                {"guild_id": {"$type": "string"}},
+                {"message_id": {"$type": "string"}},
+                {"emoji": {"$type": "string"}},
+            ]
+        },
+        name="uniq_reaction_role_mapping",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(
