@@ -65,6 +65,7 @@ def test_special_mongo_names():
     assert core.col.audit.name == "audit_log"
     assert core.col.scheduled.name == "scheduled_announcements"
     assert core.col.templates.name == "templates"
+    assert core.col.faq.name == "faq"
 
 
 def test_from_import_col_is_safe_before_init():
