@@ -1208,6 +1208,33 @@ def test_replayed_nonce_is_rejected_before_second_dispatch():
     assert service.calls == ["health_snapshot"]
 
 
+def test_rejected_authorization_request_cannot_be_replayed_after_permissions_change():
+    store = MemoryNonceStore()
+    client, service = _client(store)
+    body = _request_body({
+        "method": "dashboard_config_snapshot",
+        "args": ["123"],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "44"},
+    })
+    headers = _signed_headers(body, nonce="auth-replay-nonce-123456")
+
+    denied = client.post(PATH, data=body, headers=headers)
+    assert denied.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
+
+    # Even if the same principal becomes an administrator, the exact signed
+    # request remains spent and cannot be replayed within the timestamp window.
+    service.is_guild_admin = lambda guild_id, user_id: True
+    replayed = client.post(PATH, data=body, headers=headers)
+
+    assert replayed.status_code == 409
+    assert replayed.get_json() == {"error": "request already used"}
+    assert service.calls == []
+    assert service.authorization_calls == [("is_guild_admin", "123", "44")]
+
+
 def test_invalid_signature_and_expired_timestamp_are_rejected():
     client, service = _client()
     body = _request_body()
