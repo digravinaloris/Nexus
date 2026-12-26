@@ -78,8 +78,14 @@ def mark_channel_unlocked(guild_id, channel_id):
     col.locked_channels.delete_one({"guild_id": str(guild_id), "channel_id": str(channel_id)})
 
 
+def iter_locked_channels(guild_id):
+    """Return a Mongo cursor over locked channels for one guild."""
+    return col.locked_channels.find({"guild_id": str(guild_id)})
+
+
 def get_locked_channels(guild_id):
-    return list(col.locked_channels.find({"guild_id": str(guild_id)}))
+    """Return locked channels as a list for legacy callers."""
+    return list(iter_locked_channels(guild_id))
 
 
 def get_next_case_id(guild_id):

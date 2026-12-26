@@ -176,11 +176,16 @@ def test_dashboard_warning_counts_are_scoped_and_time_bounded():
 def test_locked_channels_lifecycle():
     sanctions_store.mark_channel_locked(1, 100, "general", 7)
     sanctions_store.mark_channel_locked(1, 101, "voice", 7, channel_type="voice")
+    streamed = sanctions_store.iter_locked_channels(1)
+    assert {c["channel_id"] for c in streamed} == {"100", "101"}
     locked = sanctions_store.get_locked_channels(1)
+    assert isinstance(locked, list)
     assert {c["channel_id"] for c in locked} == {"100", "101"}
     assert {c["channel_type"] for c in locked} == {"text", "voice"}
     sanctions_store.mark_channel_unlocked(1, 100)
+    assert [c["channel_id"] for c in sanctions_store.iter_locked_channels(1)] == ["101"]
     assert [c["channel_id"] for c in sanctions_store.get_locked_channels(1)] == ["101"]
+    assert list(sanctions_store.iter_locked_channels(2)) == []
     assert sanctions_store.get_locked_channels(2) == []
 
 
