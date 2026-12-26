@@ -115,9 +115,12 @@ class RoleMenuSelect(discord.ui.Select):
             return
 
         roles = {role_id: guild.get_role(role_id) for role_id in configured_ids}
+        # Every configured role can be removed when it is not selected. Validate
+        # the complete menu before either adding or removing anything, not only
+        # the selected roles, so corrupt/stale stored menus fail closed.
         if any(roles[role_id] is None for role_id in selected_ids) or any(
-            not is_safe_self_service_role(roles[role_id], guild.me)
-            for role_id in selected_ids
+            role is not None and not is_safe_self_service_role(role, guild.me)
+            for role in roles.values()
         ):
             await interaction.response.send_message(_INVALID_SELECTION, ephemeral=True)
             return
