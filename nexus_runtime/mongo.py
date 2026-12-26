@@ -176,28 +176,43 @@ def initialize_mongo(client_factory, mongo_uri, bot):
 
     # Merge legacy duplicate reaction-role mappings before enforcing uniqueness.
     reaction_roles = database["reaction_roles"]
-    reaction_role_groups = {}
-    for document in reaction_roles.find({
-        "guild_id": {"$type": "string"},
-        "message_id": {"$type": "string"},
-        "emoji": {"$type": "string"},
-    }).sort("_id", 1):
-        key = (document["guild_id"], document["message_id"], document["emoji"])
-        reaction_role_groups.setdefault(key, []).append(document)
-
-    for documents in reaction_role_groups.values():
-        if len(documents) < 2:
-            continue
-        primary = documents[0]
+    duplicate_reaction_roles = reaction_roles.aggregate([
+        {"$match": {
+            "guild_id": {"$type": "string"},
+            "message_id": {"$type": "string"},
+            "emoji": {"$type": "string"},
+        }},
+        {"$group": {
+            "_id": {
+                "guild_id": "$guild_id",
+                "message_id": "$message_id",
+                "emoji": "$emoji",
+            },
+            "count": {"$sum": 1},
+        }},
+        {"$match": {"count": {"$gt": 1}}},
+    ])
+    for group in duplicate_reaction_roles:
+        key = group["_id"]
+        documents = reaction_roles.find({
+            "guild_id": key["guild_id"],
+            "message_id": key["message_id"],
+            "emoji": key["emoji"],
+        }).sort("_id", 1)
+        primary_id = None
+        duplicate_ids = []
         merged = {}
         for document in documents:
-            for key in ("channel_id", "role_id", "creator_id"):
-                if key in document:
-                    merged[key] = document[key]
-        reaction_roles.update_one({"_id": primary["_id"]}, {"$set": merged})
-        reaction_roles.delete_many({
-            "_id": {"$in": [document["_id"] for document in documents[1:]]}
-        })
+            if primary_id is None:
+                primary_id = document["_id"]
+            else:
+                duplicate_ids.append(document["_id"])
+            for field in ("channel_id", "role_id", "creator_id"):
+                if field in document:
+                    merged[field] = document[field]
+        if primary_id is not None:
+            reaction_roles.update_one({"_id": primary_id}, {"$set": merged})
+            reaction_roles.delete_many({"_id": {"$in": duplicate_ids}})
 
     # One mapping per guild/message/emoji; malformed legacy rows remain untouched.
     reaction_roles.create_index(
@@ -215,26 +230,34 @@ def initialize_mongo(client_factory, mongo_uri, bot):
     # configuration per channel. Keep the oldest document ID, but take the
     # current content and repost metadata from the newest legacy record.
     sticky_messages = database["sticky_messages"]
-    sticky_groups = {}
-    for document in sticky_messages.find({
-        "channel_id": {"$type": "string"},
-    }).sort("_id", 1):
-        sticky_groups.setdefault(document["channel_id"], []).append(document)
-
-    for documents in sticky_groups.values():
-        if len(documents) < 2:
+    duplicate_sticky_messages = sticky_messages.aggregate([
+        {"$match": {"channel_id": {"$type": "string"}}},
+        {"$group": {"_id": "$channel_id", "count": {"$sum": 1}}},
+        {"$match": {"count": {"$gt": 1}}},
+    ])
+    for group in duplicate_sticky_messages:
+        channel_id = group["_id"]
+        documents = sticky_messages.find({
+            "channel_id": channel_id,
+        }).sort("_id", 1)
+        primary_id = None
+        duplicate_ids = []
+        latest = None
+        for document in documents:
+            if primary_id is None:
+                primary_id = document["_id"]
+            else:
+                duplicate_ids.append(document["_id"])
+            latest = document
+        if primary_id is None or latest is None:
             continue
-        primary = documents[0]
-        latest = documents[-1]
         merged = {
             key: latest[key]
             for key in ("guild_id", "content", "last_message_id", "last_reposted_at")
             if key in latest
         }
-        sticky_messages.update_one({"_id": primary["_id"]}, {"$set": merged})
-        sticky_messages.delete_many({
-            "_id": {"$in": [document["_id"] for document in documents[1:]]}
-        })
+        sticky_messages.update_one({"_id": primary_id}, {"$set": merged})
+        sticky_messages.delete_many({"_id": {"$in": duplicate_ids}})
 
     # Sticky-message helpers address records by channel ID. The partial index
     # protects valid writes while leaving malformed legacy rows untouched.
