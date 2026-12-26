@@ -7,7 +7,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ROUTE_FILES = (
     "web/auth.py",
-    "web/account.py",
     "web/dashboard.py",
     "web/public.py",
     "web/verify.py",
@@ -21,18 +20,6 @@ WORKER_CAPABILITIES = ROOT / "cloudflare-spike" / "src" / "worker_capabilities.p
 # separately reviewed for OAuth state/credentials, privileged mutations,
 # webhook side effects, owner notifications, or kill-switch authority.
 DEFERRED_ROUTE_OPERATIONS = frozenset({
-    "account_complete_pending_google_link",
-    "account_consume_pending_google_login",
-    "account_create_pending_google_link",
-    "account_create_pending_google_login",
-    "account_pending_google_code_verifier",
-    "account_pending_google_discord_user_id",
-    "account_pending_google_login_code_verifier",
-    "account_pending_google_login_nonce_digest",
-    "account_pending_google_nonce_digest",
-    "account_refresh_discord_credentials",
-    "account_resolve_google_identity",
-    "account_unlink_google_for_discord_user",
     "api_accept_appeal",
     "api_claim_appeal_by_case",
     "api_handle_github_release",
@@ -113,8 +100,8 @@ class RouteServiceCoverageTests(unittest.TestCase):
     def test_worker_client_and_capability_allowlist_cover_the_same_route_slice(self):
         route_operations = _route_operations()
         worker_coverage = _worker_client_operations() & _worker_capabilities()
-        self.assertEqual(len(route_operations), 66)
-        self.assertEqual(len(worker_coverage & route_operations), 39)
+        self.assertEqual(len(route_operations), 53)
+        self.assertEqual(len(worker_coverage & route_operations), 38)
 
 
 if __name__ == "__main__":

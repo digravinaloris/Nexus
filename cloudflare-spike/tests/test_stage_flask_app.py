@@ -42,8 +42,8 @@ class StageFlaskSourceTests(unittest.TestCase):
             copied = stage_flask_source(root, worker)
 
             self.assertTrue((worker / "web" / "app_factory.py").is_file())
-            self.assertTrue((worker / "web" / "account.py").is_file())
-            self.assertTrue((worker / "web" / "google_oauth.py").is_file())
+            self.assertFalse((worker / "web" / "account.py").exists())
+            self.assertFalse((worker / "web" / "google_oauth.py").exists())
             self.assertTrue((worker / "templates" / "index.html").is_file())
             self.assertTrue((worker / "locales" / "fr_fr.yml").is_file())
             self.assertTrue((worker / "static" / "nexus.css").is_file())

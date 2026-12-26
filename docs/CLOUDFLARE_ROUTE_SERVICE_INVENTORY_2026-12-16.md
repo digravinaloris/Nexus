@@ -19,7 +19,7 @@ The app factory conditionally registers the separate internal BotService dispatc
 
 The repository tree does not contain `web/rest_api.py`, and the app factory does not register a separate mobile REST API module. PR [#624](https://github.com/digravinaloris/Nexus/pull/624) deliberately removed the Nexus-side mobile REST integration, API-key management, related documentation, and tests; do not treat mobile REST parity as a current migration requirement.
 
-The optional Google account feature is registered through `web/account.py`: signed-in users can link or unlink Google, and users with a stored association can use Google sign-in. Linking remains optional and explicitly initiated by the user.
+The optional Google account feature was removed on 2026-12-26. Nexus authentication is Discord-only; no Google link, unlink, or sign-in routes are registered.
 
 ## Current route-to-service counts
 
@@ -162,32 +162,22 @@ The route inventory is a static operation-name analysis. It does not establish t
 
 ## Current-main refresh (2026-12-26)
 
-This section supersedes the older method counts above. The source files were re-read from
-`main` at `b6b5963ad6fcba94459ec47eddb20fad2b447d69`.
+This section supersedes the older method counts above. The source files were re-read
+from `main` at `d96d756440006b703c48d47fb3b61ccc38cd41ea` before the Google removal.
 
-A static AST/text inventory of the six currently registered route modules
-(`auth`, `account`, `dashboard`, `public`, `verify`, and `github_webhook`)
-finds **66 distinct BotService operations** called by routes. The Worker Fetch client
-implements **39 of those 66**, and all 39 are present in the Worker capability allowlist.
-The remaining **27 operations are intentionally unavailable** to the Worker; route
-gating must continue to prevent those handlers from running until each operation has
-received its own security and behavior review.
+The optional Google account feature has now been removed from the Flask application:
+the Google sign-in button, account settings page, link/unlink endpoints, callback,
+OIDC verifier, Google-specific dependency, and route registration are gone. Discord
+OAuth remains the only dashboard authentication provider.
+
+After the removal, the five registered route modules
+(`auth`, `dashboard`, `public`, `verify`, and `github_webhook`) contain
+**53 distinct BotService operations**. The Worker Fetch client implements
+**38 of those 53**, and all 38 are present in the Worker capability allowlist.
+The remaining **15 operations are intentionally unavailable** to the Worker.
 
 ### Operations still deferred
 
-- **Google account/OAuth state and credential lifecycle (12):**
-  `account_complete_pending_google_link`,
-  `account_consume_pending_google_login`,
-  `account_create_pending_google_link`,
-  `account_create_pending_google_login`,
-  `account_pending_google_code_verifier`,
-  `account_pending_google_discord_user_id`,
-  `account_pending_google_login_code_verifier`,
-  `account_pending_google_login_nonce_digest`,
-  `account_pending_google_nonce_digest`,
-  `account_refresh_discord_credentials`,
-  `account_resolve_google_identity`,
-  `account_unlink_google_for_discord_user`.
 - **Appeal review and GitHub webhook actions (8):**
   `api_accept_appeal`, `api_claim_appeal_by_case`,
   `api_handle_github_release`, `api_log_dashboard_action`,
@@ -201,18 +191,17 @@ received its own security and behavior review.
   `set_guild_locked`.
 
 The counts describe source-level operation coverage, not end-to-end route readiness.
-In particular, the 39 implemented methods do not mean their routes are enabled:
-the Worker route gate currently enables only the JSON health endpoint and the two
-explicit public assets by default. Public status remains separately opt-in. OAuth,
-dashboard, verification, appeals, webhook, and all other routes remain gated.
+The 38 implemented methods do not mean their routes are enabled: the Worker route
+gate currently enables only the JSON health endpoint and the two explicit public
+assets by default. Public status remains separately opt-in. OAuth, dashboard,
+verification, appeals, webhook, and all other routes remain gated.
 
 ### Next safe migration sequence
 
 1. Preserve this inventory as a drift-detection contract in CI.
 2. Add and verify read-only operations only after reviewing their exact DTO, guild
    scope, privacy, size bounds, and failure semantics.
-3. Review Google OAuth/session operations separately from ordinary read-only data.
-4. Review appeal resolution, template application, kill-switch, and webhook writes
+3. Review appeal resolution, template application, kill-switch, and webhook writes
    as privileged mutations; never bulk-enable them.
-5. Keep Render, OAuth redirect registrations, DNS, production secrets, and Cloudflare
+4. Keep Render, OAuth redirect registrations, DNS, production secrets, and Cloudflare
    resources unchanged until the separate production readiness gates are closed.
