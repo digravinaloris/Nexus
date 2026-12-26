@@ -25,6 +25,10 @@ deployment.
    secret store; never commit them or put them in Wrangler config.
 6. Ensure the bot-service endpoint is a dedicated HTTPS staging endpoint,
    with staging credentials and guild/test data only.
+7. Keep every secret value unique across trust boundaries. In particular,
+   do not reuse either session encryption key as the other key, the Flask
+   signing key, the Discord OAuth client secret, or the BotService HMAC secret.
+   The preflight compares these values without printing them.
 
 ## Read-only local preflight
 
