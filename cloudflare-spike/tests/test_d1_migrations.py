@@ -81,12 +81,17 @@ class D1SessionMigrationTests(unittest.TestCase):
         invalid_rows = (
             {"session_hash": "z" * 64},
             {"ciphertext_hex": "not-hex"},
+            {"ciphertext_hex": "d" * 34},
             {"nonce_hex": "g" * 24},
         )
         for overrides in invalid_rows:
             with self.subTest(overrides=overrides):
                 with self.assertRaises(sqlite3.IntegrityError):
                     self.insert_valid(**overrides)
+
+    def test_migration_rejects_self_referential_session_rotation(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert_valid(rotated_to="a" * 64)
 
     def test_migration_rejects_invalid_lifetimes_and_revision(self):
         invalid_rows = (
