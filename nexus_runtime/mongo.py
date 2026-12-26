@@ -294,6 +294,7 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         "quarantine",
         "reminders",
         "verification_challenges",
+        "sticky_messages",
     ):
         database[collection_name].create_index(
             [("guild_id", 1)],
