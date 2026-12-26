@@ -143,7 +143,6 @@ def test_role_menu_rejects_corrupt_stored_items(monkeypatch):
     assert interaction.response.messages[0][1] is True
 
 
-
 def test_role_menu_blocks_member_role_changes_during_raid_lock(monkeypatch):
     interaction = run_callback(
         monkeypatch,
@@ -181,6 +180,38 @@ def test_role_menu_rejects_privileged_role_even_if_stored_in_menu(monkeypatch):
     assert "invalid role" in interaction.response.messages[0][0].lower()
 
 
+def test_role_menu_rejects_privileged_unselected_role_before_any_changes(monkeypatch):
+    guild = FakeGuild(100, [
+        FakeRole(10),
+        FakeRole(20, permissions=SimpleNamespace(administrator=True)),
+    ])
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 10}, {"role_id": 20}]},
+        ["10"],
+        guild=guild,
+    )
+    assert interaction.user.added == []
+    assert interaction.user.removed == []
+    assert "no roles were changed" in interaction.response.messages[0][0].lower()
+
+
+def test_role_menu_rejects_higher_unselected_role_before_any_changes(monkeypatch):
+    guild = FakeGuild(100, [
+        FakeRole(10),
+        FakeRole(20, position=1000),
+    ])
+    interaction = run_callback(
+        monkeypatch,
+        {"guild_id": "100", "items": [{"role_id": 10}, {"role_id": 20}]},
+        ["10"],
+        guild=guild,
+    )
+    assert interaction.user.added == []
+    assert interaction.user.removed == []
+    assert "no roles were changed" in interaction.response.messages[0][0].lower()
+
+
 def test_role_menu_rejects_role_at_or_above_bot_hierarchy(monkeypatch):
     guild = FakeGuild(100, [FakeRole(1000, position=1000)])
     interaction = run_callback(
@@ -192,7 +223,6 @@ def test_role_menu_rejects_role_at_or_above_bot_hierarchy(monkeypatch):
     assert interaction.user.added == []
     assert interaction.user.removed == []
     assert "invalid role" in interaction.response.messages[0][0].lower()
-
 
 
 def test_role_menu_fails_closed_when_guild_lock_snapshot_is_not_ready(monkeypatch):
