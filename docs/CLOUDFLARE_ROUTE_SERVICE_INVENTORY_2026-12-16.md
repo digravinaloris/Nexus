@@ -158,3 +158,61 @@ The previous section records the security transport state after PR #769 and is r
 - **Generic audit writes:** `api_record_audit` remains restricted to global events; non-null actor IDs must match the signed principal. Dashboard guild audit writes use the dedicated principal-derived operation.
 
 The route inventory is a static operation-name analysis. It does not establish that every route is enabled on Worker, that every DTO is equivalent, or that production session/OAuth behavior has been staging-validated. Continue reviewing each new operation for identity binding, live bot-side permission checks, strict argument/DTO validation, replay protection, idempotency, rate limits, audit behavior, and failure semantics before enabling any additional route.
+
+
+## Current-main refresh (2026-12-26)
+
+This section supersedes the older method counts above. The source files were re-read from
+`main` at `b6b5963ad6fcba94459ec47eddb20fad2b447d69`.
+
+A static AST/text inventory of the six currently registered route modules
+(`auth`, `account`, `dashboard`, `public`, `verify`, and `github_webhook`)
+finds **66 distinct BotService operations** called by routes. The Worker Fetch client
+implements **39 of those 66**, and all 39 are present in the Worker capability allowlist.
+The remaining **27 operations are intentionally unavailable** to the Worker; route
+gating must continue to prevent those handlers from running until each operation has
+received its own security and behavior review.
+
+### Operations still deferred
+
+- **Google account/OAuth state and credential lifecycle (12):**
+  `account_complete_pending_google_link`,
+  `account_consume_pending_google_login`,
+  `account_create_pending_google_link`,
+  `account_create_pending_google_login`,
+  `account_pending_google_code_verifier`,
+  `account_pending_google_discord_user_id`,
+  `account_pending_google_login_code_verifier`,
+  `account_pending_google_login_nonce_digest`,
+  `account_pending_google_nonce_digest`,
+  `account_refresh_discord_credentials`,
+  `account_resolve_google_identity`,
+  `account_unlink_google_for_discord_user`.
+- **Appeal review and GitHub webhook actions (8):**
+  `api_accept_appeal`, `api_claim_appeal_by_case`,
+  `api_handle_github_release`, `api_log_dashboard_action`,
+  `api_notify_appeal_result`, `api_release_appeal_claim_by_case`,
+  `api_resolve_appeal_by_case`, `dashboard_apply_template_snapshot`.
+- **Owner notifications (2):**
+  `notify_owner_bruteforce`, `notify_owner_killswitch`.
+- **Kill-switch/global lock operations (5):**
+  `public_get_killswitch_token`, `public_increment_killswitch_attempts`,
+  `public_mark_killswitch_token_used`, `public_set_global_lock`,
+  `set_guild_locked`.
+
+The counts describe source-level operation coverage, not end-to-end route readiness.
+In particular, the 39 implemented methods do not mean their routes are enabled:
+the Worker route gate currently enables only the JSON health endpoint and the two
+explicit public assets by default. Public status remains separately opt-in. OAuth,
+dashboard, verification, appeals, webhook, and all other routes remain gated.
+
+### Next safe migration sequence
+
+1. Preserve this inventory as a drift-detection contract in CI.
+2. Add and verify read-only operations only after reviewing their exact DTO, guild
+   scope, privacy, size bounds, and failure semantics.
+3. Review Google OAuth/session operations separately from ordinary read-only data.
+4. Review appeal resolution, template application, kill-switch, and webhook writes
+   as privileged mutations; never bulk-enable them.
+5. Keep Render, OAuth redirect registrations, DNS, production secrets, and Cloudflare
+   resources unchanged until the separate production readiness gates are closed.
