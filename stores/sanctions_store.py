@@ -365,8 +365,14 @@ def remove_tempban(guild_id, user_id):
     })
 
 
+def iter_active_tempbans():
+    """Return a Mongo cursor over active tempbans without materializing the collection."""
+    return col.sanctions.find({"type": "tempban_active"})
+
+
 def get_active_tempbans():
-    return list(col.sanctions.find({"type": "tempban_active"}))
+    """Return active tempbans as a list for legacy callers."""
+    return list(iter_active_tempbans())
 
 def update_case_reason(guild_id, case_id, reason, editor_id, editor_name, edited_at):
     return col.sanctions.update_one(
