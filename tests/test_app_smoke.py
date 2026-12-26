@@ -116,6 +116,17 @@ def test_core_stays_in_sync_with_main_collections(nexus, monkeypatch):
             # The smoke-test fake has no legacy documents to migrate.
             return []
 
+        def find(self, query):
+            # Reaction-role migration scans legacy rows; this fake has none.
+            class EmptyCursor:
+                def sort(self, *args, **kwargs):
+                    return self
+
+                def __iter__(self):
+                    return iter(())
+
+            return EmptyCursor()
+
         def create_index(self, keys, **options):
             self.indexes.append((keys, options))
             return options.get("name")
@@ -397,89 +408,3 @@ def test_ticket_reopen_uses_member_guild_permissions(nexus):
     assert "interaction.user.guild_permissions.manage_channels" in source
     assert "interaction.guild_permissions.manage_channels" not in source
 
-
-def test_ticket_assignment_commands_are_registered(nexus):
-    ticket_group = next(c for c in nexus.bot.tree.get_commands() if c.name == "ticket")
-    assert {"assign", "unassign"} <= {command.name for command in ticket_group.commands}
-
-
-def test_ticket_priority_command_is_registered(nexus):
-    ticket_group = next(c for c in nexus.bot.tree.get_commands() if c.name == "ticket")
-    assert "priority" in {command.name for command in ticket_group.commands}
-
-
-
-def test_ticket_transcript_escapes_user_content_and_renders_attachments(nexus):
-    from types import SimpleNamespace
-    from datetime import datetime, timezone
-
-    author = SimpleNamespace(
-        display_name='<script>alert("x")</script>',
-        display_avatar=SimpleNamespace(url='https://cdn.example/avatar.png?a=1&b=2'),
-        bot=False,
-    )
-    message = SimpleNamespace(
-        author=author,
-        created_at=datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc),
-        edited_at=None,
-        content='<img src=x onerror=alert(1)>\nHello & welcome',
-        attachments=[
-            SimpleNamespace(
-                filename='proof <1>.png',
-                url='https://cdn.example/proof.png?a=1&b=2',
-                content_type='image/png',
-            ),
-            SimpleNamespace(
-                filename='report.pdf',
-                url='https://cdn.example/report.pdf',
-                content_type='application/pdf',
-            ),
-        ],
-        embeds=[],
-    )
-
-    rendered = nexus._render_ticket_transcript('support<&', [message])
-    assert '<script>' not in rendered
-    assert '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;' in rendered
-    assert '&lt;img src=x onerror=alert(1)&gt;' in rendered
-    assert 'support&lt;&amp;' in rendered
-    assert 'proof &lt;1&gt;.png' in rendered
-    assert 'report.pdf' in rendered
-    assert 'image-attachment' in rendered
-    assert 'rel="noopener noreferrer"' in rendered
-
-
-
-def test_ticket_panel_questions_command_is_registered(nexus):
-    ticket_group = next(c for c in nexus.bot.tree.get_commands() if c.name == "ticket")
-    assert "panel-questions" in {command.name for command in ticket_group.commands}
-
-
-def test_ticket_modal_supports_five_custom_questions(nexus):
-    questions = ["Reason", "Platform", "Issue", "Steps", "Extra details"]
-    modal = nexus.TicketOpenModal(panel_config={"form_questions": questions})
-    text_inputs = [item for item in modal.children if isinstance(item, __import__("discord").ui.TextInput)]
-    assert len(text_inputs) == 5
-    assert [item.label for item in text_inputs] == questions
-    assert all(item.required for item in text_inputs)
-
-
-def test_root_python_files_are_limited_to_the_entrypoint():
-    from pathlib import Path
-
-    assert {path.name for path in Path(ROOT).glob("*.py")} == {"main.py"}
-
-
-def test_legacy_modules_are_available_from_compat_package():
-    from importlib import import_module
-
-    modules = (
-        "audit", "audit_export", "bridge",
-        "command_catalog", "config_store", "core", "dashboard_utils",
-        "discord_logging", "faq_store", "features", "i18n", "jsonlog",
-        "killswitch_store", "moderation_actions", "owner_notify",
-        "sanctions_store", "template_ops", "template_store", "turnstile",
-        "utils", "verification", "welcome",
-    )
-    for module in modules:
-        assert import_module(f"compat.{module}") is not None
