@@ -353,6 +353,12 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_ban_appeals_guild_case",
     )
 
+    # Kill-switch tokens are looked up and atomically updated by their random token.
+    database["killswitch_tokens"].create_index(
+        [("token", 1)],
+        name="idx_killswitch_tokens_token",
+    )
+
     # Channel lock reads and updates always include both identifiers.
     database["locked_channels"].create_index(
         [("guild_id", 1), ("channel_id", 1)],
