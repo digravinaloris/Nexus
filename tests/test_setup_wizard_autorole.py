@@ -10,51 +10,54 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_setup_wizard_rejects_unsafe_autoroles_before_persisting_them():
     source = (ROOT / "services" / "setup_wizard.py").read_text(encoding="utf-8")
     module = ast.parse(source)
-    view = next(
-        node for node in module.body
-        if isinstance(node, ast.ClassDef) and node.name == "SetupWizardView"
-    )
     handler = next(
-        node for node in view.body
+        node for node in ast.walk(module)
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "pick_autorole"
     )
-    assert any(
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "is_safe_self_service_role"
-        and len(node.args) == 2
-        and isinstance(node.args[1], ast.Attribute)
-        and node.args[1].attr == "me"
-        for node in ast.walk(handler)
-    ), "the wizard must use the shared safety policy and live bot hierarchy"
+    safety_guard = next(
+        (
+            node for node in handler.body
+            if isinstance(node, ast.If)
+            and any(
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "is_safe_self_service_role"
+                for call in ast.walk(node.test)
+            )
+        ),
+        None,
+    )
+    assert safety_guard is not None, "the wizard must call the shared role safety policy"
+    assert any(isinstance(node, ast.Return) for node in ast.walk(safety_guard)), (
+        "unsafe selections must return before persisting a role"
+    )
 
     selected_role_writes = [
-        node for node in ast.walk(handler)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "update_config"
-        and len(node.args) >= 3
-        and isinstance(node.args[1], ast.Constant)
-        and node.args[1].value == "autorole"
-        and isinstance(node.args[2], ast.Attribute)
-        and node.args[2].attr == "id"
+        node for node in handler.body
+        if isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Name)
+        and node.value.func.id == "update_config"
+        and len(node.value.args) >= 3
+        and isinstance(node.value.args[1], ast.Constant)
+        and node.value.args[1].value == "autorole"
+        and isinstance(node.value.args[2], ast.Attribute)
+        and node.value.args[2].attr == "id"
     ]
     assert len(selected_role_writes) == 1
+    assert handler.body.index(safety_guard) < handler.body.index(selected_role_writes[0]), (
+        "selected roles must pass validation before persistence"
+    )
 
-    parents = {
-        child: parent
-        for parent in ast.walk(handler)
-        for child in ast.iter_child_nodes(parent)
-    }
-    current = selected_role_writes[0]
-    while current in parents:
-        current = parents[current]
-        if isinstance(current, ast.If):
-            condition = ast.get_source_segment(source, current.test) or ""
-            if "is_safe_self_service_role" in condition:
-                break
-    else:
-        raise AssertionError("selected roles must pass safety validation before persistence")
+    safety_call = next(
+        call for call in ast.walk(safety_guard.test)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Name)
+        and call.func.id == "is_safe_self_service_role"
+    )
+    assert len(safety_call.args) == 2
+    assert isinstance(safety_call.args[1], ast.Attribute)
+    assert safety_call.args[1].attr == "me"
 
 
 def test_setup_wizard_explains_why_an_unsafe_autorole_was_rejected():
