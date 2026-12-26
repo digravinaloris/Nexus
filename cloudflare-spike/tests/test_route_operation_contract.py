@@ -346,6 +346,28 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         self.assertGreaterEqual(len(worker_covered), 27)
         self.assertIn("guild_presence", self.route_operations["dash_presence_ping"])
 
+    def test_retired_google_account_operations_are_absent_from_current_routes(self):
+        route_used = set().union(*self.route_operations.values())
+        retired_google_operations = {
+            "account_complete_pending_google_link",
+            "account_consume_pending_google_login",
+            "account_create_pending_google_link",
+            "account_create_pending_google_login",
+            "account_google_link_status",
+            "account_pending_google_code_verifier",
+            "account_pending_google_discord_user_id",
+            "account_pending_google_login_code_verifier",
+            "account_pending_google_login_nonce_digest",
+            "account_pending_google_nonce_digest",
+            "account_refresh_discord_credentials",
+            "account_resolve_google_identity",
+            "account_unlink_google_for_discord_user",
+        }
+        self.assertFalse(
+            route_used & retired_google_operations,
+            "Retired Google account operations must not return to active Flask routes",
+        )
+
     def test_public_verification_routes_use_only_token_bound_worker_operations(self):
         self.assertEqual(
             self.route_operations["verify_page"],

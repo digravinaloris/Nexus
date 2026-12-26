@@ -205,3 +205,26 @@ verification, appeals, webhook, and all other routes remain gated.
    as privileged mutations; never bulk-enable them.
 4. Keep Render, OAuth redirect registrations, DNS, production secrets, and Cloudflare
    resources unchanged until the separate production readiness gates are closed.
+
+
+## Current-main checkpoint after Discord-only authentication cleanup (2026-12-26)
+
+Verified baseline: `main` at `4ed6d81afb7e6590d227f817a6a8ed544308ecba` (after PR #945).
+
+The preceding "Current-main refresh (2026-12-26)" section was captured before PRs #938–#939 completed the removal of Google authentication. Its 53/38/15 operation counts and Google-related route/operation names are historical and must not be used as the current inventory.
+
+The current app factory registers exactly these five user-facing route modules:
+
+- `web/auth.py`
+- `web/dashboard.py`
+- `web/public.py`
+- `web/verify.py`
+- `web/github_webhook.py`
+
+There is no active account-link route module. Discord OAuth is the only supported authentication provider. The maintained AST scanner in `cloudflare-spike/tests/test_route_operation_contract.py` follows same-module helpers, repository-local imported helpers, and imported route decorators including nested wrappers. Its current count assertions are deliberately lower bounds, not exact coverage totals. Until an exact inventory generator is maintained and reviewed, do not quote the old 53/38/15 totals or infer a route-coverage percentage from the Worker capability allowlist.
+
+The current Worker route gate remains default-deny. Only the JSON health endpoint and the two explicit public static endpoints are enabled by default; the optional public status endpoint remains disabled unless explicitly enabled. The existence of a supported BotService operation does not enable its Flask route or establish end-to-end parity.
+
+A regression test now asserts that retired Google account-link/login operations do not reappear in the active route-operation scan. Any future authentication-provider change must update this contract deliberately.
+
+No runtime behavior, Worker route enablement, Cloudflare resources, D1 schema, secrets, DNS, Render service, or production OAuth configuration is changed by this inventory refresh.
