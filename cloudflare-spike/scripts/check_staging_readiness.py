@@ -1,0 +1,124 @@
+"""Read-only preflight for a separately configured Cloudflare staging Worker.
+
+This checks local Wrangler configuration and environment variables. It never
+prints secret values, contacts Cloudflare, changes resources, or deploys.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
+
+REQUIRED_SETTINGS = (
+    "FLASK_SECRET_KEY",
+    "DISCORD_CLIENT_ID",
+    "DISCORD_CLIENT_SECRET",
+    "DISCORD_REDIRECT_URI",
+    "PUBLIC_BASE_URL",
+    "NEXUS_REQUIRE_SERVER_SIDE_SESSIONS",
+    "NEXUS_SESSION_ACTIVE_KEY_VERSION",
+    "NEXUS_SESSION_ENCRYPTION_KEY_V1",
+    "NEXUS_SESSION_ENCRYPTION_KEY_V2",
+    "NEXUS_BOT_SERVICE_URL",
+    "NEXUS_BOT_SERVICE_KEY_ID",
+    "NEXUS_BOT_SERVICE_HMAC_SECRET",
+)
+
+HEX_KEY_SETTINGS = (
+    "NEXUS_SESSION_ENCRYPTION_KEY_V1",
+    "NEXUS_SESSION_ENCRYPTION_KEY_V2",
+    "NEXUS_BOT_SERVICE_HMAC_SECRET",
+)
+
+
+def _https_url(value: str) -> bool:
+    parsed = urlparse(value)
+    return parsed.scheme == "https" and bool(parsed.netloc) and not parsed.username and not parsed.password
+
+
+def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[str]:
+    """Return actionable errors without exposing supplied environment values."""
+    errors: list[str] = []
+    config_path = Path(config_path)
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"Cannot read Wrangler JSONC config as JSON: {type(exc).__name__}"]
+
+    if config.get("main") != "src/flask_app_worker.py":
+        errors.append("Wrangler main must be src/flask_app_worker.py for the staged Flask app.")
+    if "python_workers" not in config.get("compatibility_flags", []):
+        errors.append("Wrangler config must enable the python_workers compatibility flag.")
+
+    databases = config.get("d1_databases")
+    if not isinstance(databases, list) or len(databases) != 1:
+        errors.append("Exactly one D1 binding is required for staging.")
+    else:
+        database = databases[0]
+        if database.get("binding") != "DB":
+            errors.append("The D1 binding must be named DB.")
+        raw_id = database.get("database_id")
+        if not isinstance(raw_id, str) or not re.fullmatch(
+            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            raw_id,
+        ) or raw_id == "00000000-0000-0000-0000-000000000000":
+            errors.append("Replace the placeholder D1 database_id with the real staging database ID.")
+        if database.get("migrations_dir") != "./migrations":
+            errors.append("D1 migrations_dir must be ./migrations.")
+
+    assets = config.get("assets", {})
+    if assets.get("binding") != "ASSETS":
+        errors.append("Static assets must use the ASSETS binding.")
+    if assets.get("directory") != "./public":
+        errors.append("Static assets directory must be ./public.")
+    if not (config_path.parent / "migrations").is_dir():
+        errors.append("The configured D1 migrations directory is missing.")
+    if not (config_path.parent / "public").is_dir():
+        errors.append("The configured public assets directory is missing.")
+
+    for name in REQUIRED_SETTINGS:
+        if not environ.get(name, "").strip():
+            errors.append(f"Required staging setting is missing: {name}.")
+
+    for name in HEX_KEY_SETTINGS:
+        value = environ.get(name, "")
+        if value and not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+            errors.append(f"{name} must be exactly 32 bytes encoded as 64 hexadecimal characters.")
+
+    if environ.get("NEXUS_SESSION_ACTIVE_KEY_VERSION") != "2":
+        errors.append("NEXUS_SESSION_ACTIVE_KEY_VERSION must be 2 for the current key-rotation setup.")
+    if environ.get("NEXUS_REQUIRE_SERVER_SIDE_SESSIONS", "").lower() != "true":
+        errors.append("NEXUS_REQUIRE_SERVER_SIDE_SESSIONS must be true.")
+    for name in ("DISCORD_REDIRECT_URI", "PUBLIC_BASE_URL", "NEXUS_BOT_SERVICE_URL"):
+        value = environ.get(name, "")
+        if value and not _https_url(value):
+            errors.append(f"{name} must be an HTTPS URL for staging.")
+
+    return errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "wrangler.flask.jsonc",
+    )
+    args = parser.parse_args()
+    errors = check_staging_readiness(args.config, dict(os.environ))
+    if errors:
+        print("Cloudflare staging preflight: NOT READY")
+        for error in errors:
+            print(f"- {error}")
+        return 1
+    print("Cloudflare staging preflight: READY")
+    print("Configuration and required settings are present; no deployment was performed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
