@@ -251,6 +251,21 @@ def test_sanction_stats_are_zero_filled():
     assert [v for _, v in series][-1] == 2  # aujourd'hui
     assert sum(v for _, v in series) == 2
 
+def test_sanction_stats_group_timestamps_by_utc_day(mongo_db):
+    now = datetime.datetime.now(UTC)
+    today = now.date()
+    yesterday = today - datetime.timedelta(days=1)
+    mongo_db["sanctions"].insert_many([
+        {"guild_id": "1", "timestamp": datetime.datetime.combine(today, datetime.time(1))},
+        {"guild_id": "1", "timestamp": datetime.datetime.combine(today, datetime.time(12), tzinfo=UTC)},
+        {"guild_id": "1", "timestamp": datetime.datetime.combine(yesterday, datetime.time(23), tzinfo=UTC)},
+        {"guild_id": "2", "timestamp": datetime.datetime.combine(today, datetime.time(8), tzinfo=UTC)},
+    ])
+
+    series = sanctions_store.get_sanction_stats(1, days=3)
+
+    assert [count for _, count in series] == [0, 1, 2]
+
 
 # ------------------------------------------------------------------ audit
 
