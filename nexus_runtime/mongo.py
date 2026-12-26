@@ -88,16 +88,20 @@ def initialize_mongo(client_factory, mongo_uri, bot):
     faq = database["faq"]
     faq_groups = faq.aggregate([
         {"$match": {"guild_id": {"$type": "string"}}},
-        {"$sort": {"_id": 1}},
-        {"$group": {"_id": "$guild_id", "documents": {"$push": "$$ROOT"}}},
-        {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
+        {"$group": {"_id": "$guild_id", "count": {"$sum": 1}}},
+        {"$match": {"count": {"$gt": 1}}},
     ])
     for group in faq_groups:
-        documents = group["documents"]
-        primary = documents[0]
+        guild_id = group["_id"]
+        documents = faq.find({"guild_id": guild_id}).sort("_id", 1)
+        primary_id = None
+        enabled = False
         merged_entries = []
         used_entry_ids = {}
         for document in documents:
+            if primary_id is None:
+                primary_id = document["_id"]
+            enabled = enabled or document.get("enabled") is True
             entries = document.get("entries")
             if not isinstance(entries, list):
                 continue
@@ -124,14 +128,13 @@ def initialize_mongo(client_factory, mongo_uri, bot):
                 used_entry_ids[replacement_id] = entry
                 merged_entries.append(entry)
 
+        if primary_id is None:
+            continue
         faq.update_one(
-            {"_id": primary["_id"]},
-            {"$set": {
-                "enabled": any(document.get("enabled") is True for document in documents),
-                "entries": merged_entries,
-            }},
+            {"_id": primary_id},
+            {"$set": {"enabled": enabled, "entries": merged_entries}},
         )
-        faq.delete_many({"_id": {"$in": [document["_id"] for document in documents[1:]]}})
+        faq.delete_many({"guild_id": guild_id, "_id": {"$ne": primary_id}})
 
     # Only string guild IDs are addressable by FAQ store helpers. A partial
     # index leaves malformed legacy rows untouched while protecting all live writes.
@@ -146,15 +149,17 @@ def initialize_mongo(client_factory, mongo_uri, bot):
     config = database["config"]
     config_groups = config.aggregate([
         {"$match": {"guild_id": {"$type": "string"}}},
-        {"$sort": {"_id": 1}},
-        {"$group": {"_id": "$guild_id", "documents": {"$push": "$$ROOT"}}},
-        {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
+        {"$group": {"_id": "$guild_id", "count": {"$sum": 1}}},
+        {"$match": {"count": {"$gt": 1}}},
     ])
     for group in config_groups:
-        documents = group["documents"]
-        primary = documents[0]
+        guild_id = group["_id"]
+        documents = config.find({"guild_id": guild_id}).sort("_id", 1)
+        primary_id = None
         merged = {}
         for document in documents:
+            if primary_id is None:
+                primary_id = document["_id"]
             for key, value in document.items():
                 if key == "_id":
                     continue
@@ -162,8 +167,10 @@ def initialize_mongo(client_factory, mongo_uri, bot):
                     merged.setdefault(key, {}).update(value)
                 else:
                     merged[key] = value
-        config.update_one({"_id": primary["_id"]}, {"$set": merged})
-        config.delete_many({"_id": {"$in": [document["_id"] for document in documents[1:]]}})
+        if primary_id is None:
+            continue
+        config.update_one({"_id": primary_id}, {"$set": merged})
+        config.delete_many({"guild_id": guild_id, "_id": {"$ne": primary_id}})
 
     # Config helpers address one document per string guild ID. Leave malformed
     # legacy rows untouched while MongoDB enforces uniqueness for live records.
