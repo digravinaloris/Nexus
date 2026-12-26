@@ -23,6 +23,9 @@ def test_initialize_mongo_adds_moderation_query_indexes():
             "idx_sanctions_guild_type_recent": [
                 ("guild_id", 1), ("type", 1), ("timestamp", -1),
             ],
+            "idx_sanctions_guild_case": [
+                ("guild_id", 1), ("case_id", 1),
+            ],
             "idx_sanctions_active_tempbans": [
                 ("type", 1), ("unban_at", 1),
             ],

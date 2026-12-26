@@ -381,6 +381,10 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_sanctions_guild_type_recent",
     )
     sanctions.create_index(
+        [("guild_id", 1), ("case_id", 1)],
+        name="idx_sanctions_guild_case",
+    )
+    sanctions.create_index(
         [("type", 1), ("unban_at", 1)],
         name="idx_sanctions_active_tempbans",
     )
