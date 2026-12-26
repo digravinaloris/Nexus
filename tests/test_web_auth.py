@@ -993,6 +993,7 @@ def test_google_authentication_routes_and_login_option_are_removed(env):
     assert b"Continue with Google" not in login.data
     assert env.client.get("/login/google").status_code == 404
     assert env.client.get("/account").status_code == 404
+    assert env.client.get("/account").status_code == 404
     assert env.client.post("/account/google/link").status_code == 404
     assert env.client.get("/account/google/callback").status_code == 404
     assert env.client.post("/account/google/unlink").status_code == 404

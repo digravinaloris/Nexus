@@ -94,7 +94,7 @@ fails closed with HTTP 503; it does not invent a replacement key.
 ## Rollout boundary
 
 This backend is not enabled by default. Do not set the opt-in variables in
-production until staging has validated OAuth login/callback, Google account
-linking, logout/revocation, concurrent callbacks, MongoDB outage behavior,
+production until staging has validated Discord OAuth login/callback, logout/revocation,
+concurrent callbacks, MongoDB outage behavior,
 key rotation, and restart/reconnect behavior. No production activation or
 deployment is part of this implementation.

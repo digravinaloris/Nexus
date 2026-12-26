@@ -178,10 +178,7 @@ def test_core_stays_in_sync_with_main_collections(nexus, monkeypatch):
             assert name in declared, f"{name} (main.py) absente de core.COLLECTION_NAMES"
 
         assert core.col.faq is nexus.db["faq"]
-        assert nexus.db["account_links"].indexes == [
-            ([("google_issuer", 1), ("google_subject", 1)],
-             {"unique": True, "name": "uniq_google_identity"})
-        ]
+        assert "account_links" not in core.COLLECTION_NAMES
     finally:
         core.reset()
 

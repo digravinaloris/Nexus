@@ -63,10 +63,6 @@ class FakeBotService:
         self.authorization_calls.append(("is_guild_admin", guild_id, user_id))
         return guild_id == "123" and user_id in {"42", "43"}
 
-    def account_google_link_status(self, discord_user_id):
-        self.calls.append(("account_google_link_status", discord_user_id))
-        return {"linked": True, "linked_at": datetime.datetime(2026, 12, 24, 12, 0)}
-
     def api_rest_config_snapshot(self, guild_id):
         self.calls.append(("api_rest_config_snapshot", guild_id))
         return {"guild_id": guild_id, "logs_channel": "logs", "tickets_enabled": False}
@@ -515,7 +511,8 @@ def test_signed_dispatch_rejects_resource_settings_without_admin_principal():
 
 
 
-def test_google_link_status_is_bound_to_matching_signed_discord_principal():
+
+def test_retired_google_link_status_is_not_an_internal_operation():
     client, service = _client()
     body = _request_body({
         "method": "account_google_link_status",
@@ -524,42 +521,8 @@ def test_google_link_status_is_bound_to_matching_signed_discord_principal():
         "principal": {"type": "discord_user", "user_id": "42"},
     })
     response = client.post(PATH, data=body, headers=_signed_headers(body))
-    assert response.status_code == 200
-    assert response.get_json()["result"] == {
-        "linked": True, "linked_at": "2026-12-24T12:00:00Z"
-    }
-    assert service.calls == [("account_google_link_status", "42")]
-    assert service.authorization_calls == []
-
-
-@pytest.mark.parametrize("principal", [
-    {"type": "discord_user", "user_id": "43"},
-    None,
-])
-def test_google_link_status_rejects_missing_or_mismatched_principal(principal):
-    client, service = _client()
-    payload = {
-        "method": "account_google_link_status", "args": ["42"], "kwargs": {},
-    }
-    if principal is not None:
-        payload["principal"] = principal
-    body = _request_body(payload, include_principal=principal is not None)
-    response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
     assert service.calls == []
-
-
-def test_google_link_status_rejects_malformed_account_id():
-    client, service = _client()
-    body = _request_body({
-        "method": "account_google_link_status", "args": ["not-decimal"], "kwargs": {},
-        "principal": {"type": "discord_user", "user_id": "42"},
-    })
-    response = client.post(PATH, data=body, headers=_signed_headers(body))
-    assert response.status_code == 403
-    assert service.calls == []
-
-
 
 def test_signed_dispatch_sets_language_only_for_signed_owner():
     client, service = _client()

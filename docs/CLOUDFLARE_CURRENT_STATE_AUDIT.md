@@ -1,9 +1,11 @@
 # Cloudflare migration: current-state audit
 
-Audit date: 2026-11-28  
+Audit date: 2026-12-26  
 Audited baseline: `main` after PR #368 and PR #373 (commit `327c553d50f6a8f7d8272610792a9fbe45a074d5`).
 
 ## Executive summary
+
+> **Current authentication decision (2026-12-26):** Nexus uses Discord OAuth only. Google sign-in, account linking, refresh-token storage, and the Worker Google-link status capability have been removed. Any Google-link references retained in the historical PR chronology below describe retired implementation and are not current requirements.
 
 Nexus already has substantial migration groundwork. The Flask route layer is separated from `main.py` and consumes a transport-neutral `BotService`; the isolated Cloudflare Python Worker spike has exercised Flask WSGI, local D1, Web Crypto, encrypted session records, expiry, rotation, revocation, and a signed Worker Fetch transport in the actual local Worker runtime.
 
@@ -36,7 +38,7 @@ The production app factory uses Flask's default session interface unless a custo
 
 The removal of the unused refresh token reduced exposure, but it did not solve the access-token exposure. The server-side D1 session implementation in `cloudflare-spike/` is disposable proof code and is not wired into the production app.
 
-**Gate (implementation complete; rollout still blocked):** the opt-in MongoDB backend now provides opaque high-entropy cookies, hashed lookup keys, AES-GCM-encrypted server-side payloads, atomic OAuth-state consumption, session rotation/revocation, idle and absolute expiry, and fail-closed storage errors. Tests cover cookie opacity, OAuth lifecycle, Google linking, concurrency, key rotation, and storage outages. The normal runtime still uses Flask's default signed-cookie interface unless `NEXUS_SESSION_BACKEND=mongodb` is explicitly configured. Do not enable it in production until a real staging environment validates Discord login/callback, Google linking, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback. Never place session keys in the repository or chat.
+**Gate (implementation complete; rollout still blocked):** the opt-in MongoDB backend now provides opaque high-entropy cookies, hashed lookup keys, AES-GCM-encrypted server-side payloads, atomic OAuth-state consumption, session rotation/revocation, idle and absolute expiry, and fail-closed storage errors. Tests cover cookie opacity, Discord OAuth lifecycle, concurrency, key rotation, and storage outages. Google account linking was removed on 2026-12-26. The normal runtime still uses Flask's default signed-cookie interface unless `NEXUS_SESSION_BACKEND=mongodb` is explicitly configured. Do not enable it in production until a real staging environment validates Discord login/callback, Google linking, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback. Never place session keys in the repository or chat.
 
 ### 2. The production web app is still coupled to the bot process
 
@@ -160,7 +162,7 @@ Post-merge validation for PR #736 completed successfully on the exact merge comm
 
 The default-runtime session exposure remains real: `main.py` continues to use `create_web_app()` without the MongoDB session interface unless the operator opts in through `NEXUS_SESSION_BACKEND=mongodb`. The default Flask signed-cookie session therefore still exposes the Discord access token to anyone who obtains the cookie. Secure/HttpOnly/SameSite cookie flags do not encrypt its contents. The opt-in MongoDB interface is implemented and covered by tests, but it has not been validated against a real staging MongoDB deployment or enabled in production.
 
-Do not treat PR #736, the Worker spike, or the merged MongoDB session implementation as proof of production activation. The remaining session gate is staging validation with a dedicated key provisioned through a secret manager, including restart/reconnect, outage, concurrent OAuth, Google linking, logout/revocation, key rotation, and rollback tests. Keep the existing Render startup path operational during preparation; no Cloudflare resources, secrets, DNS, OAuth redirect changes, deployment, or traffic cutover are authorized by this audit update.
+Do not treat PR #736, the Worker spike, or the merged MongoDB session implementation as proof of production activation. The remaining session gate is staging validation with a dedicated key provisioned through a secret manager, including restart/reconnect, outage, concurrent Discord OAuth, logout/revocation, key rotation, and rollback tests. Keep the existing Render startup path operational during preparation; no Cloudflare resources, secrets, DNS, OAuth redirect changes, deployment, or traffic cutover are authorized by this audit update.
 
 
 ## Session backend and OAuth verification update (2026-12-24 — after PR #759)
@@ -193,7 +195,7 @@ The latest route/service inventory and transport boundary were rechecked on `mai
 - `main` is at merge commit `a8af6a684a3dbda75669b8c7cbc189d0a6d76c2b`. There were no open pull requests at the completion of this checkpoint.
 - No deployment, Cloudflare resource creation, secret provisioning, DNS change, OAuth redirect change, or traffic cutover was performed.
 
-The remaining transport work must continue one operation at a time. In particular, do not expose dashboard mutations, Google-account state, verification challenges, or public kill-switch operations until the Worker request is cryptographically bound to the authenticated user and the bot host independently enforces the relevant guild/user authorization. The MongoDB session backend also remains opt-in and requires real staging validation before any activation decision.
+The remaining transport work must continue one operation at a time. In particular, do not expose dashboard mutations, verification challenges, or public kill-switch operations until the Worker request is cryptographically bound to the authenticated user and the bot host independently enforces the relevant guild/user authorization. The MongoDB session backend also remains opt-in and requires real staging validation before any activation decision.
 
 ## Security and verification transport checkpoint (2026-12-24 — after PR #769)
 
@@ -248,7 +250,7 @@ This section supersedes the older PR #761 and PR #769 checkpoint summaries above
 - Dashboard configuration writes now use bounded, operation-specific contracts rather than the generic `api_update_config` writer. Numeric settings and resource/channel/role settings are validated on the bot host, including live guild membership, safe role hierarchy, and distinct verification roles (PRs #786–#787).
 - Dashboard command-role changes remain guild-owner-only, with bot-host role membership validation and rejection of `@everyone`. Template import applies those owner-only permission deltas only through dedicated operations; non-owner admins can import the remaining portable settings without gaining command-role control (PRs #775, #782–#783).
 - Appeal case claim, release, and resolution operations require a signed Discord principal and bot-host guild-admin authorization (PR #784).
-- The read-only `account_google_link_status` operation is bound to the signed Discord session principal. It returns only `linked` and a bounded UTC `linked_at` timestamp; it does not expose Google subject, email, or token material (PR #788). The Google OAuth start/callback/unlink and Google-login routes remain disabled on Worker.
+- Google account linking and its Worker status operation were removed on 2026-12-26. Discord OAuth is the only supported login provider.
 - The latest route inventory was clarified in PR #789: its earlier 35-operation remaining list is a historical pre-expansion snapshot, not the current gap list. Use `docs/CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md` and the maintained AST contract tests for current operation-level review.
 - Internal BotService dispatch remains opt-in and default-deny. The Cloudflare Worker Fetch client is still an isolated migration proof and is not wired into production `create_web_app()`. MongoDB server-side sessions remain opt-in and require real staging validation.
 - Production readiness is still unproven: complete route/template/static-asset parity, deployment configuration, monitoring, backups, rollback, session-key provisioning, and operational validation remain outstanding.
@@ -265,7 +267,7 @@ This checkpoint supersedes the older "latest main" statements above. Earlier sec
 - PR #864 corrected `SECURITY.md` to distinguish the default Flask signed-cookie session from the implemented, opt-in MongoDB session backend. The backend supports opaque browser identifiers, hashed lookup keys, AES-GCM-encrypted server-side payloads, OAuth-state consumption, session rotation/revocation, expiry, and fail-closed storage errors. It is not enabled by default.
 - The normal Render runtime still uses the in-process BotService adapter. The isolated Cloudflare Worker Fetch client is not wired into the production app.
 - The default Flask cookie session remains a confidentiality limitation: the Discord access token is readable by anyone who obtains that signed cookie. Cookie flags provide transport/browser protections, not encryption.
-- The MongoDB session backend must pass real staging validation—including Discord login/callback, Google account linking, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback—before production activation or use as a Cloudflare migration foundation. Follow `docs/MONGODB_SESSION_BACKEND.md`; do not provision keys in the repository or chat.
+- The MongoDB session backend must pass real staging validation—including Discord login/callback, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback—before production activation or use as a Cloudflare migration foundation. Follow `docs/MONGODB_SESSION_BACKEND.md`; do not provision keys in the repository or chat.
 - Full Worker route/template/static-asset parity and production operational readiness remain unproven. Keep the Worker isolated and default-deny. No Cloudflare resource creation, secret provisioning, DNS change, deployment, OAuth redirect change, or production traffic cutover has occurred.
 
 The verified `main` commit at this checkpoint is `a2572a15e55ed34753cea4b490cf07de7d15da2b` (PR #864). PR #862, #863, and #864 were merged only after their required checks passed. There were no open pull requests immediately after this checkpoint.
