@@ -93,6 +93,13 @@ class D1SessionMigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.insert_valid(rotated_to="a" * 64)
 
+    def test_migration_rejects_rotation_without_revocation(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert_valid(rotated_to="d" * 64)
+
+    def test_migration_accepts_a_revoked_session_with_rotation_target(self):
+        self.insert_valid(revoked_at=200, rotated_to="d" * 64)
+
     def test_migration_rejects_invalid_lifetimes_and_revision(self):
         invalid_rows = (
             {"expires_at": 100},
