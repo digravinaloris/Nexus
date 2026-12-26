@@ -289,15 +289,6 @@ def dash_login():
         guilds=guilds,
         server_error=server_error,
         login_history=login_history,
-        google_login_enabled=all(
-            current_app.config.get(key) or os.environ.get(key)
-            for key in (
-                "GOOGLE_CLIENT_ID",
-                "GOOGLE_CLIENT_SECRET",
-                "GOOGLE_REDIRECT_URI",
-                "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY",
-            )
-        ),
     )
 
 
@@ -393,10 +384,7 @@ def dash_callback():
         session.clear()
         return jsonify({"error": "Discord OAuth is not configured"}), 503
 
-    # Preserve only the explicit, session-bound account-link intent across the
-    # authorization-code exchange. All other pre-authentication state is cleared.
-    oauth_intent = session.get("oauth_intent")
-    link_discord_user_id = session.get("link_discord_user_id")
+    # Discard all pre-authentication state before exchanging the Discord code.
     session.clear()
 
     try:
@@ -428,10 +416,6 @@ def dash_callback():
         ):
             return jsonify({"error": "Invalid token response"}), 502
 
-        # Refresh tokens never enter the browser session; the link flow encrypts
-        # them immediately in MongoDB after Discord identity is revalidated.
-        refresh_token = token_data.get("refresh_token")
-
         expires_in = token_data.get("expires_in")
         if (
             isinstance(expires_in, bool)
@@ -460,23 +444,6 @@ def dash_callback():
             type(exc).__name__,
         )
         return jsonify({"error": "Discord authentication is temporarily unavailable"}), 502
-
-    if oauth_intent in {"google_link", "google_unlink"}:
-        if (
-            not isinstance(link_discord_user_id, str)
-            or not secrets.compare_digest(link_discord_user_id, user_id)
-        ):
-            session.clear()
-            return jsonify({"error": "Discord account reauthorization failed"}), 403
-
-    if oauth_intent == "google_link":
-        if (
-            not isinstance(refresh_token, str)
-            or not 1 <= len(refresh_token) <= 4096
-            or re.fullmatch(r"[A-Za-z0-9._~+/=-]+", refresh_token) is None
-        ):
-            session.clear()
-            return jsonify({"error": "Discord account reauthorization failed"}), 403
 
     # Rotate any pre-authentication identifier only after both OAuth exchange
     # and identity lookup succeed. Server-side backends must invalidate the old
