@@ -73,3 +73,12 @@ database. Before continuing, use a separately reviewed staging Wrangler config
 that targets only `nexus-staging`, then obtain explicit approval for each
 state-changing staging action. Production DNS, OAuth callbacks, website traffic,
 and Render hosting remain out of scope.
+
+
+## Latest verified repository checkpoint (2026-12-26, after PR #949)
+
+Verified `main`: `14c63ccc18b9a27a84ed3eead0980a61f5b6fece`.
+
+PR #949 tightened the local D1 session migration so a non-null `rotated_to` requires `revoked_at IS NOT NULL`; regression tests cover both rejected and accepted row states. Its eight PR checks and all three post-merge workflows passed.
+
+This change has **not** been applied to Cloudflare D1. The EU `nexus-staging` database remains empty, and no Worker is deployed. Staging secrets, a staging Discord OAuth callback, and a dedicated HTTPS BotService endpoint remain unconfigured. Production DNS, OAuth, website traffic, and Render remain unchanged.
