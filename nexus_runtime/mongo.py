@@ -51,6 +51,10 @@ def initialize_mongo(client_factory, mongo_uri, bot):
     # guild/member pair. This keeps the accumulated warning total intact.
     warns = database["warns"]
     duplicate_groups = warns.aggregate([
+        {"$match": {
+            "guild_id": {"$type": "string"},
+            "user_id": {"$type": "string"},
+        }},
         {
             "$group": {
                 "_id": {"guild_id": "$guild_id", "user_id": "$user_id"},
@@ -67,6 +71,10 @@ def initialize_mongo(client_factory, mongo_uri, bot):
     warns.create_index(
         [("guild_id", 1), ("user_id", 1)],
         unique=True,
+        partialFilterExpression={
+            "guild_id": {"$type": "string"},
+            "user_id": {"$type": "string"},
+        },
         name="uniq_warning_counter_per_member",
     )
 
