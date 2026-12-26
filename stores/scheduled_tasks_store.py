@@ -13,10 +13,16 @@ def create_announcement(guild_id, channel_id, content, send_at, author_id):
     })
 
 
-def get_due_announcements(now):
-    return list(col.scheduled.find({
+def iter_due_announcements(now):
+    """Return a Mongo cursor over due announcements without loading the queue."""
+    return col.scheduled.find({
         "sent": False, "send_at": {"$lte": now},
-    }))
+    })
+
+
+def get_due_announcements(now):
+    """Return due announcements as a list for legacy callers."""
+    return list(iter_due_announcements(now))
 
 
 def mark_announcement_sent(announcement_id):
@@ -39,10 +45,16 @@ def create_reminder(user_id, guild_id, text, due_at, created_at):
     })
 
 
-def get_due_reminders(now):
-    return list(col.reminders.find({
+def iter_due_reminders(now):
+    """Return a Mongo cursor over due reminders without loading the queue."""
+    return col.reminders.find({
         "sent": False, "due_at": {"$lte": now},
-    }))
+    })
+
+
+def get_due_reminders(now):
+    """Return due reminders as a list for legacy callers."""
+    return list(iter_due_reminders(now))
 
 
 def mark_reminder_sent(reminder_id):
