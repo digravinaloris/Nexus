@@ -13,6 +13,21 @@ def test_initialize_mongo_adds_operational_store_query_indexes():
     initialize_mongo(lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace())
 
     expected = {
+        "role_menus": {
+            "idx_role_menus_guild_cleanup": [("guild_id", 1)],
+        },
+        "scheduled_announcements": {
+            "idx_scheduled_announcements_guild_cleanup": [("guild_id", 1)],
+        },
+        "quarantine": {
+            "idx_quarantine_guild_cleanup": [("guild_id", 1)],
+        },
+        "reminders": {
+            "idx_reminders_guild_cleanup": [("guild_id", 1)],
+        },
+        "verification_challenges": {
+            "idx_verification_challenges_guild_cleanup": [("guild_id", 1)],
+        },
         "audit_log": {
             "idx_audit_log_guild_recent": [
                 ("guild_id", 1), ("timestamp", -1),
