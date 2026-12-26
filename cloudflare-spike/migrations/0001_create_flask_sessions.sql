@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS spike_flask_sessions (
         ),
     ciphertext_hex TEXT NOT NULL
         CHECK (
-            length(ciphertext_hex) >= 2
+            length(ciphertext_hex) >= 36
             AND length(ciphertext_hex) % 2 = 0
             AND ciphertext_hex NOT GLOB '*[^0-9a-f]*'
         ),
@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS spike_flask_sessions (
             OR (
                 length(rotated_to) = 64
                 AND rotated_to NOT GLOB '*[^0-9a-f]*'
+                AND rotated_to <> session_hash
             )
         )
 );
