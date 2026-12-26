@@ -173,6 +173,14 @@ def test_fetch_uses_manual_redirect_no_store_and_deadline(monkeypatch):
 
     fake_js = types.ModuleType("js")
     fake_js.AbortController = AbortFactory
+    class Uint8Array:
+        @staticmethod
+        def new(value):
+            class _Bytes:
+                def to_bytes(self):
+                    return bytes(value)
+            return _Bytes()
+    fake_js.Uint8Array = Uint8Array
     fake_js.setTimeout = lambda callback, ms: timers.append((callback, ms)) or "timer-id"
     fake_js.clearTimeout = lambda timer: cleared.append(timer)
     fake_workers = types.ModuleType("workers")
