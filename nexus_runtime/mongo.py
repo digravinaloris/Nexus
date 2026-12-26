@@ -78,6 +78,12 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="uniq_warning_counter_per_member",
     )
 
+    # Dashboard and warn-list queries filter active counters by guild and count.
+    warns.create_index(
+        [("guild_id", 1), ("count", 1)],
+        name="idx_warns_guild_active_count",
+    )
+
     # Merge legacy duplicate FAQ documents before enforcing one document per guild.
     faq = database["faq"]
     faq_groups = faq.aggregate([
