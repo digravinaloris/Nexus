@@ -11,8 +11,17 @@ def insert_server_backup(backup_doc):
     old_backups = col.server_backups.find(
         {"guild_id": guild_id}
     ).sort("created_at", -1).skip(5)
+
+    # Delete stale IDs in bounded batches to avoid one database round trip
+    # per backup while keeping memory use independent of the backlog size.
+    stale_ids = []
     for old in old_backups:
-        col.server_backups.delete_one({"_id": old["_id"]})
+        stale_ids.append(old["_id"])
+        if len(stale_ids) == 500:
+            col.server_backups.delete_many({"_id": {"$in": stale_ids}})
+            stale_ids = []
+    if stale_ids:
+        col.server_backups.delete_many({"_id": {"$in": stale_ids}})
     return result.inserted_id
 
 
