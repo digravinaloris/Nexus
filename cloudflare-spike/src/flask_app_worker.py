@@ -19,6 +19,7 @@ from workers import wsgi
 
 from bot_service_client import CloudflareFetchBotService
 from oauth_fetch_transport import CloudflareFetchOAuthTransport
+from turnstile_fetch_transport import CloudflareFetchTurnstileTransport
 from crypto import aes_gcm_encrypt
 from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
@@ -229,6 +230,7 @@ class _LazyFlaskWSGI:
                     ],
                 }), 500
 
+        app.config["TURNSTILE_HTTP_CLIENT"] = CloudflareFetchTurnstileTransport()
         app.config["DISCORD_HTTP_CLIENT"] = (
             _LocalOAuthTestTransport()
             if local_test_mode
