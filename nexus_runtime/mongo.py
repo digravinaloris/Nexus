@@ -360,6 +360,18 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         [("guild_id", 1), ("user_id", 1), ("used", 1), ("created_at", -1)],
         name="idx_verification_challenge_member_latest",
     )
+    # New challenge writes carry active_key. The partial unique index deliberately
+    # ignores legacy rows until their member requests a replacement, avoiding a
+    # destructive startup migration while serializing concurrent active inserts.
+    verification_challenges.create_index(
+        [("active_key", 1)],
+        unique=True,
+        partialFilterExpression={
+            "active_key": {"$type": "string"},
+            "used": False,
+        },
+        name="uniq_active_verification_challenge_per_member",
+    )
     verification_challenges.create_index(
         [("expires_at", 1)],
         name="idx_verification_challenge_expiry_cleanup",

@@ -19,6 +19,7 @@ import secrets
 import discord
 import requests  # compatibility alias for existing verification tests/callers
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from stores.config_store import get_config
 from services.role_permissions import is_safe_self_service_role
@@ -75,6 +76,10 @@ def create_challenge(guild_id, user_id, now=None):
     challenges = col.verification_challenges
     challenges.delete_many({"expires_at": {"$lt": now - datetime.timedelta(hours=1)}})  # ménage
     pair = {"guild_id": str(guild_id), "user_id": str(user_id), "used": False}
+    # Discord snowflakes are decimal strings, so this delimiter cannot make two
+    # distinct guild/member pairs collide. The partial unique index on active_key
+    # is the final arbiter when two requests race between lookup and insert.
+    active_key = f"{pair['guild_id']}:{pair['user_id']}"
     existing = challenges.find_one(pair, sort=[("created_at", -1)])
     if (existing and _aware(existing["expires_at"]) > now
             and existing.get("attempts", 0) < existing.get("max_attempts", MAX_ATTEMPTS)
@@ -83,11 +88,24 @@ def create_challenge(guild_id, user_id, now=None):
     challenges.delete_many(pair)  # un seul lien actif par membre : le précédent meurt
     settings = get_verification_settings(guild_id)
     token = secrets.token_urlsafe(32)
-    challenges.insert_one({
-        **pair, "token": token, "attempts": 0, "created_at": now,
+    document = {
+        **pair,
+        "active_key": active_key,
+        "token": token,
+        "attempts": 0,
+        "created_at": now,
         "max_attempts": settings["verification_max_attempts"],
         "expires_at": now + datetime.timedelta(minutes=settings["verification_link_minutes"]),
-    })
+    }
+    try:
+        challenges.insert_one(document)
+    except DuplicateKeyError:
+        # Another request inserted the active challenge after our lookup. Reuse
+        # that winner rather than surfacing a database error or issuing a second link.
+        winner = challenges.find_one({"active_key": active_key, "used": False})
+        if winner and isinstance(winner.get("token"), str):
+            return winner["token"]
+        raise
     return token
 
 
