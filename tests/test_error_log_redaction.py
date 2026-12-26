@@ -28,7 +28,7 @@ def test_locale_yaml_error_does_not_log_parser_details(monkeypatch, capsys):
 
 def test_sanction_stats_failure_does_not_log_database_error(monkeypatch, capsys):
     class FailingSanctions:
-        def find(self, query):
+        def aggregate(self, pipeline):
             raise RuntimeError(SENSITIVE_DETAILS)
 
     monkeypatch.setattr(sanctions_store, "col", types.SimpleNamespace(sanctions=FailingSanctions()))
