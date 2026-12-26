@@ -224,15 +224,6 @@ def create_internal_bot_service_blueprint(
                 or not 1 <= args[1] <= (2**63 - 1) or not isinstance(args[2], str) or args[2] not in {"accepted", "denied"}):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
-        elif method_name == "account_google_link_status":
-            if (
-                len(args) != 1
-                or not valid_guild_id(args[0])
-                or principal is None
-                or args[0] != principal["user_id"]
-            ):
-                return jsonify({"error": "authenticated account principal required"}), 403
-            operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_rest_config_snapshot":
             if len(args) != 1 or not valid_guild_id(args[0]):
                 return jsonify({"error": "unsupported internal operation"}), 403
