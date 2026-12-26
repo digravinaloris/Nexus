@@ -448,57 +448,6 @@ def dash_callback():
     # Rotate any pre-authentication identifier only after both OAuth exchange
     # and identity lookup succeed. Server-side backends must invalidate the old
     # opaque ID before persisting the authenticated session.
-    if oauth_intent == "google_unlink":
-        try:
-            _session_backend_action("rotate_session")
-            service = get_bot_service()
-            service.account_unlink_google_for_discord_user(user_id)
-        except Exception as exc:
-            current_app.logger.warning(
-                "Google account unlink unavailable (%s)", type(exc).__name__
-            )
-            session.clear()
-            return jsonify({"error": "Unable to unlink Google account safely"}), 503
-        try:
-            user_name = user_data.get("global_name") or user_data.get("username") or "Discord user"
-            service.api_record_audit(
-                "global", user_id, user_name, "Google account unlinked", "Account settings"
-            )
-        except Exception as exc:
-            current_app.logger.warning(
-                "Google account unlink audit failed (%s)", type(exc).__name__
-            )
-        session["access_token"] = access_token
-        session["token_expires_at"] = time.time() + min(expires_in, 60 * 60 * 24)
-        session["dash_user"] = user_data
-        session["csrf_token"] = secrets.token_urlsafe(32)
-        return redirect(url_for("account_settings"))
-
-    if oauth_intent == "google_link":
-        try:
-            _session_backend_action("rotate_session")
-        except Exception as exc:
-            current_app.logger.warning(
-                "Google account-link session rotation unavailable (%s)",
-                type(exc).__name__,
-            )
-            session.clear()
-            return jsonify({"error": "OAuth session storage unavailable"}), 503
-        session["access_token"] = access_token
-        session["token_expires_at"] = time.time() + min(expires_in, 60 * 60 * 24)
-        session["dash_user"] = user_data
-        session["csrf_token"] = secrets.token_urlsafe(32)
-        try:
-            from web.account import start_google_authorization
-            return start_google_authorization(user_id, refresh_token)
-        except Exception as exc:
-            current_app.logger.warning(
-                "Google account-link authorization start unavailable (%s)",
-                type(exc).__name__,
-            )
-            session.clear()
-            return jsonify({"error": "Unable to start Google account linking"}), 503
-
     try:
         _session_backend_action("rotate_session")
     except Exception as exc:
