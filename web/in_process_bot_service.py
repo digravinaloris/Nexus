@@ -1176,9 +1176,11 @@ class InProcessBotService(BotService):
             return {}
 
         async def collect_counts():
-            bans = [ban async for ban in guild.bans()]
-            muted = [member for member in guild.members if member.is_timed_out()]
-            return len(bans), len(muted)
+            ban_count = 0
+            async for _ in guild.bans():
+                ban_count += 1
+            muted_count = sum(1 for member in guild.members if member.is_timed_out())
+            return ban_count, muted_count
 
         ban_count, muted_count = run_coroutine(collect_counts())
         open_tickets_count = 0
