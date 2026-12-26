@@ -6,7 +6,7 @@ import unittest
 
 
 class WorkerRuntimeSettingsTests(unittest.TestCase):
-    def test_google_oauth_and_refresh_token_key_are_forwarded(self):
+    def test_google_oauth_settings_are_not_forwarded(self):
         repository_root = Path(__file__).resolve().parents[2]
         source = repository_root / "cloudflare-spike" / "src" / "flask_app_worker.py"
         module = ast.parse(source.read_text(encoding="utf-8"))
@@ -27,7 +27,7 @@ class WorkerRuntimeSettingsTests(unittest.TestCase):
             "DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY",
         ):
             with self.subTest(setting=name):
-                self.assertIn(name, settings)
+                self.assertNotIn(name, settings)
 
 
 if __name__ == "__main__":
