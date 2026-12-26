@@ -399,10 +399,14 @@ def delete_user_moderation_data(guild_id, user_id):
     col.notes.delete_many(query)
 
 
+def iter_guild_sanctions(guild_id):
+    """Yield a guild's sanctions newest first without materializing the cursor."""
+    return col.sanctions.find({"guild_id": str(guild_id)}).sort("timestamp", -1)
+
+
 def list_guild_sanctions(guild_id):
-    return list(
-        col.sanctions.find({"guild_id": str(guild_id)}).sort("timestamp", -1)
-    )
+    """Return all guild sanctions as a list for legacy callers."""
+    return list(iter_guild_sanctions(guild_id))
 
 
 def list_sanctions_since(guild_id, since):
