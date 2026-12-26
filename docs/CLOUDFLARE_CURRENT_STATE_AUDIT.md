@@ -304,3 +304,17 @@ Verified baseline: `main` at `f400cd3511bd16628fa9e56457b590a9adce6148`.
 The staging D1's existence is not evidence that the Worker application is deployable. The Worker route gate remains default-deny, with only the JSON health endpoint and two public static assets enabled by default. Dashboard, OAuth, verification, appeals, webhook, and moderation routes remain unavailable. Continue treating `cloudflare-spike/` as an isolated compatibility proof, not the complete production website.
 
 This checkpoint records repository and Cloudflare resource state only. It does not authorize applying migrations, configuring secrets, deploying a Worker, changing OAuth callbacks, changing DNS, or moving production traffic.
+
+
+## Verified checkpoint after PR #949 (2026-12-26)
+
+Verified `main` baseline: `14c63ccc18b9a27a84ed3eead0980a61f5b6fece`.
+
+- PR #949 requires every non-null D1 session `rotated_to` value to belong to a row with `revoked_at IS NOT NULL`, while retaining canonical lowercase hash and non-self-reference constraints. SQLite regression tests reject an unrevoked rotation and accept a revoked session with a rotation target.
+- PR #949 was squash-merged only after all eight PR checks succeeded: CodeQL, Python static checks, dependency vulnerability audit, Semgrep, application/Worker tests, local Worker, and secret scanning.
+- Post-merge workflows on the resulting `main` commit all completed successfully: Tests, Cloudflare Worker Spike, and Security and Code Quality.
+- The schema change remains source/CI groundwork only. It has not been applied to the Cloudflare D1 database.
+
+The isolated EU D1 database `nexus-staging` remains blank. No Worker has been deployed; no staging secrets, Discord OAuth callback, or dedicated HTTPS BotService endpoint have been configured. The Worker route gate remains default-deny and does not provide complete website parity. Nexus bot hosting remains on Render.
+
+No D1 migration, Worker deployment, secret provisioning, OAuth change, DNS change, production website traffic change, or Render change was performed for PR #949.
