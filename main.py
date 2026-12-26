@@ -96,6 +96,7 @@ from services.automod_checks import (
     record_join_name_and_check_pattern,
 )
 from services.bridge import run_coroutine
+from services.mongo_backup import write_collection_json
 from services.discord_logging import (
     _send_log_embed,
     get_or_create_log_webhook,
@@ -3240,8 +3241,7 @@ async def mongo_backup_loop():
                 buf = io.BytesIO()
                 with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
                     for name in db.list_collection_names():
-                        docs = list(db[name].find({}))
-                        zf.writestr(f"{name}.json", _json.dumps(docs, default=str, indent=2))
+                        write_collection_json(zf, name, db[name].find({}))
                 buf.seek(0)
                 size_mb = buf.getbuffer().nbytes / (1024 * 1024)
                 if size_mb > 9:
