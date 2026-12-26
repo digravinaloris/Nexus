@@ -222,19 +222,21 @@ def initialize_mongo(client_factory, mongo_uri, bot):
             "emoji": key["emoji"],
         }).sort("_id", 1)
         primary_id = None
-        duplicate_ids = []
         merged = {}
         for document in documents:
             if primary_id is None:
                 primary_id = document["_id"]
-            else:
-                duplicate_ids.append(document["_id"])
             for field in ("channel_id", "role_id", "creator_id"):
                 if field in document:
                     merged[field] = document[field]
         if primary_id is not None:
             reaction_roles.update_one({"_id": primary_id}, {"$set": merged})
-            reaction_roles.delete_many({"_id": {"$in": duplicate_ids}})
+            reaction_roles.delete_many({
+                "guild_id": key["guild_id"],
+                "message_id": key["message_id"],
+                "emoji": key["emoji"],
+                "_id": {"$ne": primary_id},
+            })
 
     # One mapping per guild/message/emoji; malformed legacy rows remain untouched.
     reaction_roles.create_index(
@@ -263,13 +265,10 @@ def initialize_mongo(client_factory, mongo_uri, bot):
             "channel_id": channel_id,
         }).sort("_id", 1)
         primary_id = None
-        duplicate_ids = []
         latest = None
         for document in documents:
             if primary_id is None:
                 primary_id = document["_id"]
-            else:
-                duplicate_ids.append(document["_id"])
             latest = document
         if primary_id is None or latest is None:
             continue
@@ -279,7 +278,10 @@ def initialize_mongo(client_factory, mongo_uri, bot):
             if key in latest
         }
         sticky_messages.update_one({"_id": primary_id}, {"$set": merged})
-        sticky_messages.delete_many({"_id": {"$in": duplicate_ids}})
+        sticky_messages.delete_many({
+            "channel_id": channel_id,
+            "_id": {"$ne": primary_id},
+        })
 
     # Sticky-message helpers address records by channel ID. The partial index
     # protects valid writes while leaving malformed legacy rows untouched.
