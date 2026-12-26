@@ -249,7 +249,6 @@ def get_sanction_stats(guild_id, days=30):
                     "$dateToString": {
                         "format": "%Y-%m-%d",
                         "date": "$timestamp",
-                        "timezone": "UTC",
                     }
                 },
                 "count": {"$sum": 1},
