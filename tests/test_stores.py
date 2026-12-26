@@ -613,9 +613,10 @@ def test_quarantine_store_lifecycle_and_reminder_flag(mongo_db):
 
     joined_at = datetime.datetime(2026, 11, 27, 12, 0)
     entry_id = quarantine_store.create_quarantine_entry(1, 42, 2, joined_at).inserted_id
-    pending = quarantine_store.get_pending_quarantine_reviews()
+    pending = list(quarantine_store.iter_pending_quarantine_reviews())
     assert len(pending) == 1
     assert pending[0]["user_id"] == "42"
+    assert quarantine_store.get_pending_quarantine_reviews() == pending
     quarantine_store.mark_quarantine_reminded(entry_id)
     assert quarantine_store.get_pending_quarantine_reviews() == []
 
