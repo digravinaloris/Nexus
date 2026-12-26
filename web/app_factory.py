@@ -11,7 +11,6 @@ from werkzeug.exceptions import ServiceUnavailable
 
 from localization.i18n import current_lang, current_theme, t
 from web import auth as web_auth
-from web import account as web_account
 from web import dashboard as web_dashboard
 from web import github_webhook
 from web import public as web_public
@@ -73,10 +72,6 @@ def create_web_app(
         DISCORD_CLIENT_ID=runtime_env.get("DISCORD_CLIENT_ID", ""),
         DISCORD_CLIENT_SECRET=runtime_env.get("DISCORD_CLIENT_SECRET", ""),
         DISCORD_REDIRECT_URI=runtime_env.get("DISCORD_REDIRECT_URI", ""),
-        GOOGLE_CLIENT_ID=runtime_env.get("GOOGLE_CLIENT_ID", ""),
-        GOOGLE_CLIENT_SECRET=runtime_env.get("GOOGLE_CLIENT_SECRET", ""),
-        GOOGLE_REDIRECT_URI=runtime_env.get("GOOGLE_REDIRECT_URI", ""),
-        DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY=runtime_env.get("DISCORD_REFRESH_TOKEN_ENCRYPTION_KEY", ""),
         TOTP_SECRET=runtime_env.get("TOTP_SECRET", ""),
         TURNSTILE_SITE_KEY=runtime_env.get("TURNSTILE_SITE_KEY", "").strip(),
         TURNSTILE_SECRET_KEY=runtime_env.get("TURNSTILE_SECRET_KEY", "").strip(),
@@ -142,8 +137,6 @@ def create_web_app(
         )
 
     web_auth.routes.register(app)
-    web_account.routes.register(app)
-    web_account.install_account_no_store_policy(app)
     web_public.routes.register(app)
     web_public.install_static_asset_cache_policy(app)
     web_dashboard.routes.register(app)
