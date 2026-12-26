@@ -1858,10 +1858,19 @@ rolemenu_group = app_commands.Group(
 async def config_rolemenu_additem(interaction: discord.Interaction, role: discord.Role, label: str = None):
     cfg = get_config(interaction.guild_id)
     items = cfg.get("pending_role_menu_items", [])
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        await interaction.response.send_message("❌ The pending role menu is invalid. Clear it and add the roles again.", ephemeral=True)
+        return
+    if not is_safe_self_service_role(role, interaction.guild.me):
+        await interaction.response.send_message(
+            f"❌ Role `{role.name}` is privileged, managed, or outside my hierarchy and cannot be self-assigned.",
+            ephemeral=True,
+        )
+        return
     if len(items) >= 25:
         await interaction.response.send_message("❌ A dropdown menu can only have 25 options max.", ephemeral=True)
         return
-    if any(item["role_id"] == role.id for item in items):
+    if any(item.get("role_id") == role.id for item in items):
         await interaction.response.send_message(f"**{role.name}** is already in the pending menu.", ephemeral=True)
         return
     items.append({"role_id": role.id, "label": (label or role.name)[:100]})
