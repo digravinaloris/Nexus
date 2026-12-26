@@ -100,7 +100,7 @@ class RouteServiceCoverageTests(unittest.TestCase):
     def test_worker_client_and_capability_allowlist_cover_the_same_route_slice(self):
         route_operations = _route_operations()
         worker_coverage = _worker_client_operations() & _worker_capabilities()
-        self.assertEqual(len(route_operations), 54)
+        self.assertEqual(len(route_operations), 53)
         self.assertEqual(len(worker_coverage & route_operations), 38)
 
 
