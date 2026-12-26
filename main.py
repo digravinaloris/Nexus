@@ -116,6 +116,7 @@ from services.owner_notify import (
     notify_owner_killswitch,
 )
 from services.pagination import PaginatedEmbedView
+from services.locked_channels import build_locked_channel_lines
 from services.role_menus import RoleMenuSelect, RoleMenuView
 from services.role_permissions import can_manage_role, can_moderate_member, can_use_self_service_role, is_safe_self_service_role
 from services.server_backups import create_server_backup, restore_server_backup
@@ -1081,25 +1082,15 @@ async def lockedchannels(interaction: discord.Interaction):
         embed = discord.Embed(description="✅ No channels are currently locked.", color=0x00cc00)
         await interaction.response.send_message(embed=embed)
         return
-    embed = discord.Embed(title="🔒 Locked Channels", color=0xff0000)
-    for doc in locked:
-        channel_id = doc["channel_id"]
-        channel_name = doc.get("channel_name", "unknown")
-        channel_type = doc.get("channel_type", "text")
-        icon = "🔊" if channel_type == "voice" else "#"
-        locked_at = doc.get("locked_at")
-        locked_at_str = locked_at.strftime("%Y-%m-%d %H:%M UTC") if locked_at else "Unknown"
-        try:
-            locked_by_user = await bot.fetch_user(int(doc.get("locked_by")))
-            locked_by_str = str(locked_by_user)
-        except Exception:
-            locked_by_str = f"ID {doc.get('locked_by', 'unknown')}"
-        embed.add_field(
-            name=f"{icon} {channel_name}",
-            value=f"<#{channel_id}>\nLocked by **{locked_by_str}** on {locked_at_str}",
-            inline=False,
-        )
-    await interaction.response.send_message(embed=embed)
+    lines = build_locked_channel_lines(locked)
+    view = PaginatedEmbedView(
+        "🔒 Locked Channels",
+        lines,
+        color=0xff0000,
+        per_page=10,
+        author_id=interaction.user.id,
+    )
+    await interaction.response.send_message(embed=view.build_embed(), view=view)
 
 
 @bot.tree.command(name="slowmode", description="Set slowmode delay on a channel")
