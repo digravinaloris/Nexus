@@ -1,7 +1,7 @@
 # Cloudflare migration: current-state audit
 
 Audit date: 2026-12-26  
-Audited baseline: `main` after PR #368 and PR #373 (commit `327c553d50f6a8f7d8272610792a9fbe45a074d5`).
+Audited baseline: `main` at `9d32a579dbdd18b88dd4b5f9f2975a01d97053d9` (after PR #944). Historical sections below retain their original audit dates and baselines.
 
 ## Executive summary
 
@@ -38,7 +38,7 @@ The production app factory uses Flask's default session interface unless a custo
 
 The removal of the unused refresh token reduced exposure, but it did not solve the access-token exposure. The server-side D1 session implementation in `cloudflare-spike/` is disposable proof code and is not wired into the production app.
 
-**Gate (implementation complete; rollout still blocked):** the opt-in MongoDB backend now provides opaque high-entropy cookies, hashed lookup keys, AES-GCM-encrypted server-side payloads, atomic OAuth-state consumption, session rotation/revocation, idle and absolute expiry, and fail-closed storage errors. Tests cover cookie opacity, Discord OAuth lifecycle, concurrency, key rotation, and storage outages. Google account linking was removed on 2026-12-26. The normal runtime still uses Flask's default signed-cookie interface unless `NEXUS_SESSION_BACKEND=mongodb` is explicitly configured. Do not enable it in production until a real staging environment validates Discord login/callback, Google linking, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback. Never place session keys in the repository or chat.
+**Gate (implementation complete; rollout still blocked):** the opt-in MongoDB backend now provides opaque high-entropy cookies, hashed lookup keys, AES-GCM-encrypted server-side payloads, atomic OAuth-state consumption, session rotation/revocation, idle and absolute expiry, and fail-closed storage errors. Tests cover cookie opacity, Discord OAuth lifecycle, concurrency, key rotation, and storage outages. Google sign-in and account linking were removed on 2026-12-26; Discord OAuth is the only supported provider. The normal runtime still uses Flask's default signed-cookie interface unless `NEXUS_SESSION_BACKEND=mongodb` is explicitly configured. Do not enable it in production until a real staging environment validates Discord login/callback, logout/revocation, concurrent callbacks, MongoDB outage/reconnect, restart behavior, key rotation, and rollback. Never place session keys in the repository or chat.
 
 ### 2. The production web app is still coupled to the bot process
 
@@ -73,7 +73,7 @@ Pages should serve static assets where appropriate; the Worker should handle dyn
 ## Recommended implementation order
 
 1. **Keep the route-to-service inventory current.** PR #773 expands the maintained AST scanner in `cloudflare-spike/tests/test_route_operation_contract.py` to follow repository-local imported helpers and imported route decorators, including their nested wrappers. Its tests now guard the previous inventory as a lower bound and explicitly cover the `guild_presence` call reached through dashboard authorization. Exact post-expansion totals are not pinned yet; do not present the old 50/27/23 counts as current coverage. The older 60-operation/25-overlap inventory is also historical and not directly comparable.
-2. **Validate the opt-in MongoDB server-side session backend in staging.** PRs #753–#756 and #758–#759 implement the store, encrypted Flask interface, opt-in runtime wiring, Discord OAuth integration coverage, Google-link integration coverage, and an exact-host OAuth transport regression. The default runtime remains unchanged. Provision a dedicated 32-byte AES key through the staging secret manager, validate login/logout, concurrency, outage/reconnect, restart, key rotation, and rollback, then make a separate activation decision. Do not deploy or enable it as part of migration preparation.
+2. **Validate the opt-in MongoDB server-side session backend in staging.** PRs #753–#756 and #758–#759 implement the store, encrypted Flask interface, opt-in runtime wiring, Discord OAuth integration coverage, and an exact-host OAuth transport regression. Google-link integration coverage and the associated feature were subsequently retired by PRs #938–#939. The default runtime remains unchanged. Provision a dedicated 32-byte AES key through the staging secret manager, validate login/logout, concurrency, outage/reconnect, restart, key rotation, and rollback, then make a separate activation decision. Do not deploy or enable it as part of migration preparation.
 3. **Close remaining route-service gaps with operation-specific contracts.** The bounded `public_submit_appeal`, principal-bound audit operations, and token-bound Turnstile operations are included in the Worker capability allowlist. PR #773 brings repository-local imported helpers and authentication decorators into the route scan, but exact post-expansion totals still need a full inventory pass. Do not bulk-forward remaining operations; choose one narrow operation at a time and review identity binding, bot-side authorization, DTO shape, replay/idempotency, rate limits, audit behavior, and failure semantics.
 4. **Separate web and bot runtime configuration.** Add a separately testable Worker app entry point and explicit dependency allowlist without changing the existing Render startup path.
 5. **Prove parity for supported routes and assets.** Validate OAuth, dashboard permissions/actions, appeals, verification, and GitHub webhook behavior; inventory templates, assets, cache rules, redirects, and dependency compatibility. PR #624 deliberately removed mobile REST and calendar features, so neither is part of current migration parity.
@@ -271,3 +271,20 @@ This checkpoint supersedes the older "latest main" statements above. Earlier sec
 - Full Worker route/template/static-asset parity and production operational readiness remain unproven. Keep the Worker isolated and default-deny. No Cloudflare resource creation, secret provisioning, DNS change, deployment, OAuth redirect change, or production traffic cutover has occurred.
 
 The verified `main` commit at this checkpoint is `a2572a15e55ed34753cea4b490cf07de7d15da2b` (PR #864). PR #862, #863, and #864 were merged only after their required checks passed. There were no open pull requests immediately after this checkpoint.
+
+
+## Latest verified checkpoint (2026-12-26 — after PRs #938–#944)
+
+This checkpoint supersedes older statements above wherever they describe current authentication or staging safety. Older route counts and PR chronologies remain historical unless explicitly re-audited.
+
+- PRs #938–#939 removed Google sign-in, account linking, their routes, callbacks, backend operations, dependencies, and associated tests. Discord OAuth is the only supported login provider. Historical Google references in this audit or older inventories must not be interpreted as active routes, operations, or staging requirements.
+- PR #940 added a read-only staging preflight. PR #942 rejects reused secret values across the required staging secret classes. PR #944 further restricts the preflight to the isolated Worker name `nexus-staging`, D1 database name `nexus-staging`, explicit `workers_dev: true`, and no custom domains or routes.
+- PR #943 makes BotService anti-replay nonces single-use immediately after signature verification, including requests later rejected by authorization.
+- The isolated Cloudflare D1 database `nexus-staging` exists in the EU jurisdiction. It has not been migrated or populated. No Worker has been deployed, no secrets have been configured, and no DNS, production site, Render service, or production OAuth configuration has been changed.
+- The Worker remains a default-deny migration proof, not a complete deployable copy of the Nexus website. Its route gate enables only the explicitly reviewed health/static routes by default. OAuth, dashboard, verification, appeals, webhook, and other application routes remain gated pending end-to-end parity and security review.
+- The existing D1 session migration is explicitly marked as local/CI groundwork. Do not apply it to the staging database or treat it as a production schema without a separately reviewed migration plan.
+- The bot remains on Render. Cloudflare migration work is limited to the website/dashboard/API; Nexus Utils, Google login, and music/Lavalink are not migration targets.
+
+Verified `main` baseline: `9d32a579dbdd18b88dd4b5f9f2975a01d97053d9` (PR #944). At the time of this checkpoint, post-merge Tests and Cloudflare Worker Spike workflows had succeeded; CodeQL and dependency audit were still running. Recheck exact commit workflow status before any later release decision.
+
+No Worker deployment, D1 migration, secret provisioning, DNS change, production OAuth redirect change, Render change, or production traffic cutover is included in this checkpoint.
