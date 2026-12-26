@@ -511,6 +511,19 @@ def test_signed_dispatch_rejects_resource_settings_without_admin_principal():
 
 
 
+
+def test_retired_google_link_status_is_not_an_internal_operation():
+    client, service = _client()
+    body = _request_body({
+        "method": "account_google_link_status",
+        "args": ["42"],
+        "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
 def test_signed_dispatch_sets_language_only_for_signed_owner():
     client, service = _client()
     body = _request_body({
