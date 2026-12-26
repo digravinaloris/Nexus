@@ -82,6 +82,7 @@ from security.verification import (
     verification_url,
 )
 from services.activity_charts import _generate_activity_chart
+from services.command_cooldowns import prune_expired_command_cooldowns
 from services.guild_lock_state import guild_command_access_allowed, is_guild_locked
 from services.automod_checks import (
     SPAM_MESSAGE_COUNT,
@@ -307,6 +308,8 @@ _cached_global_commands = []  # snapshot des commandes, pris avant de vider le b
 
 _command_cooldowns = {}  # {user_id: last_invocation_timestamp}
 COMMAND_COOLDOWN_SECONDS = 2
+COMMAND_COOLDOWN_CLEANUP_INTERVAL_SECONDS = 60
+_last_command_cooldown_cleanup = 0
 
 _invite_cache = {}  # {guild_id: {invite_code: uses}} — snapshot pour détecter quelle invite a servi à un join
 _temp_voice_channels = {}  # {channel_id: guild_id} — salons "Join to Create" à supprimer une fois vides
@@ -330,6 +333,14 @@ async def global_interaction_check(interaction: discord.Interaction) -> bool:
         return False
 
     now = time.time()
+    global _last_command_cooldown_cleanup
+    _last_command_cooldown_cleanup = prune_expired_command_cooldowns(
+        _command_cooldowns,
+        now,
+        COMMAND_COOLDOWN_SECONDS,
+        _last_command_cooldown_cleanup,
+        COMMAND_COOLDOWN_CLEANUP_INTERVAL_SECONDS,
+    )
     last = _command_cooldowns.get(interaction.user.id, 0)
     if now - last < COMMAND_COOLDOWN_SECONDS:
         await interaction.response.send_message(
