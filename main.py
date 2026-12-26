@@ -199,7 +199,8 @@ from stores.sanctions_store import (
     set_warns,  # legacy compatibility re-export
     submit_ban_appeal,
     update_case_reason,
-    get_active_tempbans,
+    iter_active_tempbans,
+    get_active_tempbans,  # legacy compatibility re-export
 )
 from stores.scheduled_tasks_store import (
     create_announcement,
@@ -3112,7 +3113,7 @@ async def tempban_check_loop():
     while not bot.is_closed():
         try:
             now = datetime.datetime.utcnow()
-            for doc in get_active_tempbans():
+            for doc in iter_active_tempbans():
                 if doc["unban_at"] <= now:
                     guild = bot.get_guild(int(doc["guild_id"]))
                     if guild:

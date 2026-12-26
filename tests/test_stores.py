@@ -484,6 +484,8 @@ def test_tempban_store_lifecycle_and_sanction_history(mongo_db):
     active = sanctions_store.get_active_tempbans()
     assert len(active) == 1
     assert active[0]["unban_at"] == unban_at.replace(tzinfo=None)
+    streamed = list(sanctions_store.iter_active_tempbans())
+    assert [row["_id"] for row in streamed] == [active[0]["_id"]]
 
     sanctions_store.remove_tempban(1, 42)
     assert sanctions_store.get_active_tempbans() == []
