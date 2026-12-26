@@ -265,17 +265,19 @@ def test_signed_dispatch_returns_false_for_non_owner():
 
 def test_signed_dispatch_rejects_missing_or_malformed_principal():
     client, service = _client()
-    for principal in (None, {}, {"type": "discord_user", "user_id": "042"},
-                      {"type": "discord_user", "user_id": "0"},
-                      {"type": "discord_user", "user_id": 42},
-                      {"type": "other", "user_id": "42"},
-                      {"type": "discord_user", "user_id": "42", "extra": True}):
+    for index, principal in enumerate((None, {}, {"type": "discord_user", "user_id": "042"},
+                                {"type": "discord_user", "user_id": "0"},
+                                {"type": "discord_user", "user_id": 42},
+                                {"type": "other", "user_id": "42"},
+                                {"type": "discord_user", "user_id": "42", "extra": True})):
         # Keep the request envelope exact; malformed or absent identity is denied.
         body = _request_body({
             "method": "is_guild_owner", "args": ["123"], "kwargs": {},
             **({"principal": principal} if principal is not None else {}),
         }, include_principal=principal is not None)
-        response = client.post(PATH, data=body, headers=_signed_headers(body))
+        response = client.post(
+            PATH, data=body, headers=_signed_headers(body, nonce=f"malformed-principal-{index:08d}")
+        )
         assert response.status_code == 403
     assert service.calls == []
 
