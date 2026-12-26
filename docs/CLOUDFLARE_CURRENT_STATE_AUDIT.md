@@ -288,3 +288,19 @@ This checkpoint supersedes older statements above wherever they describe current
 Verified `main` baseline: `9d32a579dbdd18b88dd4b5f9f2975a01d97053d9` (PR #944). At the time of this checkpoint, post-merge Tests and Cloudflare Worker Spike workflows had succeeded; CodeQL and dependency audit were still running. Recheck exact commit workflow status before any later release decision.
 
 No Worker deployment, D1 migration, secret provisioning, DNS change, production OAuth redirect change, Render change, or production traffic cutover is included in this checkpoint.
+
+
+## Verified checkpoint after PR #947 (2026-12-26)
+
+Verified baseline: `main` at `f400cd3511bd16628fa9e56457b590a9adce6148`.
+
+- PRs #938–#939 removed Google authentication and the retired Google-link backend. Discord OAuth is the only supported login provider.
+- PR #940 added the read-only local staging preflight. PR #942 added checks that reject reused secret values. PR #944 restricted the preflight to an isolated `nexus-staging` Worker and `nexus-staging` D1 target, with `workers_dev` required and custom routes/domains rejected.
+- PR #947 tightened the D1 session migration: encrypted session ciphertext must meet the adapter's minimum authenticated-payload length, and a session rotation target cannot equal its own session hash. Regression tests cover both invalid rows.
+- PR #947 is merged. The post-merge Tests, Cloudflare Worker Spike, and Security and Code Quality workflows all completed successfully, including secret scanning, Python static checks, dependency audit, Semgrep, and CodeQL.
+- The Cloudflare account currently has a dedicated EU D1 database named `nexus-staging`. It remains blank: no migration has been applied and no session table has been created.
+- No Cloudflare Worker has been deployed. No staging secrets, OAuth callback configuration, or BotService staging endpoint have been provisioned. No DNS, public website, production OAuth, or Render settings have been changed.
+
+The staging D1's existence is not evidence that the Worker application is deployable. The Worker route gate remains default-deny, with only the JSON health endpoint and two public static assets enabled by default. Dashboard, OAuth, verification, appeals, webhook, and moderation routes remain unavailable. Continue treating `cloudflare-spike/` as an isolated compatibility proof, not the complete production website.
+
+This checkpoint records repository and Cloudflare resource state only. It does not authorize applying migrations, configuring secrets, deploying a Worker, changing OAuth callbacks, changing DNS, or moving production traffic.
