@@ -162,25 +162,18 @@ def initialize_mongo(client_factory, mongo_uri, bot):
 
     # Merge legacy duplicate reaction-role mappings before enforcing uniqueness.
     reaction_roles = database["reaction_roles"]
-    reaction_role_groups = reaction_roles.aggregate([
-        {"$match": {
-            "guild_id": {"$type": "string"},
-            "message_id": {"$type": "string"},
-            "emoji": {"$type": "string"},
-        }},
-        {"$sort": {"_id": 1}},
-        {"$group": {
-            "_id": {
-                "guild_id": "$guild_id",
-                "message_id": "$message_id",
-                "emoji": "$emoji",
-            },
-            "documents": {"$push": "$ROOT"},
-        }},
-        {"$match": {"$expr": {"$gt": [{"$size": "$documents"}, 1]}}},
-    ])
-    for group in reaction_role_groups:
-        documents = group["documents"]
+    reaction_role_groups = {}
+    for document in reaction_roles.find({
+        "guild_id": {"$type": "string"},
+        "message_id": {"$type": "string"},
+        "emoji": {"$type": "string"},
+    }).sort("_id", 1):
+        key = (document["guild_id"], document["message_id"], document["emoji"])
+        reaction_role_groups.setdefault(key, []).append(document)
+
+    for documents in reaction_role_groups.values():
+        if len(documents) < 2:
+            continue
         primary = documents[0]
         merged = {}
         for document in documents:
@@ -197,11 +190,9 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         [("guild_id", 1), ("message_id", 1), ("emoji", 1)],
         unique=True,
         partialFilterExpression={
-            "$and": [
-                {"guild_id": {"$type": "string"}},
-                {"message_id": {"$type": "string"}},
-                {"emoji": {"$type": "string"}},
-            ]
+            "guild_id": {"$type": "string"},
+            "message_id": {"$type": "string"},
+            "emoji": {"$type": "string"},
         },
         name="uniq_reaction_role_mapping",
     )
