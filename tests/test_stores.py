@@ -257,9 +257,9 @@ def test_sanction_stats_group_timestamps_by_utc_day(mongo_db):
     yesterday = today - datetime.timedelta(days=1)
     mongo_db["sanctions"].insert_many([
         {"guild_id": "1", "timestamp": datetime.datetime.combine(today, datetime.time(1))},
-        {"guild_id": "1", "timestamp": datetime.datetime.combine(today, datetime.time(12), tzinfo=UTC)},
-        {"guild_id": "1", "timestamp": datetime.datetime.combine(yesterday, datetime.time(23), tzinfo=UTC)},
-        {"guild_id": "2", "timestamp": datetime.datetime.combine(today, datetime.time(8), tzinfo=UTC)},
+        {"guild_id": "1", "timestamp": datetime.datetime.combine(today, datetime.time(12))},
+        {"guild_id": "1", "timestamp": datetime.datetime.combine(yesterday, datetime.time(23))},
+        {"guild_id": "2", "timestamp": datetime.datetime.combine(today, datetime.time(8))},
     ])
 
     series = sanctions_store.get_sanction_stats(1, days=3)
