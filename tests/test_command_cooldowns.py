@@ -17,11 +17,11 @@ def test_prune_expired_command_cooldowns_removes_only_expired_entries():
     )
 
     assert last_cleanup == 100.0
-    assert cooldowns == {3: 99.0}
+    assert cooldowns == {2: 98.5, 3: 99.0}
 
 
 def test_prune_expired_command_cooldowns_skips_scan_until_interval():
-    cooldowns = {1: 90.0, 2: 99.0}
+    cooldowns = {1: 90.0, 2: 159.0}
 
     last_cleanup = prune_expired_command_cooldowns(
         cooldowns,
@@ -32,11 +32,11 @@ def test_prune_expired_command_cooldowns_skips_scan_until_interval():
     )
 
     assert last_cleanup == 100.0
-    assert cooldowns == {1: 90.0, 2: 99.0}
+    assert cooldowns == {1: 90.0, 2: 159.0}
 
 
 def test_prune_expired_command_cooldowns_scans_when_interval_elapses():
-    cooldowns = {1: 90.0, 2: 99.0}
+    cooldowns = {1: 90.0, 2: 159.0}
 
     last_cleanup = prune_expired_command_cooldowns(
         cooldowns,
@@ -47,4 +47,4 @@ def test_prune_expired_command_cooldowns_scans_when_interval_elapses():
     )
 
     assert last_cleanup == 160.0
-    assert cooldowns == {2: 99.0}
+    assert cooldowns == {2: 159.0}
