@@ -200,6 +200,7 @@ from stores.sanctions_store import (
     submit_ban_appeal,
     update_case_reason,
     iter_active_tempbans,
+    get_active_tempbans,  # legacy compatibility re-export
 )
 from stores.scheduled_tasks_store import (
     create_announcement,
