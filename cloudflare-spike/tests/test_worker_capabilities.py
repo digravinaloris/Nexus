@@ -34,6 +34,9 @@ class WorkerCapabilityTests(unittest.TestCase):
         }
         self.assertTrue(WORKER_SUPPORTED_OPERATIONS.issubset(client_operations))
 
+    def test_retired_google_link_status_is_not_allowlisted(self):
+        self.assertNotIn("account_google_link_status", WORKER_SUPPORTED_OPERATIONS)
+
     def test_identity_based_authorization_checks_require_signed_session_principal(self):
         enabled = {"is_guild_owner", "is_guild_admin"}
         self.assertTrue(enabled.issubset(WORKER_SUPPORTED_OPERATIONS))
