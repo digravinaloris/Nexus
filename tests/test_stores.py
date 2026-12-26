@@ -554,6 +554,7 @@ def test_sanction_store_case_updates_and_queries(mongo_db):
     assert case["edited_by"] == "8"
     assert case["followup_notes"][0]["text"] == "Reviewed"
     assert len(sanctions_store.list_guild_sanctions(1)) == 1
+    assert [row["case_id"] for row in sanctions_store.iter_guild_sanctions(1)] == [case_id]
     assert len(sanctions_store.list_sanctions_since(1, edited_at.replace(tzinfo=None))) == 1
 
 
