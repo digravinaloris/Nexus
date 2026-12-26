@@ -13,6 +13,11 @@ def test_initialize_mongo_adds_operational_store_query_indexes():
     initialize_mongo(lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace())
 
     expected = {
+        "audit_log": {
+            "idx_audit_log_guild_recent": [
+                ("guild_id", 1), ("timestamp", -1),
+            ],
+        },
         "notes": {
             "idx_notes_member_latest": [
                 ("guild_id", 1), ("user_id", 1), ("timestamp", -1),
