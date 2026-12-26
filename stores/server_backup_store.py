@@ -27,7 +27,9 @@ def insert_server_backup(backup_doc):
 
 def list_server_backups(guild_id):
     return list(
-        col.server_backups.find({"guild_id": str(guild_id)}).sort("created_at", -1)
+        col.server_backups.find({"guild_id": str(guild_id)})
+        .sort("created_at", -1)
+        .limit(5)
     )
 
 
