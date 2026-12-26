@@ -280,6 +280,12 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_reminders_pending_delivery",
     )
 
+    # The dashboard activity feed filters audit entries by guild and newest timestamp.
+    database["audit_log"].create_index(
+        [("guild_id", 1), ("timestamp", -1)],
+        name="idx_audit_log_guild_recent",
+    )
+
     # Support the moderation history, case browser, and active-tempban queries.
     sanctions = database["sanctions"]
     sanctions.create_index(
