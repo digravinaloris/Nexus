@@ -49,7 +49,7 @@ async def reverse_sanction(guild, sanction_type, user_id, case_id):
         try:
             await guild.unban(discord.Object(id=int(user_id)), reason="Appeal accepted")
             return "user unbanned"
-        except discord.HTTPException:
+        except discord.NotFound:
             return "user was already not banned"
     if sanction_type == "mute":
         member = guild.get_member(int(user_id))
