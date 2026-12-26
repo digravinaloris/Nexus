@@ -51,7 +51,6 @@ COLLECTION_NAMES = {
     "faq": "faq",  # guild-scoped FAQ documents are cleaned up when a guild is removed
     "templates": "templates",  # GLOBALE : PAS scopée par guild_id, contrairement au reste
     "verification_challenges": "verification_challenges",  # liens de vérification Turnstile (core.col uniquement)
-    "account_links": "account_links",  # liaisons OAuth Google et refresh tokens chiffrés
 }
 
 
