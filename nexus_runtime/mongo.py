@@ -251,6 +251,29 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_invite_use_guild_inviter",
     )
 
+    # Support the collection access patterns used by staff notes, backups,
+    # quarantine review, and pending scheduled delivery without constraining writes.
+    database["notes"].create_index(
+        [("guild_id", 1), ("user_id", 1), ("timestamp", -1)],
+        name="idx_notes_member_latest",
+    )
+    database["server_backups"].create_index(
+        [("guild_id", 1), ("created_at", -1)],
+        name="idx_server_backups_guild_latest",
+    )
+    database["quarantine"].create_index(
+        [("reviewed", 1), ("reminded", 1)],
+        name="idx_quarantine_pending_review",
+    )
+    database["scheduled_announcements"].create_index(
+        [("sent", 1), ("send_at", 1)],
+        name="idx_scheduled_pending_delivery",
+    )
+    database["reminders"].create_index(
+        [("sent", 1), ("due_at", 1)],
+        name="idx_reminders_pending_delivery",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(
