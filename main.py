@@ -203,8 +203,8 @@ from stores.sanctions_store import (
 from stores.scheduled_tasks_store import (
     create_announcement,
     create_reminder,
-    get_due_announcements,
-    get_due_reminders,
+    iter_due_announcements,
+    iter_due_reminders,
     mark_announcement_sent,
     mark_reminder_sent,
 )
@@ -3217,7 +3217,7 @@ async def scheduled_announcements_loop():
     while not bot.is_closed():
         try:
             now = datetime.datetime.now(datetime.timezone.utc)
-            due = get_due_announcements(now)
+            due = iter_due_announcements(now)
             for doc in due:
                 channel = bot.get_channel(int(doc["channel_id"]))
                 if channel is None:
@@ -3282,7 +3282,7 @@ async def reminders_loop():
     while not bot.is_closed():
         try:
             now = datetime.datetime.now(datetime.timezone.utc)
-            due = get_due_reminders(now)
+            due = iter_due_reminders(now)
             for doc in due:
                 try:
                     user = bot.get_user(int(doc["user_id"])) or await bot.fetch_user(int(doc["user_id"]))
