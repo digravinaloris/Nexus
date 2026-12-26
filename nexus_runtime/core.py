@@ -50,7 +50,6 @@ COLLECTION_NAMES = {
     "reminders": "reminders",
     "faq": "faq",  # guild-scoped FAQ documents are cleaned up when a guild is removed
     "templates": "templates",  # GLOBALE : PAS scopée par guild_id, contrairement au reste
-    "faq": "faq",              # utilisée par cogs/faq.py (via bot.db)
     "verification_challenges": "verification_challenges",  # liens de vérification Turnstile (core.col uniquement)
     "account_links": "account_links",  # liaisons OAuth Google et refresh tokens chiffrés
 }
