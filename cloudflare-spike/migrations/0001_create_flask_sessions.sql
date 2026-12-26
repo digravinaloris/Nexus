@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS spike_flask_sessions (
         CHECK (
             rotated_to IS NULL
             OR (
-                length(rotated_to) = 64
+                revoked_at IS NOT NULL
+                AND length(rotated_to) = 64
                 AND rotated_to NOT GLOB '*[^0-9a-f]*'
                 AND rotated_to <> session_hash
             )
