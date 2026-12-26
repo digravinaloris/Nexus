@@ -8,8 +8,10 @@ from nexus_runtime.core import col
 def insert_server_backup(backup_doc):
     result = col.server_backups.insert_one(backup_doc)
     guild_id = str(backup_doc["guild_id"])
-    backups = list(col.server_backups.find({"guild_id": guild_id}).sort("created_at", -1))
-    for old in backups[5:]:
+    old_backups = col.server_backups.find(
+        {"guild_id": guild_id}
+    ).sort("created_at", -1).skip(5)
+    for old in old_backups:
         col.server_backups.delete_one({"_id": old["_id"]})
     return result.inserted_id
 
