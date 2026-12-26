@@ -23,7 +23,11 @@ def get_inviter_leaderboard(guild_id, limit=10):
 
 
 def get_invite_for_member(guild_id, invited_user_id):
-    return col.invite_uses.find_one({
-        "guild_id": str(guild_id),
-        "invited_user_id": str(invited_user_id),
-    })
+    """Return the most recent tracked join for this member in this guild."""
+    return col.invite_uses.find_one(
+        {
+            "guild_id": str(guild_id),
+            "invited_user_id": str(invited_user_id),
+        },
+        sort=[("timestamp", -1)],
+    )
