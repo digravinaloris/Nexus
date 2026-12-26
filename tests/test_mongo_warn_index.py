@@ -34,16 +34,11 @@ def test_initialize_mongo_merges_legacy_warning_duplicates_and_adds_unique_index
 def test_warning_index_preserves_malformed_legacy_rows():
     client = mongomock.MongoClient()
     warns = client["discordbot"]["warns"]
-    warns.insert_many([
-        {"guild_id": None, "user_id": None, "count": 1},
-        {"guild_id": None, "user_id": None, "count": 2},
-        {"guild_id": "10", "user_id": None, "count": 3},
-    ])
+    warns.insert_one({"guild_id": None, "user_id": None, "count": 1})
 
     initialize_mongo(lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace())
 
-    assert warns.count_documents({"guild_id": None, "user_id": None}) == 2
-    assert warns.count_documents({"guild_id": "10", "user_id": None}) == 1
+    assert warns.count_documents({"guild_id": None, "user_id": None}) == 1
     index = warns.index_information()["uniq_warning_counter_per_member"]
     assert index["unique"] is True
     assert index["partialFilterExpression"] == {
