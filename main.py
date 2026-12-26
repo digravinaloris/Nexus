@@ -2996,17 +2996,23 @@ export_group = app_commands.Group(name="export", description="Export server data
 async def export_sanctions(interaction: discord.Interaction):
     await interaction.response.defer(ephemeral=True)
     records = iter_guild_sanctions(interaction.guild_id)
-    if not records:
+    first_record = next(records, None)
+    if first_record is None:
         await interaction.followup.send("No sanctions to export.", ephemeral=True)
         return
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["case_id", "type", "user_id", "moderator_id", "reason", "timestamp"])
-    for r in records:
+
+    def write_record(record):
         writer.writerow([
-            r.get("case_id", ""), r.get("type", ""), r.get("user_id", ""),
-            r.get("moderator_id", ""), r.get("reason", ""), r.get("timestamp", ""),
+            record.get("case_id", ""), record.get("type", ""), record.get("user_id", ""),
+            record.get("moderator_id", ""), record.get("reason", ""), record.get("timestamp", ""),
         ])
+
+    write_record(first_record)
+    for record in records:
+        write_record(record)
     file = discord.File(io.BytesIO(buf.getvalue().encode("utf-8")), filename=f"sanctions_{interaction.guild_id}.csv")
     await interaction.followup.send("📄 Here's the export:", file=file, ephemeral=True)
 
