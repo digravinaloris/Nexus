@@ -2,6 +2,7 @@
 import discord
 
 from services.guild_lock_state import guild_command_access_allowed
+from services.role_permissions import is_safe_self_service_role
 from stores.config_store import update_config
 
 
@@ -68,12 +69,17 @@ class SetupWizardView(discord.ui.View):
             await interaction.response.send_message("✅ Auto-role cleared.", ephemeral=True)
             return
         role = select.values[0]
-        risky = ("administrator", "manage_guild", "ban_members", "kick_members", "manage_roles")
+        if not is_safe_self_service_role(role, interaction.guild.me):
+            await interaction.response.send_message(
+                "❌ Choose an ordinary role below Nexus without administrative or moderation permissions.",
+                ephemeral=True,
+            )
+            return
+
         update_config(self.guild_id, "autorole", role.id)
-        warning = ""
-        if any(getattr(role.permissions, p) for p in risky):
-            warning = "\n⚠️ Careful: this role has sensitive permissions and will be given to **every** new member."
-        await interaction.response.send_message(f"✅ Auto-role set to **{role.name}**.{warning}", ephemeral=True)
+        await interaction.response.send_message(
+            f"✅ Auto-role set to **{role.name}**.", ephemeral=True
+        )
 
     @discord.ui.select(
         cls=discord.ui.ChannelSelect,
