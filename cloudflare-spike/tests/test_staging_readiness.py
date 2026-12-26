@@ -20,11 +20,14 @@ class StagingReadinessTests(unittest.TestCase):
         (self.root / "public").mkdir()
         self.config = self.root / "wrangler.flask.jsonc"
         self.config.write_text(json.dumps({
+            "name": "nexus-staging",
+            "workers_dev": True,
             "main": "src/flask_app_worker.py",
             "compatibility_flags": ["python_workers"],
             "assets": {"directory": "./public", "binding": "ASSETS"},
             "d1_databases": [{
                 "binding": "DB",
+                "database_name": "nexus-staging",
                 "database_id": "12345678-1234-1234-1234-123456789abc",
                 "migrations_dir": "./migrations",
             }],
@@ -99,6 +102,36 @@ class StagingReadinessTests(unittest.TestCase):
         self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V2"] = "not-a-key"
         errors = check_staging_readiness(self.config, self.environ)
         self.assertTrue(any("NEXUS_SESSION_ENCRYPTION_KEY_V2 must be exactly" in error for error in errors))
+
+
+    def test_non_staging_worker_name_is_rejected(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["name"] = "nexus-production"
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("Wrangler Worker name must be nexus-staging.", errors)
+
+    def test_non_staging_database_name_is_rejected(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["d1_databases"][0]["database_name"] = "nexus-production"
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("The D1 database name must be nexus-staging.", errors)
+
+    def test_custom_domains_and_routes_are_rejected(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["routes"] = [{"pattern": "nexus.example.com/*", "zone_name": "example.com"}]
+        config["custom_domains"] = ["nexus.example.com"]
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("Staging config must not define production routes or custom domains.", errors)
+
+    def test_workers_dev_must_be_explicitly_enabled(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["workers_dev"] = False
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("Staging must deploy only to its workers.dev hostname.", errors)
 
     def test_native_worker_entrypoint_is_not_accepted_as_flask_staging(self):
         config = json.loads(self.config.read_text(encoding="utf-8"))
