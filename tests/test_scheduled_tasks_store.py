@@ -50,3 +50,24 @@ def test_reminder_is_marked_sent_only_once_after_delivery(mongo_db):
     assert scheduled_tasks_store.mark_reminder_sent(task_id) is True
     assert scheduled_tasks_store.mark_reminder_sent(task_id) is False
     assert scheduled_tasks_store.get_due_reminders(datetime.datetime.now(UTC)) == []
+
+
+
+def test_due_announcement_iterator_streams_records(mongo_db):
+    now = datetime.datetime.now(UTC)
+    first_id = scheduled_tasks_store.create_announcement(1, 2, "First", now, 3).inserted_id
+    second_id = scheduled_tasks_store.create_announcement(1, 2, "Second", now, 3).inserted_id
+
+    cursor = scheduled_tasks_store.iter_due_announcements(now)
+    assert iter(cursor) is cursor
+    assert {doc["_id"] for doc in cursor} == {first_id, second_id}
+
+
+def test_due_reminder_iterator_streams_records(mongo_db):
+    now = datetime.datetime.now(UTC)
+    first_id = scheduled_tasks_store.create_reminder(4, 1, "First", now, now).inserted_id
+    second_id = scheduled_tasks_store.create_reminder(5, 1, "Second", now, now).inserted_id
+
+    cursor = scheduled_tasks_store.iter_due_reminders(now)
+    assert iter(cursor) is cursor
+    assert {doc["_id"] for doc in cursor} == {first_id, second_id}
