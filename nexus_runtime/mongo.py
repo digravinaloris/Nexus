@@ -274,6 +274,46 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_reminders_pending_delivery",
     )
 
+    # Support the moderation history, case browser, and active-tempban queries.
+    sanctions = database["sanctions"]
+    sanctions.create_index(
+        [("guild_id", 1), ("timestamp", -1)],
+        name="idx_sanctions_guild_recent",
+    )
+    sanctions.create_index(
+        [("guild_id", 1), ("user_id", 1), ("timestamp", -1)],
+        name="idx_sanctions_member_history",
+    )
+    sanctions.create_index(
+        [("guild_id", 1), ("type", 1), ("timestamp", -1)],
+        name="idx_sanctions_guild_type_recent",
+    )
+    sanctions.create_index(
+        [("type", 1), ("unban_at", 1)],
+        name="idx_sanctions_active_tempbans",
+    )
+
+    # Appeals are resolved by token or reviewed by guild/status in submission order.
+    ban_appeals = database["ban_appeals"]
+    ban_appeals.create_index(
+        [("token", 1)],
+        name="idx_ban_appeals_token",
+    )
+    ban_appeals.create_index(
+        [("guild_id", 1), ("status", 1), ("submitted_at", -1)],
+        name="idx_ban_appeals_guild_status_submitted",
+    )
+    ban_appeals.create_index(
+        [("guild_id", 1), ("case_id", 1)],
+        name="idx_ban_appeals_guild_case",
+    )
+
+    # Channel lock reads and updates always include both identifiers.
+    database["locked_channels"].create_index(
+        [("guild_id", 1), ("channel_id", 1)],
+        name="idx_locked_channels_guild_channel",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(
