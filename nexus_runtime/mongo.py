@@ -231,6 +231,18 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="uniq_sticky_message_per_channel",
     )
 
+    # Speed up invite attribution lookup (including re-joins) and per-guild
+    # inviter leaderboard aggregation without restricting repeat join records.
+    invite_uses = database["invite_uses"]
+    invite_uses.create_index(
+        [("guild_id", 1), ("invited_user_id", 1), ("timestamp", -1)],
+        name="idx_invite_use_member_latest",
+    )
+    invite_uses.create_index(
+        [("guild_id", 1), ("inviter_id", 1)],
+        name="idx_invite_use_guild_inviter",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(
