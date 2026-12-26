@@ -5,6 +5,7 @@ import asyncio
 import csv
 import datetime
 import io
+from itertools import chain
 import json as _json
 import os
 import re
@@ -182,6 +183,7 @@ from stores.sanctions_store import (
     get_ban_appeal_by_case,
     get_case,
     get_locked_channels,
+    iter_locked_channels,
     get_next_case_id,
     get_sanction_history,
     get_sanction_stats,
@@ -1078,12 +1080,13 @@ async def vunlock(interaction: discord.Interaction, channel: discord.VoiceChanne
 @bot.tree.command(name="lockedchannels", description="List all currently locked channels")
 async def lockedchannels(interaction: discord.Interaction):
     if not await check_access(interaction, "lockedchannels", None): return
-    locked = get_locked_channels(interaction.guild_id)
-    if not locked:
+    locked = iter_locked_channels(interaction.guild_id)
+    first_locked = next(locked, None)
+    if first_locked is None:
         embed = discord.Embed(description="✅ No channels are currently locked.", color=0x00cc00)
         await interaction.response.send_message(embed=embed)
         return
-    lines = build_locked_channel_lines(locked)
+    lines = build_locked_channel_lines(chain((first_locked,), locked))
     view = PaginatedEmbedView(
         "🔒 Locked Channels",
         lines,
