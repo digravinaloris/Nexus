@@ -301,6 +301,24 @@ def initialize_mongo(client_factory, mongo_uri, bot):
             name=f"idx_{collection_name}_guild_cleanup",
         )
 
+    # Verification challenges are resolved by token, or by member while reusing
+    # a recent link. Index the expiry cleanup range as well as both lookup paths.
+    verification_challenges = database["verification_challenges"]
+    verification_challenges.create_index(
+        [("token", 1)],
+        unique=True,
+        partialFilterExpression={"token": {"$type": "string"}},
+        name="uniq_verification_challenge_token",
+    )
+    verification_challenges.create_index(
+        [("guild_id", 1), ("user_id", 1), ("used", 1), ("created_at", -1)],
+        name="idx_verification_challenge_member_latest",
+    )
+    verification_challenges.create_index(
+        [("expires_at", 1)],
+        name="idx_verification_challenge_expiry_cleanup",
+    )
+
     # Support the moderation history, case browser, and active-tempban queries.
     sanctions = database["sanctions"]
     sanctions.create_index(
