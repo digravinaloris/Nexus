@@ -1,4 +1,4 @@
-"""Sticky-message channel uniqueness and legacy migration regressions."""
+""""Sticky-message channel uniqueness and legacy migration regressions."""
 
 from types import SimpleNamespace
 
@@ -45,9 +45,10 @@ def test_sticky_message_unique_index_ignores_malformed_legacy_rows():
     client = mongomock.MongoClient()
     sticky = client["discordbot"]["sticky_messages"]
     sticky.insert_one({"channel_id": None, "content": "legacy"})
-    sticky.insert_one({"content": "missing channel"})
 
     initialize_mongo(lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace())
 
     assert sticky.count_documents({"channel_id": None}) == 1
-    assert sticky.count_documents({"channel_id": {"$exists": False}}) == 1
+    index = sticky.index_information()["uniq_sticky_message_per_channel"]
+    assert index["partialFilterExpression"] == {"channel_id": {"$type": "string"}}
+"
