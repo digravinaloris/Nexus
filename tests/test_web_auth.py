@@ -1049,3 +1049,14 @@ def test_authenticated_login_page_reports_server_selection_failure_safely(env, m
     assert "Nexus service is temporarily unavailable. Please retry." in body
     assert "Dashboard server selection service unavailable (RuntimeError)" in caplog.text
     assert "private bot service diagnostics" not in caplog.text
+
+
+def test_google_authentication_routes_and_login_option_are_removed(env):
+    login = env.client.get("/login")
+    assert login.status_code == 200
+    assert b"Continue with Google" not in login.data
+    assert env.client.get("/login/google").status_code == 404
+    assert env.client.get("/account").status_code == 404
+    assert env.client.post("/account/google/link").status_code == 404
+    assert env.client.get("/account/google/callback").status_code == 404
+    assert env.client.post("/account/google/unlink").status_code == 404
