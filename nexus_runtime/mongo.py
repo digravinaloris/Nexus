@@ -314,6 +314,21 @@ def initialize_mongo(client_factory, mongo_uri, bot):
         name="idx_locked_channels_guild_channel",
     )
 
+    # Support role-menu message resolution and public template marketplace queries.
+    database["role_menus"].create_index(
+        [("message_id", 1)],
+        name="idx_role_menus_message",
+    )
+    templates = database["templates"]
+    templates.create_index(
+        [("code", 1)],
+        name="idx_templates_code",
+    )
+    templates.create_index(
+        [("public", 1), ("created_at", -1)],
+        name="idx_templates_public_latest",
+    )
+
     # Ensure the Google identity can belong to exactly one Discord account.
     # MongoDB enforces this across concurrent workers/processes, not in Python.
     database["account_links"].create_index(
