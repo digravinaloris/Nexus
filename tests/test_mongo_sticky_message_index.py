@@ -1,4 +1,4 @@
-""""Sticky-message channel uniqueness and legacy migration regressions."""
+"""Sticky-message channel uniqueness and legacy migration regressions."""
 
 from types import SimpleNamespace
 
@@ -51,4 +51,3 @@ def test_sticky_message_unique_index_ignores_malformed_legacy_rows():
     assert sticky.count_documents({"channel_id": None}) == 1
     index = sticky.index_information()["uniq_sticky_message_per_channel"]
     assert index["partialFilterExpression"] == {"channel_id": {"$type": "string"}}
-"
