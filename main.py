@@ -189,7 +189,7 @@ from stores.sanctions_store import (
     get_warns,
     increment_warns,
     decrement_warns,
-    list_guild_sanctions,
+    iter_guild_sanctions,
     list_sanctions_since,
     log_sanction,
     mark_channel_locked,
@@ -2995,7 +2995,7 @@ export_group = app_commands.Group(name="export", description="Export server data
 @has_admin()
 async def export_sanctions(interaction: discord.Interaction):
     await interaction.response.defer(ephemeral=True)
-    records = list_guild_sanctions(interaction.guild_id)
+    records = iter_guild_sanctions(interaction.guild_id)
     if not records:
         await interaction.followup.send("No sanctions to export.", ephemeral=True)
         return
