@@ -31,6 +31,8 @@ class StagingReadinessTests(unittest.TestCase):
         }), encoding="utf-8")
         self.environ = {name: "configured" for name in REQUIRED_SETTINGS}
         self.environ.update({
+            "FLASK_SECRET_KEY": "flask-staging-secret-value",
+            "DISCORD_CLIENT_SECRET": "discord-staging-client-secret",
             "NEXUS_SESSION_ACTIVE_KEY_VERSION": "2",
             "NEXUS_REQUIRE_SERVER_SIDE_SESSIONS": "true",
             "NEXUS_SESSION_ENCRYPTION_KEY_V1": "a" * 64,
@@ -46,6 +48,34 @@ class StagingReadinessTests(unittest.TestCase):
 
     def test_valid_isolated_staging_configuration_passes(self):
         self.assertEqual(check_staging_readiness(self.config, self.environ), [])
+
+    def test_reused_session_encryption_keys_fail_closed_without_exposing_values(self):
+        secret = "d" * 64
+        self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V1"] = secret
+        self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V2"] = secret
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertTrue(any(
+            "NEXUS_SESSION_ENCRYPTION_KEY_V1, NEXUS_SESSION_ENCRYPTION_KEY_V2" in error
+            for error in errors
+        ))
+        self.assertFalse(any(secret in error for error in errors))
+
+    def test_bot_service_hmac_must_not_reuse_a_session_encryption_key(self):
+        self.environ["NEXUS_BOT_SERVICE_HMAC_SECRET"] = self.environ[
+            "NEXUS_SESSION_ENCRYPTION_KEY_V2"
+        ]
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertTrue(any(
+            "NEXUS_SESSION_ENCRYPTION_KEY_V2, NEXUS_BOT_SERVICE_HMAC_SECRET" in error
+            for error in errors
+        ))
+
+    def test_flask_and_discord_client_secrets_must_be_distinct(self):
+        self.environ["DISCORD_CLIENT_SECRET"] = self.environ["FLASK_SECRET_KEY"]
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertTrue(any(
+            "FLASK_SECRET_KEY, DISCORD_CLIENT_SECRET" in error for error in errors
+        ))
 
     def test_placeholder_d1_id_fails_closed(self):
         config = json.loads(self.config.read_text(encoding="utf-8"))
