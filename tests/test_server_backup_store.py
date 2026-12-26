@@ -1,4 +1,4 @@
-"""Regression tests for bounded server-backup retention."""
+"""Regression tests for bounded server-backup retention and listing."""
 import os
 import sys
 
@@ -55,3 +55,19 @@ def test_insert_server_backup_retains_only_five_newest_for_its_guild(mongo_db):
     assert mongo_db["server_backups"].count_documents(
         {"guild_id": other_guild_id}
     ) == 1
+
+
+def test_list_server_backups_returns_only_five_newest(mongo_db):
+    guild_id = "123456789012345678"
+    mongo_db["server_backups"].insert_many([
+        {
+            "guild_id": guild_id,
+            "created_at": timestamp,
+            "snapshot": timestamp,
+        }
+        for timestamp in range(8)
+    ])
+
+    backups = list_server_backups(guild_id)
+
+    assert [backup["created_at"] for backup in backups] == [7, 6, 5, 4, 3]
