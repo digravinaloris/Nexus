@@ -27,6 +27,7 @@ from strict_json import strict_json_loads
 
 INTERNAL_DISPATCH_PATH = "/internal/v1/dispatch"
 MAX_RESPONSE_BYTES = 65_536
+BOT_SERVICE_TIMEOUT_SECONDS = 10
 _KEY_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
 _FEATURE_TOGGLE_CONFIG_KEYS = frozenset({
@@ -148,16 +149,23 @@ def _read_bounded_response(response) -> bytes:
     reader = body.getReader()
     chunks = []
     total = 0
-    while True:
-        part = run_sync(reader.read())
-        if bool(part.done):
-            break
-        chunk = Uint8Array.new(part.value).to_bytes()
-        total += len(chunk)
-        if total > MAX_RESPONSE_BYTES:
+    try:
+        while True:
+            part = run_sync(reader.read())
+            if bool(part.done):
+                break
+            chunk = Uint8Array.new(part.value).to_bytes()
+            total += len(chunk)
+            if total > MAX_RESPONSE_BYTES:
+                raise CloudflareBotServiceError("BotService response exceeded the size limit")
+            chunks.append(chunk)
+    except Exception:
+        # A timed-out or malformed stream may retain its reader lock.
+        try:
             run_sync(reader.cancel())
-            raise CloudflareBotServiceError("BotService response exceeded the size limit")
-        chunks.append(chunk)
+        except Exception:
+            pass
+        raise
     return b"".join(chunks)
 
 
@@ -638,25 +646,37 @@ class CloudflareFetchBotService:
         }
 
         try:
-            response = run_sync(
-                fetch(
-                    f"{self._base_url}{INTERNAL_DISPATCH_PATH}",
-                    method="POST",
-                    headers=headers,
-                    body=body.decode("utf-8"),
-                    redirect="manual",
-                    cache="no-store",
-                )
+            from js import AbortController, clearTimeout, setTimeout
+
+            controller = AbortController.new()
+            timer = setTimeout(
+                lambda: controller.abort(),
+                BOT_SERVICE_TIMEOUT_SECONDS * 1000,
             )
-            status = response.status
-            if (
-                isinstance(status, bool)
-                or not isinstance(status, (int, float))
-                or status != 200
-            ):
-                raise CloudflareBotServiceError("Internal BotService returned an error")
-            raw_payload = _read_bounded_response(response)
-            payload = strict_json_loads(raw_payload.decode("utf-8"))
+            try:
+                response = run_sync(
+                    fetch(
+                        f"{self._base_url}{INTERNAL_DISPATCH_PATH}",
+                        method="POST",
+                        headers=headers,
+                        body=body.decode("utf-8"),
+                        redirect="manual",
+                        cache="no-store",
+                        signal=controller.signal,
+                    )
+                )
+                status = response.status
+                if (
+                    isinstance(status, bool)
+                    or not isinstance(status, (int, float))
+                    or status != 200
+                ):
+                    raise CloudflareBotServiceError("Internal BotService returned an error")
+                raw_payload = _read_bounded_response(response)
+                payload = strict_json_loads(raw_payload.decode("utf-8"))
+            finally:
+                # Keep the deadline active through the entire bounded response body.
+                clearTimeout(timer)
         except CloudflareBotServiceError:
             raise
         except Exception as exc:
