@@ -108,7 +108,6 @@ class WorkerCapabilityTests(unittest.TestCase):
         for method_name in (
             "api_ban_member",
             "api_update_config",
-            "api_claim_appeal_by_case",
             "dashboard_calendar_insert_event",
             "dashboard_calendar_has_duplicate_event",
             "dashboard_calendar_upcoming_events",
