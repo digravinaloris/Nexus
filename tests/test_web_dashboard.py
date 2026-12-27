@@ -1299,6 +1299,7 @@ def test_dashboard_discord_log_failures_redact_sensitive_details(dash, monkeypat
         def start(self):
             self.target()
 
+    monkeypatch.setitem(dash.nexus.api.config, "NEXUS_DASHBOARD_DISCORD_LOG_ENABLED", True)
     monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: FakeService())
     monkeypatch.setattr(dashboard_module.threading, "Thread", ImmediateThread)
 
