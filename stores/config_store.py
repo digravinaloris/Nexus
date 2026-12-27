@@ -133,7 +133,12 @@ def set_command_template(guild_id, template_name, commands_list):
 
 def get_global_lock():
     doc = col.bot_state.find_one({"_id": "global"})
-    return bool(doc and doc.get("locked"))
+    if doc is None:
+        return False
+    locked = doc.get("locked", False)
+    if not isinstance(locked, bool):
+        raise ValueError("persisted global lock state must be a boolean")
+    return locked
 
 
 def set_global_lock(locked: bool):
@@ -208,7 +213,10 @@ def toggle_global_lock() -> bool:
             except DuplicateKeyError:
                 continue
 
-        current = bool(doc.get("locked", False))
+        current = doc.get("locked", False)
+        if not isinstance(current, bool):
+            # Never turn an ambiguous/corrupt persisted state into an unlock.
+            raise ValueError("persisted global lock state must be a boolean")
         query = {"_id": "global"}
         if "locked" in doc:
             query["locked"] = doc["locked"]
