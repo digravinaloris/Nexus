@@ -39,7 +39,7 @@ From the repository root, after preparing the local staging config and
 environment variables, run:
 
 ```sh
-python cloudflare-spike/scripts/check_staging_readiness.py \\
+python cloudflare-spike/scripts/check_staging_readiness.py \
   --config cloudflare-spike/wrangler.staging.jsonc
 ```
 
