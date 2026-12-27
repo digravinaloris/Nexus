@@ -1605,9 +1605,11 @@ def test_signed_dispatch_allows_guild_scoped_case_appeal_actions_for_admins():
 
 def test_signed_dispatch_accepts_case_appeal_using_signed_admin_and_host_record():
     client, service = _client()
-    service.api_accept_appeal_by_case = lambda guild_id, case_id: {
-        "success": True, "message": "user unbanned"
-    }
+    def accept_appeal(guild_id, case_id):
+        service.calls.append(("api_accept_appeal_by_case", guild_id, case_id))
+        return {"success": True, "message": "user unbanned"}
+
+    service.api_accept_appeal_by_case = accept_appeal
     body = _request_body({
         "method": "api_accept_appeal_by_case", "args": ["123", 12], "kwargs": {}
     })
