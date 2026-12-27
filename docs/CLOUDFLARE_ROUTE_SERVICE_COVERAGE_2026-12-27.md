@@ -1,11 +1,12 @@
 # Cloudflare route-to-service coverage checkpoint (2026-12-27)
 
-Baseline: `main` at `51987e826b9973c43e7fca08d06178d2e14f18b2`, after PR #978.
+Baseline: `main` at `85f37c03240a8b4a46289c4e90f9d7f2a65b1903`, after PR #979.
 
 PR #975 refreshed the route-coverage inventory after the release-webhook
 capability was added. PR #976 refreshed the staging preflight checkpoint; PR #977 advanced the
 route-coverage baseline without changing the route surface. PR #978 refreshed
 the staging preflight checkpoint and likewise did not change route behavior.
+PR #979 advanced this route-coverage baseline without changing route behavior.
 The executable drift-guard remains the
 source of truth for the counts below.
 
