@@ -104,6 +104,14 @@ def stage_flask_source(repository_root: Path, worker_source: Path) -> tuple[Path
         shutil.copy2(source, destination)
         copied.append(destination)
 
+        # The Worker fetches the favicon from the ASSETS binding at the
+        # public root, alongside public/static/nexus.css. Keep both paths in
+        # the same generated bundle used by the dedicated staging config.
+        public_destination = worker_source.parent / "public" / name
+        public_destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, public_destination)
+        copied.append(public_destination)
+
     return tuple(sorted(copied))
 
 
