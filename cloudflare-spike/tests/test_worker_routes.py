@@ -13,6 +13,7 @@ from worker_routes import (
     WORKER_ENABLED_FLASK_ENDPOINTS,
     WORKER_LOCAL_TEST_ENDPOINTS,
     WORKER_OPTIONAL_PUBLIC_ENDPOINTS,
+    WORKER_ROUTE_CONTRACTS,
     install_worker_route_gate,
     require_worker_route,
 )
@@ -24,6 +25,13 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
             WORKER_ENABLED_FLASK_ENDPOINTS,
             frozenset({"home", "favicon", "static_nexus_css"}),
         )
+
+    def test_public_allowlists_never_enable_auth_protected_contracts(self):
+        for endpoint, contract in WORKER_ROUTE_CONTRACTS.items():
+            with self.subTest(endpoint=endpoint):
+                if contract["auth"] != "public":
+                    self.assertNotIn(endpoint, WORKER_ENABLED_FLASK_ENDPOINTS)
+                    self.assertNotIn(endpoint, WORKER_OPTIONAL_PUBLIC_ENDPOINTS)
 
     def test_public_status_requires_its_explicit_flag(self):
         self.assertEqual(WORKER_OPTIONAL_PUBLIC_ENDPOINTS, frozenset({"public_status_page"}))
