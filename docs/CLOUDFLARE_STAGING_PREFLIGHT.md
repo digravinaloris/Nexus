@@ -74,35 +74,9 @@ The D1 schema hardening and Worker compatibility changes are repository code
 only. They have not been applied to Cloudflare D1. No DNS, production OAuth,
 website traffic, or Render hosting changes have been made.
 
-## Latest verified repository checkpoint (2026-12-27, after PR #963)
+## Latest verified repository checkpoint (2026-12-27, after PR #977)
 
-Verified `main`: `0af2bf8e4dbfe0d2d38697c6fb6ae1af9bbe77d8`.
-
-- PR #959 disables threaded dashboard webhook delivery in the Worker runtime
-  while retaining durable audit logging.
-- PR #960 restricts the local OAuth test transport to loopback request hosts,
-  with per-request enforcement on both GET and POST.
-- PR #961 refreshes the staging preflight instructions to use the isolated
-  `wrangler.staging.jsonc` configuration and the existing EU staging D1.
-- PR #962 records the staging checkpoint and corrects the documented preflight
-  command continuation.
-- PR #963 bounds Worker-to-BotService Fetch requests with a 10-second deadline,
-  keeps the deadline active through response-body consumption, and cancels a
-  streaming reader when the request fails or times out.
-- All seven post-merge check runs (Python static checks, secret scanning,
-  CodeQL, Semgrep, tests, local Worker, and dependency vulnerability audit)
-  completed successfully on the exact `main` commit above.
-
-No Cloudflare deployment, D1 migration, DNS change, production OAuth change,
-production traffic change, or Render change was performed.
-
-
-## Latest verified repository checkpoint (2026-12-27, after PR #975)
-
-Verified `main`: `ee5694301670df4e1f3bb2b735a574f10fba4a9a`.
-
-This checkpoint supersedes the older PR #963 checkpoint above. The intervening
-changes relevant to the Cloudflare migration are:
+Verified `main`: `6fa5f4dddc4c967ab2562a44a102bf4a483d14a3`.
 
 - PRs #965-#970 add and harden bot-host-owned appeal claim, release, resolution,
   acceptance, and notification flows. Privileged transitions remain bound to
@@ -115,8 +89,11 @@ changes relevant to the Cloudflare migration are:
   remains disabled by default and requires its own explicit staging gate.
 - PR #975 refreshes the route-to-service inventory to 53 unique operations,
   45 Worker-covered operations, and 8 deliberately deferred operations.
+- PR #976 refreshes the staging preflight checkpoint; PR #977 advances the
+  route-coverage baseline to the current `main` commit without changing the
+  route surface.
 
-All seven pull-request checks passed on PR #975's exact head commit. After the
+All seven pull-request checks passed on PR #977's exact head commit. After the
 squash merge, all six commit check-runs and both push-triggered workflows
 (`Tests` and `Security and Code Quality`) completed successfully on the exact
 main commit listed above.
