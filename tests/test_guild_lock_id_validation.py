@@ -5,7 +5,7 @@ import pytest
 from stores import config_store
 
 
-@pytest.mark.parametrize("invalid_id", [True, False, 0, -1, 1.5, "1.5", "-1", "", None, "١٢٣", "１２３"])
+@pytest.mark.parametrize("invalid_id", [True, False, 0, -1, 1.5, "1.5", "-1", "", None, "١٢٣", "１２３", 1 << 64, str(1 << 64), "9" * 21])
 @pytest.mark.parametrize("operation", ["add_locked_guild_id", "remove_locked_guild_id"])
 def test_guild_lock_mutations_reject_non_integer_ids_without_writing(env, invalid_id, operation):
     callback = getattr(config_store, operation)
@@ -16,7 +16,7 @@ def test_guild_lock_mutations_reject_non_integer_ids_without_writing(env, invali
     assert env.col.bot_state.find_one({"_id": "guild_locks"}) is None
 
 
-@pytest.mark.parametrize("guild_id", [123456789012345678, "123456789012345678"])
+@pytest.mark.parametrize("guild_id", [123456789012345678, "123456789012345678", (1 << 64) - 1, str((1 << 64) - 1)])
 def test_guild_lock_mutations_accept_positive_integer_ids(env, guild_id):
     config_store.add_locked_guild_id(guild_id)
 
