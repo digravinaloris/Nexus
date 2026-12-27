@@ -234,6 +234,48 @@ def test_admin_appeal_resolution_rejects_invalid_arguments_before_fetch(monkeypa
 
 
 
+def test_admin_appeal_acceptance_dispatches_case_id_only(monkeypatch):
+    async def fetch_impl(_url, **options):
+        import json
+        payload = json.loads(options["body"])
+        assert payload["method"] == "api_accept_appeal_by_case"
+        assert payload["args"] == ["123456789012345678", 42]
+        return _Response([b'{"ok":true,"result":{"success":true,"message":"user unbanned"}}'])
+
+    module, _timers, _cleared, _controllers = _load_client(monkeypatch, fetch_impl)
+    client = module.CloudflareFetchBotService(
+        base_url="https://bot-staging.example.test",
+        key_id="staging-key",
+        secret=b"s" * 32,
+    )
+    assert client.api_accept_appeal_by_case("123456789012345678", 42) == {
+        "success": True, "message": "user unbanned"
+    }
+
+
+def test_admin_appeal_acceptance_rejects_invalid_arguments_before_fetch(monkeypatch):
+    calls = []
+
+    async def fetch_impl(*_args, **_kwargs):
+        calls.append(True)
+        return _Response([b'{"ok":true,"result":{"success":true,"message":"ok"}}'])
+
+    module, _timers, _cleared, _controllers = _load_client(monkeypatch, fetch_impl)
+    client = module.CloudflareFetchBotService(
+        base_url="https://bot-staging.example.test",
+        key_id="staging-key",
+        secret=b"s" * 32,
+    )
+    for args in (("bad", 1), ("0", 1), ("123", True), ("123", 0), ("18446744073709551616", 1)):
+        try:
+            client.api_accept_appeal_by_case(*args)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"invalid appeal acceptance arguments accepted: {args!r}")
+    assert calls == []
+
+
 def test_admin_appeal_claim_dispatches_with_validated_arguments(monkeypatch):
     async def fetch_impl(_url, **options):
         import json
