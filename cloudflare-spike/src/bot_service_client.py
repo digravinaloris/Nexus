@@ -572,6 +572,16 @@ class CloudflareFetchBotService:
                 or not 1 <= args[1] <= (2**63 - 1)
             ):
                 raise ValueError("Invalid appeal claim arguments")
+        elif method == "api_accept_appeal_by_case":
+            if (
+                expected_type is not dict
+                or len(args) != 2
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or type(args[1]) is not int
+                or not 1 <= args[1] <= (2**63 - 1)
+            ):
+                raise ValueError("Invalid appeal acceptance arguments")
         elif method == "api_resolve_appeal_by_case":
             if (
                 expected_type is not bool
@@ -1523,6 +1533,26 @@ class CloudflareFetchBotService:
         ):
             raise ValueError("Invalid appeal claim release arguments")
         return self._dispatch("api_release_appeal_claim_by_case", [guild_id, case_id], bool)
+
+    def api_accept_appeal_by_case(self, guild_id: str, case_id: int) -> dict:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or type(case_id) is not int
+            or not 1 <= case_id <= (2**63 - 1)
+        ):
+            raise ValueError("Invalid appeal acceptance arguments")
+        result = self._dispatch("api_accept_appeal_by_case", [guild_id, case_id], dict)
+        if (
+            not isinstance(result, dict)
+            or set(result) != {"success", "message"}
+            or type(result.get("success")) is not bool
+            or not isinstance(result.get("message"), str)
+            or len(result["message"]) > 500
+        ):
+            raise CloudflareBotServiceError("BotService returned an invalid appeal acceptance result")
+        return result
 
     def api_resolve_appeal_by_case(self, guild_id: str, case_id: int, decision: str) -> bool:
         if (
