@@ -432,5 +432,28 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
                 self.assertNotIn(endpoint, self.worker_routes)
 
 
+    def test_every_supported_worker_operation_is_implemented_by_fetch_client(self):
+        client_path = REPOSITORY_ROOT / "cloudflare-spike/src/bot_service_client.py"
+        client_tree = ast.parse(
+            client_path.read_text(encoding="utf-8"),
+            filename=str(client_path),
+        )
+        client_class = next(
+            node for node in client_tree.body
+            if isinstance(node, ast.ClassDef)
+            and node.name == "CloudflareFetchBotService"
+        )
+        implemented = {
+            node.name for node in client_class.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        missing = WORKER_SUPPORTED_OPERATIONS - implemented
+        self.assertFalse(
+            missing,
+            "Worker capability allowlist contains operations missing from "
+            f"CloudflareFetchBotService: {sorted(missing)}",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
