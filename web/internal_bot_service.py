@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 from datetime import datetime, timezone
@@ -12,6 +13,7 @@ from flask import Blueprint, jsonify, request
 
 from web.template_transport import project_public_template
 from catalogs.features import FEATURE_TOGGLES
+from services.template_ops import TEMPLATE_AUTOMOD_BOUNDS, TEMPLATE_AUTOMOD_KEYS, TEMPLATE_LIST_LIMITS
 
 from web.bot_service_signing import (
     BotServiceAuthError,
@@ -95,6 +97,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "dashboard_settings_snapshot",
     "dashboard_set_automod_exempt_roles",
     "dashboard_set_feature_toggles",
+    "dashboard_apply_template_snapshot",
     "dashboard_set_autorole",
     "dashboard_set_logs_channel",
     "dashboard_set_moderation_lists",
@@ -523,6 +526,49 @@ def create_internal_bot_service_blueprint(
                 or not isinstance(args[3], str) or not 1 <= len(args[3].strip()) <= 200
                 or not isinstance(args[4], str) or len(args[4]) > 500
             ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "dashboard_apply_template_snapshot":
+            snapshot = args[1] if len(args) == 2 else None
+            feature_keys = {meta["config_key"] for meta in FEATURE_TOGGLES.values()}
+            valid_snapshot = (
+                len(args) == 2 and valid_guild_id(args[0])
+                and isinstance(snapshot, dict)
+                and set(snapshot) == {"feature_toggles", "automod", "warn_escalation_enabled", "command_roles_by_name"}
+                and isinstance(snapshot.get("feature_toggles"), dict)
+                and set(snapshot["feature_toggles"]).issubset(feature_keys)
+                and all(type(value) is bool for value in snapshot["feature_toggles"].values())
+                and isinstance(snapshot.get("automod"), dict)
+                and set(snapshot["automod"]).issubset(TEMPLATE_AUTOMOD_KEYS)
+                and type(snapshot.get("warn_escalation_enabled")) is bool
+                and isinstance(snapshot.get("command_roles_by_name"), dict)
+                and len(snapshot["command_roles_by_name"]) <= 100
+                and all(
+                    isinstance(command, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", command)
+                    and isinstance(names, list) and len(names) <= 100
+                    and all(isinstance(name, str) and 1 <= len(name) <= 100 for name in names)
+                    for command, names in snapshot["command_roles_by_name"].items()
+                )
+                and len(json.dumps(snapshot, ensure_ascii=True).encode("utf-8")) <= 32768
+            )
+            if valid_snapshot:
+                for key, value in snapshot["automod"].items():
+                    if key in TEMPLATE_LIST_LIMITS:
+                        max_items, max_length, _normalizer = TEMPLATE_LIST_LIMITS[key]
+                        if not isinstance(value, list) or len(value) > max_items or any(
+                            not isinstance(item, str) or len(item) > max_length for item in value
+                        ):
+                            valid_snapshot = False
+                            break
+                    else:
+                        minimum, maximum = TEMPLATE_AUTOMOD_BOUNDS[key]
+                        if (
+                            isinstance(value, bool) or not isinstance(value, (int, float))
+                            or not math.isfinite(value) or not minimum <= value <= maximum
+                        ):
+                            valid_snapshot = False
+                            break
+            if not valid_snapshot:
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
         elif method_name == "api_audit_snapshot":

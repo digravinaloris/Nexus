@@ -83,6 +83,9 @@ class FakeBotService:
     def dashboard_set_feature_toggles(self, guild_id, updates):
         self.calls.append(("dashboard_set_feature_toggles", guild_id, updates))
 
+    def dashboard_apply_template_snapshot(self, guild_id, snapshot):
+        self.calls.append(("dashboard_apply_template_snapshot", guild_id, snapshot))
+
     def dashboard_set_autorole(self, guild_id, role_id):
         self.calls.append(("dashboard_set_autorole", guild_id, role_id))
 
@@ -670,6 +673,59 @@ def test_signed_dispatch_rejects_autorole_write_without_admin_principal():
         "method": "dashboard_set_autorole",
         "args": ["123", 456],
         "kwargs": {},
+    }, include_principal=False)
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_applies_template_snapshot_only_for_signed_admin():
+    client, service = _client()
+    snapshot = {
+        "feature_toggles": {"antinuke_enabled": True},
+        "automod": {"automod_spam_count": 5},
+        "warn_escalation_enabled": False,
+        "command_roles_by_name": {"ban": ["Moderators"]},
+    }
+    body = _request_body({
+        "method": "dashboard_apply_template_snapshot",
+        "args": ["123", snapshot], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": None}
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == [("dashboard_apply_template_snapshot", "123", snapshot)]
+
+
+@pytest.mark.parametrize("snapshot", [
+    {},
+    {"feature_toggles": {}, "automod": {}, "warn_escalation_enabled": False, "command_roles_by_name": {}, "extra": True},
+    {"feature_toggles": {"unknown_config_key": True}, "automod": {}, "warn_escalation_enabled": False, "command_roles_by_name": {}},
+    {"feature_toggles": {"antinuke_enabled": 1}, "automod": {}, "warn_escalation_enabled": False, "command_roles_by_name": {}},
+    {"feature_toggles": {}, "automod": {"automod_spam_count": True}, "warn_escalation_enabled": False, "command_roles_by_name": {}},
+    {"feature_toggles": {}, "automod": {}, "warn_escalation_enabled": "false", "command_roles_by_name": {}},
+])
+def test_signed_dispatch_rejects_invalid_template_snapshots(snapshot):
+    client, service = _client()
+    body = _request_body({
+        "method": "dashboard_apply_template_snapshot",
+        "args": ["123", snapshot], "kwargs": {},
+        "principal": {"type": "discord_user", "user_id": "42"},
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_template_import_without_admin_principal():
+    client, service = _client()
+    snapshot = {"feature_toggles": {}, "automod": {}, "warn_escalation_enabled": False, "command_roles_by_name": {}}
+    body = _request_body({
+        "method": "dashboard_apply_template_snapshot",
+        "args": ["123", snapshot], "kwargs": {},
     }, include_principal=False)
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 403
