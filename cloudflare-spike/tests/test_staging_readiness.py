@@ -19,14 +19,19 @@ class StagingReadinessTests(unittest.TestCase):
         self.config_dir = self.root / "cloudflare-spike"
         self.config_dir.mkdir()
         (self.config_dir / "migrations").mkdir()
-        (self.root / "static").mkdir()
+        public_assets = self.config_dir / "public"
+        (public_assets / "static").mkdir(parents=True)
+        (public_assets / "Nexus.png").write_bytes(b"png-fixture")
+        (public_assets / "static" / "nexus.css").write_text(
+            ":root {}\n", encoding="utf-8"
+        )
         self.config = self.config_dir / "wrangler.staging.jsonc"
         self.config.write_text(json.dumps({
             "name": "nexus-staging",
             "workers_dev": True,
             "main": "src/flask_app_worker.py",
             "compatibility_flags": ["python_workers"],
-            "assets": {"directory": "../static", "binding": "ASSETS"},
+            "assets": {"directory": "./public/", "binding": "ASSETS"},
             "d1_databases": [{
                 "binding": "DB",
                 "database_name": "nexus-staging",
@@ -137,6 +142,22 @@ class StagingReadinessTests(unittest.TestCase):
         self.config.write_text(json.dumps(config), encoding="utf-8")
         errors = check_staging_readiness(self.config, self.environ)
         self.assertIn("The configured static assets directory is missing.", errors)
+
+    def test_missing_favicon_fails_closed(self):
+        (self.config_dir / "public" / "Nexus.png").unlink()
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "The staging assets bundle is missing favicon/logo: Nexus.png.",
+            errors,
+        )
+
+    def test_missing_stylesheet_fails_closed(self):
+        (self.config_dir / "public" / "static" / "nexus.css").unlink()
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "The staging assets bundle is missing versioned Nexus stylesheet: static/nexus.css.",
+            errors,
+        )
 
 
 if __name__ == "__main__":

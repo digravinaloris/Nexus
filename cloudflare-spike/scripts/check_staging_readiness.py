@@ -92,8 +92,20 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
     assets_directory = assets.get("directory")
     if not isinstance(assets_directory, str) or not assets_directory.strip():
         errors.append("A static assets directory must be configured.")
-    elif not (config_path.parent / assets_directory).resolve().is_dir():
-        errors.append("The configured static assets directory is missing.")
+    else:
+        assets_path = (config_path.parent / assets_directory).resolve()
+        if not assets_path.is_dir():
+            errors.append("The configured static assets directory is missing.")
+        else:
+            required_assets = {
+                "Nexus.png": "favicon/logo",
+                "static/nexus.css": "versioned Nexus stylesheet",
+            }
+            for relative_path, description in required_assets.items():
+                if not (assets_path / relative_path).is_file():
+                    errors.append(
+                        f"The staging assets bundle is missing {description}: {relative_path}."
+                    )
     if not (config_path.parent / "migrations").is_dir():
         errors.append("The configured D1 migrations directory is missing.")
 
