@@ -21,7 +21,6 @@ WORKER_CAPABILITIES = ROOT / "cloudflare-spike" / "src" / "worker_capabilities.p
 # webhook side effects, owner notifications, or kill-switch authority.
 DEFERRED_ROUTE_OPERATIONS = frozenset({
     "api_accept_appeal",
-    "api_claim_appeal_by_case",
     "api_handle_github_release",
     "api_log_dashboard_action",
     "api_notify_appeal_result",
@@ -99,7 +98,7 @@ class RouteServiceCoverageTests(unittest.TestCase):
         route_operations = _route_operations()
         worker_coverage = _worker_client_operations() & _worker_capabilities()
         self.assertEqual(len(route_operations), 53)
-        self.assertEqual(len(worker_coverage & route_operations), 40)
+        self.assertEqual(len(worker_coverage & route_operations), 41)
 
 
 if __name__ == "__main__":
