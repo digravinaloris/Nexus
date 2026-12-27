@@ -2979,3 +2979,66 @@ def test_appeal_result_notification_rejects_malformed_arguments(
     )
     with pytest.raises(ValueError):
         InProcessBotService().api_notify_appeal_result_by_case(guild_id, case_id, accepted)
+
+
+def test_appeal_result_notification_uses_only_resolved_host_case(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    record = {
+        "guild_id": "123", "case_id": 42, "user_id": "456", "status": "accepted",
+    }
+    lookups = []
+    notifications = []
+    monkeypatch.setattr(
+        service_module, "get_ban_appeal_by_case",
+        lambda guild_id, case_id: (lookups.append((guild_id, case_id)) or record),
+    )
+    service = InProcessBotService()
+    monkeypatch.setattr(
+        service, "api_notify_appeal_result",
+        lambda *args: (notifications.append(args) or (True, None)),
+    )
+
+    assert service.api_notify_appeal_result_by_case("123", 42, True) is True
+    assert lookups == [("123", 42)]
+    assert notifications == [("123", "456", "42", True, None)]
+
+
+@pytest.mark.parametrize("record,accepted", [
+    ({"guild_id": "999", "case_id": 42, "user_id": "456", "status": "accepted"}, True),
+    ({"guild_id": "123", "case_id": 42, "user_id": "456", "status": "submitted"}, True),
+    ({"guild_id": "123", "case_id": 42, "user_id": "456", "status": "accepted"}, False),
+    ({"guild_id": "123", "case_id": 42, "user_id": "not-a-user", "status": "accepted"}, True),
+])
+def test_appeal_result_notification_rejects_wrong_guild_status_or_recipient(
+    monkeypatch, record, accepted
+):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    monkeypatch.setattr(service_module, "get_ban_appeal_by_case", lambda *_args: record)
+    service = InProcessBotService()
+    monkeypatch.setattr(
+        service, "api_notify_appeal_result",
+        lambda *_args: (calls.append("notified") or (True, None)),
+    )
+
+    assert service.api_notify_appeal_result_by_case("123", 42, accepted) is False
+    assert calls == []
+
+
+@pytest.mark.parametrize("guild_id,case_id,accepted", [
+    ("bad", 42, True), ("123", True, True), ("123", 0, False),
+    ("123", 42, 1), ("0", 42, False),
+])
+def test_appeal_result_notification_rejects_malformed_arguments(
+    monkeypatch, guild_id, case_id, accepted
+):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(
+        service_module, "get_ban_appeal_by_case",
+        lambda *_args: pytest.fail("invalid arguments must not reach the store"),
+    )
+    with pytest.raises(ValueError):
+        InProcessBotService().api_notify_appeal_result_by_case(guild_id, case_id, accepted)
