@@ -16,19 +16,21 @@ class StagingReadinessTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        (self.root / "migrations").mkdir()
-        (self.root / "public").mkdir()
-        self.config = self.root / "wrangler.flask.jsonc"
+        self.config_dir = self.root / "cloudflare-spike"
+        self.config_dir.mkdir()
+        (self.config_dir / "migrations").mkdir()
+        (self.root / "static").mkdir()
+        self.config = self.config_dir / "wrangler.staging.jsonc"
         self.config.write_text(json.dumps({
             "name": "nexus-staging",
             "workers_dev": True,
             "main": "src/flask_app_worker.py",
             "compatibility_flags": ["python_workers"],
-            "assets": {"directory": "./public", "binding": "ASSETS"},
+            "assets": {"directory": "../static", "binding": "ASSETS"},
             "d1_databases": [{
                 "binding": "DB",
                 "database_name": "nexus-staging",
-                "database_id": "12345678-1234-1234-1234-123456789abc",
+                "database_id": "c27f2601-fb5d-4ce2-a566-399f5b7d93fe",
                 "migrations_dir": "./migrations",
             }],
         }), encoding="utf-8")
@@ -57,28 +59,18 @@ class StagingReadinessTests(unittest.TestCase):
         self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V1"] = secret
         self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V2"] = secret
         errors = check_staging_readiness(self.config, self.environ)
-        self.assertTrue(any(
-            "NEXUS_SESSION_ENCRYPTION_KEY_V1, NEXUS_SESSION_ENCRYPTION_KEY_V2" in error
-            for error in errors
-        ))
+        self.assertTrue(any("NEXUS_SESSION_ENCRYPTION_KEY_V1, NEXUS_SESSION_ENCRYPTION_KEY_V2" in error for error in errors))
         self.assertFalse(any(secret in error for error in errors))
 
     def test_bot_service_hmac_must_not_reuse_a_session_encryption_key(self):
-        self.environ["NEXUS_BOT_SERVICE_HMAC_SECRET"] = self.environ[
-            "NEXUS_SESSION_ENCRYPTION_KEY_V2"
-        ]
+        self.environ["NEXUS_BOT_SERVICE_HMAC_SECRET"] = self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V2"]
         errors = check_staging_readiness(self.config, self.environ)
-        self.assertTrue(any(
-            "NEXUS_SESSION_ENCRYPTION_KEY_V2, NEXUS_BOT_SERVICE_HMAC_SECRET" in error
-            for error in errors
-        ))
+        self.assertTrue(any("NEXUS_SESSION_ENCRYPTION_KEY_V2, NEXUS_BOT_SERVICE_HMAC_SECRET" in error for error in errors))
 
     def test_flask_and_discord_client_secrets_must_be_distinct(self):
         self.environ["DISCORD_CLIENT_SECRET"] = self.environ["FLASK_SECRET_KEY"]
         errors = check_staging_readiness(self.config, self.environ)
-        self.assertTrue(any(
-            "FLASK_SECRET_KEY, DISCORD_CLIENT_SECRET" in error for error in errors
-        ))
+        self.assertTrue(any("FLASK_SECRET_KEY, DISCORD_CLIENT_SECRET" in error for error in errors))
 
     def test_placeholder_d1_id_fails_closed(self):
         config = json.loads(self.config.read_text(encoding="utf-8"))
@@ -102,7 +94,6 @@ class StagingReadinessTests(unittest.TestCase):
         self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V2"] = "not-a-key"
         errors = check_staging_readiness(self.config, self.environ)
         self.assertTrue(any("NEXUS_SESSION_ENCRYPTION_KEY_V2 must be exactly" in error for error in errors))
-
 
     def test_non_staging_worker_name_is_rejected(self):
         config = json.loads(self.config.read_text(encoding="utf-8"))
@@ -139,6 +130,13 @@ class StagingReadinessTests(unittest.TestCase):
         self.config.write_text(json.dumps(config), encoding="utf-8")
         errors = check_staging_readiness(self.config, self.environ)
         self.assertTrue(any("src/flask_app_worker.py" in error for error in errors))
+
+    def test_missing_assets_directory_fails_closed(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["assets"]["directory"] = "../missing-assets"
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("The configured static assets directory is missing.", errors)
 
 
 if __name__ == "__main__":

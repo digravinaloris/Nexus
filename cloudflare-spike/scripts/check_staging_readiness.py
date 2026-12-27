@@ -34,7 +34,6 @@ HEX_KEY_SETTINGS = (
     "NEXUS_BOT_SERVICE_HMAC_SECRET",
 )
 
-# These values serve different trust boundaries and must never be reused.
 SECRET_SETTINGS = (
     "FLASK_SECRET_KEY",
     "DISCORD_CLIENT_SECRET",
@@ -90,12 +89,13 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
     assets = config.get("assets", {})
     if assets.get("binding") != "ASSETS":
         errors.append("Static assets must use the ASSETS binding.")
-    if assets.get("directory") != "./public":
-        errors.append("Static assets directory must be ./public.")
+    assets_directory = assets.get("directory")
+    if not isinstance(assets_directory, str) or not assets_directory.strip():
+        errors.append("A static assets directory must be configured.")
+    elif not (config_path.parent / assets_directory).resolve().is_dir():
+        errors.append("The configured static assets directory is missing.")
     if not (config_path.parent / "migrations").is_dir():
         errors.append("The configured D1 migrations directory is missing.")
-    if not (config_path.parent / "public").is_dir():
-        errors.append("The configured public assets directory is missing.")
 
     for name in REQUIRED_SETTINGS:
         if not environ.get(name, "").strip():
