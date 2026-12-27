@@ -44,7 +44,11 @@ def test_missing_lock_field_is_backward_compatible():
 
 
 def test_invalid_entries_are_ignored_without_losing_valid_locks():
-    document = {"locked_guild_ids": ["303", "not-a-guild", None, -1, "0", True]}
+    document = {
+        "locked_guild_ids": [
+            "303", "not-a-guild", None, -1, "0", True, 1.5, "1.5", "١٢٣", "１２３"
+        ]
+    }
     assert load_get_locked_guild_ids(document)() == {303}
 
 
