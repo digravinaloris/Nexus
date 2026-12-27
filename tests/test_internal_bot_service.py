@@ -2594,3 +2594,27 @@ def test_github_release_dispatch_rejects_user_principal_and_unbounded_dto():
     response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="q" * 24))
     assert response.status_code == 403
     assert service.calls == []
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("api_log_dashboard_action", ["123", "Owner", "Updated settings", "details"]),
+        ("notify_owner_bruteforce", ["127.0.0.1"]),
+        ("notify_owner_killswitch", [True]),
+        ("public_get_killswitch_token", ["opaque-token"]),
+        ("public_increment_killswitch_attempts", ["opaque-token"]),
+        ("public_mark_killswitch_token_used", ["opaque-token"]),
+        ("public_set_global_lock", [True]),
+        ("set_guild_locked", ["123", True]),
+    ],
+)
+def test_signed_dispatch_keeps_privileged_and_side_effect_operations_deferred(method, args):
+    client, service = _client()
+    body = _request_body({"method": method, "args": args, "kwargs": {}})
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "unsupported internal operation"}
+    assert service.calls == []
+    assert service.authorization_calls == []
