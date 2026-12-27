@@ -1620,12 +1620,6 @@ def test_signed_dispatch_accepts_case_appeal_using_signed_admin_and_host_record(
     assert service.calls == [("api_accept_appeal_by_case", "123", 12)]
 
 
-@pytest.mark.parametrize("method,args", [
-    ("api_claim_appeal_by_case", ["123", 12]),
-    ("api_release_appeal_claim_by_case", ["123", 12]),
-    ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
-    ("api_accept_appeal_by_case", ["123", 12]),
-])
 def test_signed_dispatch_notifies_resolved_case_using_signed_admin_and_host_record():
     client, service = _client()
     service.api_notify_appeal_result_by_case = lambda guild_id, case_id, accepted: (
@@ -1692,6 +1686,13 @@ def test_signed_dispatch_fails_closed_for_non_boolean_case_appeal_notification_r
     assert response.status_code == 503
 
 
+@pytest.mark.parametrize("method,args", [
+    ("api_claim_appeal_by_case", ["123", 12]),
+    ("api_release_appeal_claim_by_case", ["123", 12]),
+    ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
+    ("api_accept_appeal_by_case", ["123", 12]),
+    ("api_notify_appeal_result_by_case", ["123", 12, True]),
+])
 def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(method, args):
     client, service = _client()
     body = _request_body(
@@ -1709,6 +1710,7 @@ def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(met
     ("api_release_appeal_claim_by_case", ["123", 12]),
     ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
     ("api_accept_appeal_by_case", ["123", 12]),
+    ("api_notify_appeal_result_by_case", ["123", 12, True]),
 ])
 def test_signed_dispatch_rejects_case_appeal_actions_for_non_admins(method, args):
     client, service = _client()
@@ -1732,6 +1734,8 @@ def test_signed_dispatch_rejects_case_appeal_actions_for_non_admins(method, args
     ("api_resolve_appeal_by_case", ["123", 1]),
     ("api_accept_appeal_by_case", ["123", True]),
     ("api_accept_appeal_by_case", ["bad", 1]),
+    ("api_notify_appeal_result_by_case", ["123", 1, 1]),
+    ("api_notify_appeal_result_by_case", ["123", 1]),
 ])
 def test_signed_dispatch_rejects_invalid_case_appeal_action_arguments(method, args):
     client, service = _client()
