@@ -1693,6 +1693,13 @@ def test_signed_dispatch_fails_closed_for_non_boolean_case_appeal_notification_r
     ("api_accept_appeal_by_case", ["123", 12]),
     ("api_notify_appeal_result_by_case", ["123", 12, True]),
 ])
+@pytest.mark.parametrize("method,args", [
+    ("api_claim_appeal_by_case", ["123", 12]),
+    ("api_release_appeal_claim_by_case", ["123", 12]),
+    ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
+    ("api_accept_appeal_by_case", ["123", 12]),
+    ("api_notify_appeal_result_by_case", ["123", 12, True]),
+])
 def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(method, args):
     client, service = _client()
     body = _request_body(
