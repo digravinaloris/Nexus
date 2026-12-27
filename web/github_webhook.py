@@ -38,13 +38,22 @@ def validate_release(payload):
         return None
     if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
         return None
+    tag = release.get("tag_name")
+    name = release.get("name") or tag
+    body = release.get("body") or ""
     if (
         isinstance(release.get("id"), bool)
         or not isinstance(release.get("id"), int)
-        or release["id"] <= 0
-        or not isinstance(release.get("tag_name"), str)
-        or not release["tag_name"].strip()
-        or len(release["tag_name"]) > 255
+        or not 1 <= release["id"] <= (2**63 - 1)
+        or not isinstance(tag, str)
+        or not 1 <= len(tag.strip()) <= 100
+        or any(ord(char) < 0x20 or ord(char) == 0x7f for char in tag)
+        or not isinstance(name, str)
+        or not 1 <= len(name.strip()) <= 160
+        or any(ord(char) < 0x20 or ord(char) == 0x7f for char in name)
+        or not isinstance(body, str)
+        or len(body) > 8192
+        or any(ord(char) < 0x20 and char not in "\\r\\n\\t" for char in body)
     ):
         return None
     url = release.get("html_url")
@@ -67,7 +76,14 @@ def validate_release(payload):
         or not RELEASE_PATH_RE.fullmatch(parsed_url.path)
     ):
         return None
-    return release
+    # Only the fields consumed by the release announcer cross the service boundary.
+    return {
+        "id": release["id"],
+        "tag_name": tag.strip(),
+        "name": name.strip(),
+        "body": body,
+        "html_url": url,
+    }
 
 
 @routes.route("/webhooks/github/releases", methods=["POST"])
@@ -87,7 +103,12 @@ def github_release_webhook():
     if request.headers.get("X-GitHub-Event") != "release":
         return jsonify({"ignored": "event"}), 202
     delivery_id = request.headers.get("X-GitHub-Delivery", "").strip()
-    if not delivery_id or len(delivery_id) > 128:
+    if (
+        not delivery_id
+        or len(delivery_id) > 128
+        or not delivery_id.isascii()
+        or any(ord(char) < 0x21 or ord(char) > 0x7e for char in delivery_id)
+    ):
         return jsonify({"error": "Missing or invalid delivery ID"}), 400
     try:
         payload = json.loads(raw)
