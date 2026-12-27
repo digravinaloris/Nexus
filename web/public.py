@@ -167,8 +167,7 @@ def killswitch_submit(token):
     try:
         if not service.public_mark_killswitch_token_used(token):
             return render_template("killswitch_invalid.html"), 410
-        new_state = not service.public_global_lock_state()
-        service.public_set_global_lock(new_state)
+        new_state = service.public_toggle_global_lock()
     except Exception:
         current_app.logger.warning("Kill-switch submission unavailable")
         return "Service temporarily unavailable", 503

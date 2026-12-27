@@ -22,7 +22,7 @@ from stores.template_store import get_public_template_by_code, list_public_templ
 from stores.killswitch_store import get_killswitch_token, increment_killswitch_attempts, mark_killswitch_token_used
 from security.verification import get_valid_challenge, mark_used, record_failed_attempt
 from security.turnstile import MAX_ATTEMPTS
-from stores.config_store import add_command_role, add_locked_guild_id, get_config, get_global_lock, remove_command_role, remove_locked_guild_id, set_global_lock, update_config, update_config_fields
+from stores.config_store import add_command_role, add_locked_guild_id, get_config, get_global_lock, remove_command_role, remove_locked_guild_id, set_global_lock, toggle_global_lock, update_config, update_config_fields
 from stores.faq_store import add_faq_entry, get_faq, remove_faq_entry, set_faq_enabled
 from audit_services.audit import get_audit_log, record_audit
 from audit_services.export import _get_audit_records
@@ -852,6 +852,9 @@ class InProcessBotService(BotService):
 
     def public_set_global_lock(self, locked: bool) -> None:
         set_global_lock(locked)
+
+    def public_toggle_global_lock(self) -> bool:
+        return toggle_global_lock()
 
     def public_submit_ban_appeal(self, token: str, appeal_text: str, submitted_at) -> bool:
         return submit_ban_appeal(token, appeal_text, submitted_at)

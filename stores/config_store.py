@@ -189,3 +189,35 @@ def remove_locked_guild_id(guild_id):
         {"$pull": {"locked_guild_ids": str(guild_id)}},
         upsert=True,
     )
+
+
+
+def toggle_global_lock() -> bool:
+    """Atomically invert and return the persisted global lock state.
+
+    A compare-and-set loop makes each successful toggle observe the state
+    written by the previous toggle, including when multiple web workers race.
+    """
+    while True:
+        doc = col.bot_state.find_one({"_id": "global"})
+        if doc is None:
+            try:
+                # The unique _id makes initialization itself a single-winner CAS.
+                col.bot_state.insert_one({"_id": "global", "locked": True})
+                return True
+            except DuplicateKeyError:
+                continue
+
+        current = bool(doc.get("locked", False))
+        query = {"_id": "global"}
+        if "locked" in doc:
+            query["locked"] = doc["locked"]
+        else:
+            query["locked"] = {"$exists": False}
+
+        new_state = not current
+        result = col.bot_state.update_one(
+            query, {"$set": {"locked": new_state}}, upsert=False
+        )
+        if result.matched_count == 1:
+            return new_state
