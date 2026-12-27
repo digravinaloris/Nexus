@@ -24,7 +24,7 @@ from crypto import aes_gcm_encrypt
 from d1_session_interface import D1SessionInterface
 from worker_capabilities import require_worker_operation
 from worker_routes import install_worker_route_gate
-from local_only import is_loopback_test_host
+from local_only import is_loopback_test_host, require_loopback_test_host
 from web.app_factory import create_cloudflare_web_app
 from web.auth import get_user_admin_guilds
 
@@ -82,7 +82,11 @@ class _LocalOAuthTestTransport:
         def json(self):
             return self._payload
 
+    def _require_loopback(self):
+        require_loopback_test_host(request.environ.get("SERVER_NAME"))
+
     def post(self, url, *, data, headers=None, timeout=10, allow_redirects=False):
+        self._require_loopback()
         if allow_redirects is not False:
             raise RuntimeError("OAuth redirects are not allowed in the local test transport")
         if url != "https://discord.com/api/oauth2/token":
@@ -100,6 +104,7 @@ class _LocalOAuthTestTransport:
         )
 
     def get(self, url, *, headers=None, timeout=10, allow_redirects=False):
+        self._require_loopback()
         if allow_redirects is not False:
             raise RuntimeError("OAuth redirects are not allowed in the local test transport")
         if headers != {"Authorization": "Bearer local-spike-access-token"}:
