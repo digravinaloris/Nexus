@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from local_only import is_loopback_test_host, local_test_route_allowed
+from local_only import is_loopback_test_host, local_test_route_allowed, require_loopback_test_host
 
 
 class LocalOnlyRouteTests(unittest.TestCase):
@@ -16,6 +16,16 @@ class LocalOnlyRouteTests(unittest.TestCase):
                      "127.0.0.1", "127.0.0.1:8080", "::1", "[::1]", "[::1]:443"):
             with self.subTest(host=host):
                 self.assertTrue(is_loopback_test_host(host))
+
+    def test_local_oauth_transport_guard_accepts_only_loopback_hosts(self):
+        for host in ("localhost", "localhost:8787", "127.0.0.1", "[::1]:443"):
+            with self.subTest(host=host):
+                self.assertIsNone(require_loopback_test_host(host))
+
+        for host in ("example.com", "nexus-staging.workers.dev", "127.0.0.2", None):
+            with self.subTest(host=host):
+                with self.assertRaises(ValueError):
+                    require_loopback_test_host(host)
 
     def test_loopback_host_rejects_invalid_or_unbounded_ports(self):
         for host in ("localhost:", "localhost:0", "localhost:65536",
