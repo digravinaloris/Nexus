@@ -337,6 +337,21 @@ def test_guild_page_post_updates_general_config(dash):
     assert cfg["log_dashboard_actions"] is False  # case décochée
 
 
+def test_dashboard_audit_skips_threaded_discord_copy_when_disabled(dash, monkeypatch):
+    from web import dashboard
+
+    dash.client.application.config["NEXUS_DASHBOARD_DISCORD_LOG_ENABLED"] = False
+
+    def unexpected_thread(*_args, **_kwargs):
+        pytest.fail("the Worker-compatible dashboard path must not start a thread")
+
+    monkeypatch.setattr(dashboard.threading, "Thread", unexpected_thread)
+    response = dash.client.post(dash.url(), data={"logs_channel": "56"})
+
+    assert response.status_code == 302
+    assert "Updated general config" in dash.audit()
+
+
 def test_guild_page_post_keeps_changes_when_audit_recording_fails(dash, monkeypatch):
     from web import dashboard
 
