@@ -38,10 +38,29 @@ WORKER_ROUTE_CONTRACTS = {
     },
     "public_status_page": {
         "enabled_by_default": False,
+        "optional_public": True,
         "methods": _PUBLIC_METHODS,
         "auth": "public",
         "operations": frozenset({"public_status_snapshot"}),
         "data_classification": "public-operational-status",
+    },
+    "verify_page": {
+        "enabled_by_default": False,
+        "methods": frozenset({"GET"}),
+        "auth": "bearer-token",
+        "operations": frozenset({"verify_challenge_form_snapshot"}),
+        "data_classification": "token-bound-verification-form",
+    },
+    "verify_submit": {
+        "enabled_by_default": False,
+        "methods": frozenset({"POST"}),
+        "auth": "bearer-token-and-turnstile",
+        "operations": frozenset({
+            "verify_challenge_form_snapshot",
+            "verify_record_failed_attempt",
+            "verify_complete",
+        }),
+        "data_classification": "token-bound-verification-mutation",
     },
 }
 
@@ -54,7 +73,7 @@ WORKER_ENABLED_FLASK_ENDPOINTS = frozenset(
 WORKER_OPTIONAL_PUBLIC_ENDPOINTS = frozenset(
     endpoint
     for endpoint, contract in WORKER_ROUTE_CONTRACTS.items()
-    if not contract["enabled_by_default"]
+    if contract.get("optional_public", False)
 )
 
 WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
