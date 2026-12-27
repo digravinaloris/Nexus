@@ -204,6 +204,9 @@ class _LazyFlaskWSGI:
             environ=runtime_env,
             bot_service=_RequestBotService(),
         )
+        # Python Workers do not support background threading. Keep the durable
+        # audit write, but skip the optional best-effort Discord webhook copy.
+        app.config["NEXUS_DASHBOARD_DISCORD_LOG_ENABLED"] = False
         # Worker OAuth routes use the Fetch API rather than socket-backed requests.
         local_test_mode = _string_setting(worker_env, "SPIKE_LOCAL_TEST_MODE") == "true"
         if local_test_mode:
