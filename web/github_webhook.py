@@ -39,8 +39,10 @@ def validate_release(payload):
     if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
         return None
     tag = release.get("tag_name")
-    name = release.get("name") or tag
-    body = release.get("body") or ""
+    raw_name = release.get("name")
+    name = tag if raw_name in (None, "") else raw_name
+    raw_body = release.get("body")
+    body = "" if raw_body is None else raw_body
     if (
         isinstance(release.get("id"), bool)
         or not isinstance(release.get("id"), int)
@@ -53,7 +55,7 @@ def validate_release(payload):
         or any(ord(char) < 0x20 or ord(char) == 0x7f for char in name)
         or not isinstance(body, str)
         or len(body) > 8192
-        or any(ord(char) < 0x20 and char not in "\\r\\n\\t" for char in body)
+        or any(ord(char) < 0x20 and char not in "\r\n\t" for char in body)
     ):
         return None
     url = release.get("html_url")
