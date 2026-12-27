@@ -764,6 +764,19 @@ def test_per_guild_locks_persist_and_restore_independently(mongo_db):
     assert mongo_db["bot_state"].find_one({"_id": "guild_locks"})["locked_guild_ids"] == ["202"]
 
 
+def test_per_guild_lock_removal_clears_legacy_numeric_and_string_ids(mongo_db):
+    mongo_db["bot_state"].insert_one({
+        "_id": "guild_locks",
+        "locked_guild_ids": [101, "101", "202"],
+    })
+
+    config_store.remove_locked_guild_id("101")
+
+    stored = mongo_db["bot_state"].find_one({"_id": "guild_locks"})
+    assert stored["locked_guild_ids"] == ["202"]
+    assert config_store.get_locked_guild_ids() == {202}
+
+
 def test_per_guild_lock_store_ignores_corrupt_ids(mongo_db):
     mongo_db["bot_state"].insert_one({
         "_id": "guild_locks",
