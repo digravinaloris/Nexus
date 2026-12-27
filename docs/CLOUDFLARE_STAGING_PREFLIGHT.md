@@ -39,7 +39,7 @@ From the repository root, after preparing the local staging config and
 environment variables, run:
 
 ```sh
-python cloudflare-spike/scripts/check_staging_readiness.py \
+python cloudflare-spike/scripts/check_staging_readiness.py \\
   --config cloudflare-spike/wrangler.staging.jsonc
 ```
 
@@ -74,16 +74,18 @@ The D1 schema hardening and Worker compatibility changes are repository code
 only. They have not been applied to Cloudflare D1. No DNS, production OAuth,
 website traffic, or Render hosting changes have been made.
 
-## Latest verified repository checkpoint (2026-12-27, after PR #960)
+## Latest verified repository checkpoint (2026-12-27, after PR #961)
 
-Verified `main`: `c67376bfc45369704c4a2fbda2a6cce1c524044f`.
+Verified `main`: `e5a55f6ab2d790c47cabb938a2eac74e8b50604e`.
 
 - PR #959 disables threaded dashboard webhook delivery in the Worker runtime
   while retaining durable audit logging.
 - PR #960 restricts the local OAuth test transport to loopback request hosts,
   with per-request enforcement on both GET and POST.
-- PR #960's three PR workflows passed, and the three post-merge GitHub Actions
-  workflows passed on the exact merge commit above.
+- PR #961 refreshes the staging preflight instructions to use the isolated
+  `wrangler.staging.jsonc` configuration and the existing EU staging D1.
+- PR #961's post-merge Tests and Security and Code Quality workflows passed on
+  the exact merge commit above.
 
 No Cloudflare deployment, D1 migration, DNS change, production OAuth change,
 production traffic change, or Render change was performed.
