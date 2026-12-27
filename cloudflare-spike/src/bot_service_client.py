@@ -225,7 +225,43 @@ class CloudflareFetchBotService:
         valid_id = lambda value: (
             isinstance(value, str) and re.fullmatch(r"[0-9]{1,20}", value) is not None
         )
-        if method in {"health_snapshot", "public_status_snapshot", "api_guild_id_candidates", "public_global_lock_state"}:
+        if method == "api_handle_github_release":
+            release = args[1] if len(args) == 2 else None
+            if (
+                expected_type is not str
+                or len(args) != 2
+                or not isinstance(args[0], str)
+                or re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", args[0]) is None
+                or not isinstance(release, dict)
+                or set(release) != {"id", "tag_name", "name", "body", "html_url"}
+                or type(release.get("id")) is not int
+                or not 1 <= release["id"] <= (2**63 - 1)
+                or not isinstance(release.get("tag_name"), str)
+                or not 1 <= len(release["tag_name"]) <= 100
+                or any(ord(char) < 0x20 or ord(char) == 0x7f for char in release["tag_name"])
+                or not isinstance(release.get("name"), str)
+                or not 1 <= len(release["name"]) <= 160
+                or any(ord(char) < 0x20 or ord(char) == 0x7f for char in release["name"])
+                or not isinstance(release.get("body"), str)
+                or len(release["body"]) > 8192
+                or any(ord(char) < 0x20 and char not in "\\r\\n\\t" for char in release["body"])
+                or not isinstance(release.get("html_url"), str)
+                or len(release["html_url"]) > 500
+            ):
+                raise ValueError("Invalid GitHub release webhook arguments")
+            parsed_release_url = urlsplit(release["html_url"])
+            if (
+                parsed_release_url.scheme != "https"
+                or parsed_release_url.hostname != "github.com"
+                or parsed_release_url.username is not None
+                or parsed_release_url.password is not None
+                or parsed_release_url.port not in (None, 443)
+                or parsed_release_url.query
+                or parsed_release_url.fragment
+                or re.fullmatch(r"/digravinaloris/Nexus/releases/(?:tag/)?[^/]+", parsed_release_url.path) is None
+            ):
+                raise ValueError("Invalid GitHub release webhook URL")
+        elif method in {"health_snapshot", "public_status_snapshot", "api_guild_id_candidates", "public_global_lock_state"}:
             expected = bool if method == "public_global_lock_state" else (list if method == "api_guild_id_candidates" else dict)
             if args != [] or expected_type != expected:
                 raise ValueError("Invalid snapshot BotService arguments")
@@ -749,6 +785,11 @@ class CloudflareFetchBotService:
         ):
             raise CloudflareBotServiceError("Internal BotService returned an invalid response")
         result = payload["result"]
+        if method == "api_handle_github_release" and result not in {
+            "sent", "unavailable", "duplicate", "handler_unavailable",
+            "delivery_failed", "ignored", "record_failed",
+        }:
+            raise CloudflareBotServiceError("Internal BotService returned an invalid GitHub release result")
         if method == "api_authenticate_key" and result is not None and (
             not valid_id(result) or (len(args) == 2 and result != args[1])
         ):
@@ -1792,3 +1833,6 @@ class CloudflareFetchBotService:
 
     def dashboard_settings_snapshot(self, guild_id: str) -> dict | None:
         return self._dispatch("dashboard_settings_snapshot", [guild_id], (dict, type(None)))
+
+    def api_handle_github_release(self, delivery_id: str, release: dict) -> str:
+        return self._dispatch("api_handle_github_release", [delivery_id, release], str)
