@@ -281,7 +281,7 @@ def create_internal_bot_service_blueprint(
                 or any(ord(char) < 0x20 or ord(char) == 0x7f for char in release["name"])
                 or not isinstance(release.get("body"), str)
                 or len(release["body"]) > 8192
-                or any(ord(char) < 0x20 and char not in "\\r\\n\\t" for char in release["body"])
+                or any(ord(char) < 0x20 and char not in "\r\n\t" for char in release["body"])
                 or not isinstance(release.get("html_url"), str)
                 or len(release["html_url"]) > 500
             ):
