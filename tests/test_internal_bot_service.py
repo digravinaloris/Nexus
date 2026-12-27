@@ -2646,6 +2646,6 @@ def test_deferred_operation_denial_consumes_signed_nonce(method, args):
     assert denied.get_json() == {"error": "unsupported internal operation"}
     assert replayed.status_code == 409
     assert replayed.get_json() == {"error": "request already used"}
-    assert store._used == {("current", headers["X-Nexus-Nonce"])}
+    assert store.seen == {("current", headers["X-Nexus-Nonce"])}
     assert service.calls == []
     assert service.authorization_calls == []
