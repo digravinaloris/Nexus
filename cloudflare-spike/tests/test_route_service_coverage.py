@@ -22,7 +22,6 @@ WORKER_CAPABILITIES = ROOT / "cloudflare-spike" / "src" / "worker_capabilities.p
 DEFERRED_ROUTE_OPERATIONS = frozenset({
     "api_handle_github_release",
     "api_log_dashboard_action",
-    "dashboard_apply_template_snapshot",
     "notify_owner_bruteforce",
     "notify_owner_killswitch",
     "public_get_killswitch_token",
@@ -96,7 +95,7 @@ class RouteServiceCoverageTests(unittest.TestCase):
         route_operations = _route_operations()
         worker_coverage = _worker_client_operations() & _worker_capabilities()
         self.assertEqual(len(route_operations), 53)
-        self.assertEqual(len(worker_coverage & route_operations), 43)
+        self.assertEqual(len(worker_coverage & route_operations), 44)
 
 
 if __name__ == "__main__":
