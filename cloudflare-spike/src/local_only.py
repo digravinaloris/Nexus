@@ -38,6 +38,12 @@ def is_loopback_test_host(host):
     return False
 
 
+def require_loopback_test_host(host):
+    """Raise when a local-only test transport is reached from a public host."""
+    if not is_loopback_test_host(host):
+        raise ValueError("Local OAuth test transport is restricted to loopback hosts.")
+
+
 def local_test_route_allowed(path, env):
     """Keep local test flags separate from production hostname enforcement."""
     if not is_local_test_path(path):
