@@ -18,7 +18,7 @@ def increment_killswitch_attempts(token):
         {
             "token": token,
             "used": {"$ne": True},
-            "attempts": {"$lt": 5},
+            "attempts": {"$gte": 0, "$lt": 5},
             "expires_at": {"$gte": now},
         },
         {"$inc": {"attempts": 1}},
@@ -34,7 +34,7 @@ def mark_killswitch_token_used(token):
         {
             "token": token,
             "used": {"$ne": True},
-            "attempts": {"$lt": 5},
+            "attempts": {"$gte": 0, "$lt": 5},
             "expires_at": {"$gte": now},
         },
         {"$set": {"used": True}},
