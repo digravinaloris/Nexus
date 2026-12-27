@@ -521,6 +521,8 @@ def dash_log_action(guild_id, action, details=""):
     actor_id, actor_name = dash_actor()
     service = get_bot_service()
     service.dashboard_record_audit(guild_id, actor_id, actor_name, action, details)
+    if current_app.config.get("NEXUS_DASHBOARD_DISCORD_LOG_ENABLED", True) is False:
+        return
 
     def post_discord_log():
         try:
