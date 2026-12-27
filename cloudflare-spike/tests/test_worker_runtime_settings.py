@@ -15,6 +15,30 @@ class WorkerRuntimeSettingsTests(unittest.TestCase):
             content,
         )
 
+    def test_fake_oauth_transport_checks_loopback_on_every_request(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        source = repository_root / "cloudflare-spike" / "src" / "flask_app_worker.py"
+        module = ast.parse(source.read_text(encoding="utf-8"))
+        transport = next(
+            node for node in module.body
+            if isinstance(node, ast.ClassDef) and node.name == "_LocalOAuthTestTransport"
+        )
+        methods = {
+            node.name: node for node in transport.body
+            if isinstance(node, ast.FunctionDef)
+        }
+        self.assertIn("_require_loopback", methods)
+        self.assertIn("require_loopback_test_host", ast.unparse(methods["_require_loopback"]))
+        for method_name in ("get", "post"):
+            with self.subTest(method=method_name):
+                calls = [
+                    node for node in ast.walk(methods[method_name])
+                    if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "_require_loopback"
+                ]
+                self.assertEqual(len(calls), 1)
+
     def test_google_oauth_settings_are_not_forwarded(self):
         repository_root = Path(__file__).resolve().parents[2]
         source = repository_root / "cloudflare-spike" / "src" / "flask_app_worker.py"
