@@ -1813,6 +1813,62 @@ def test_api_accept_appeal_reverses_and_best_effort_dms(monkeypatch):
     assert calls == [("reverse", guild, "ban", "10", 7)]
 
 
+def test_api_accept_appeal_by_case_uses_only_claimed_host_record(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    calls = []
+    appeal = {
+        "guild_id": "123", "case_id": 7, "status": "processing",
+        "user_id": "10", "sanction_type": "ban",
+    }
+    monkeypatch.setattr(service_module, "get_ban_appeal_by_case", lambda guild_id, case_id: appeal)
+    monkeypatch.setattr(
+        InProcessBotService, "api_accept_appeal",
+        lambda self, guild_id, user_id, sanction_type, case_id: (
+            calls.append((guild_id, user_id, sanction_type, case_id)) or (True, "restored")
+        ),
+    )
+    result = InProcessBotService().api_accept_appeal_by_case("123", 7)
+    assert result == {"success": True, "message": "restored"}
+    assert calls == [("123", "10", "ban", 7)]
+
+
+@pytest.mark.parametrize("changes", [
+    {"status": "submitted"},
+    {"guild_id": "456"},
+    {"user_id": "not-a-snowflake"},
+    {"sanction_type": "BAN"},
+])
+def test_api_accept_appeal_by_case_rejects_unclaimed_or_malformed_host_record(monkeypatch, changes):
+    import web.in_process_bot_service as service_module
+
+    appeal = {
+        "guild_id": "123", "case_id": 7, "status": "processing",
+        "user_id": "10", "sanction_type": "ban",
+    }
+    appeal.update(changes)
+    monkeypatch.setattr(service_module, "get_ban_appeal_by_case", lambda *_args: appeal)
+    monkeypatch.setattr(
+        InProcessBotService, "api_accept_appeal",
+        lambda *_args: pytest.fail("sanction reversal must not run for invalid appeal data"),
+    )
+    assert InProcessBotService().api_accept_appeal_by_case("123", 7) == {
+        "success": False, "message": "Appeal is not claimed or its record is invalid"
+    }
+
+
+def test_api_accept_appeal_by_case_rejects_invalid_case_arguments(monkeypatch):
+    import web.in_process_bot_service as service_module
+
+    monkeypatch.setattr(
+        service_module, "get_ban_appeal_by_case",
+        lambda *_args: pytest.fail("invalid case must be rejected before lookup"),
+    )
+    for guild_id, case_id in (("bad", 7), ("123", True), ("123", 0), ("18446744073709551616", 1)):
+        with pytest.raises(ValueError):
+            InProcessBotService().api_accept_appeal_by_case(guild_id, case_id)
+
+
 def test_api_accept_appeal_handles_missing_runtime_and_guild(monkeypatch):
     monkeypatch.setattr(core, "bot", None)
     assert InProcessBotService().api_accept_appeal("123", "10", "ban", 7) == (False, "Bot not ready")
