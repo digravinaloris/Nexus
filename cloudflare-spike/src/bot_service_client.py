@@ -552,6 +552,16 @@ class CloudflareFetchBotService:
         elif method == "api_member_warnings":
             if expected_type is not int or len(args) != 2 or not all(valid_id(value) for value in args):
                 raise ValueError("Invalid member warning count arguments")
+        elif method == "api_release_appeal_claim_by_case":
+            if (
+                expected_type is not bool
+                or len(args) != 2
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or type(args[1]) is not int
+                or not 1 <= args[1] <= (2**63 - 1)
+            ):
+                raise ValueError("Invalid appeal claim release arguments")
         elif method == "dashboard_submitted_appeals_snapshot":
             if (
                 expected_type is not list
