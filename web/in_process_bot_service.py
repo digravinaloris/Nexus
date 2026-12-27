@@ -28,7 +28,7 @@ from audit_services.audit import get_audit_log, record_audit
 from audit_services.export import _get_audit_records
 from services.bridge import run_coroutine
 from services.discord_logging import log_ban, log_dashboard_action, log_kick, log_mute, log_unmute, log_unwarn, log_warn
-from stores.sanctions_store import claim_sanction_appeal, claim_sanction_appeal_by_case, get_ban_appeal, get_dashboard_warning_counts, get_sanction_cases, get_sanction_stats, get_sanction_types, get_submitted_appeals, get_warnlist, get_warns, increment_warns, decrement_warns, log_sanction, release_sanction_appeal_claim, release_sanction_appeal_claim_by_case, resolve_sanction_appeal, resolve_sanction_appeal_by_case, submit_ban_appeal
+from stores.sanctions_store import claim_sanction_appeal, claim_sanction_appeal_by_case, get_ban_appeal, get_ban_appeal_by_case, get_dashboard_warning_counts, get_sanction_cases, get_sanction_stats, get_sanction_types, get_submitted_appeals, get_warnlist, get_warns, increment_warns, decrement_warns, log_sanction, release_sanction_appeal_claim, release_sanction_appeal_claim_by_case, resolve_sanction_appeal, resolve_sanction_appeal_by_case, submit_ban_appeal
 from helpers import utils
 from services.moderation_actions import _dm_user_appeal_result, post_appeal_for_review, reverse_sanction
 from services.owner_notify import notify_owner_bruteforce, notify_owner_killswitch
@@ -1239,6 +1239,40 @@ class InProcessBotService(BotService):
         except Exception:
             return False, "Unable to resolve appeal"
         return True, result
+
+    def api_accept_appeal_by_case(self, guild_id: str, case_id: int) -> Dict[str, object]:
+        """Reverse a claimed appeal using only the record stored on the bot host."""
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or type(case_id) is not int
+            or not 1 <= case_id <= (2**63 - 1)
+        ):
+            raise ValueError("Invalid appeal case")
+
+        appeal = get_ban_appeal_by_case(guild_id, case_id)
+        if (
+            not isinstance(appeal, dict)
+            or str(appeal.get("guild_id")) != guild_id
+            or appeal.get("status") != "processing"
+            or type(appeal.get("case_id")) is not int
+            or appeal["case_id"] != case_id
+            or not isinstance(appeal.get("user_id"), str)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", appeal["user_id"]) is None
+            or int(appeal["user_id"]) > (2**64 - 1)
+            or not isinstance(appeal.get("sanction_type"), str)
+            or re.fullmatch(r"[a-z][a-z0-9_]{0,31}", appeal["sanction_type"]) is None
+        ):
+            return {"success": False, "message": "Appeal is not claimed or its record is invalid"}
+
+        success, result = self.api_accept_appeal(
+            guild_id, appeal["user_id"], appeal["sanction_type"], case_id
+        )
+        return {
+            "success": success is True,
+            "message": str(result)[:500],
+        }
 
     def api_notify_appeal_result(self, guild_id: str, user_id: str, case_id: str, accepted: bool, result=None):
         bot = core.bot
