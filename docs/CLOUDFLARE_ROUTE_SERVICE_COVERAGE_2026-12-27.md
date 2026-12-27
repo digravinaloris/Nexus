@@ -48,6 +48,38 @@ fail-closed behavior; GitHub release delivery must retain signature validation
 and delivery deduplication; dashboard logging and owner notifications must not
 trust caller-supplied actor or network metadata.
 
+## GitHub Release webhook: additional Worker gate
+
+The native Flask route at `/webhooks/github/releases` already verifies the
+GitHub `X-Hub-Signature-256` HMAC, checks the release event and repository,
+bounds the incoming body, and delegates delivery deduplication to the bot
+service. That does **not** make the endpoint available in the Worker runtime.
+
+The current `cloudflare-spike/src/worker_routes.py` contract table has no
+`github_release_webhook` entry. Its default-deny gate therefore rejects this
+route before the handler runs. The Worker client also has no
+`api_handle_github_release` method or matching capability, and the signed
+internal BotService dispatcher has no dedicated validation branch for it.
+Consequently, adding only a client method or allowlist string would not migrate
+the webhook safely or make it callable.
+
+Before this operation can leave the deferred set, a dedicated change must:
+
+- Add an explicit webhook-authenticated route contract for POST only, without
+  classifying it as a public unauthenticated route.
+- Preserve the existing GitHub HMAC, repository, event, release URL and body
+  checks in the Worker-compatible handler.
+- Validate the GitHub delivery identifier with a strict format and enforce a
+  bounded release DTO at both Worker and bot-host dispatch boundaries.
+- Add a dedicated signed BotService operation with no user-session principal,
+  no generic method forwarding, and tests for invalid payloads, replayed
+  internal requests, duplicate GitHub deliveries, and handler failures.
+- Keep the route disabled until those tests pass and staging prerequisites are
+  satisfied.
+
+This is a route-gate blocker, not evidence that the webhook has been migrated.
+The operation remains deliberately deferred.
+
 ## Recently covered route slices
 
 The Worker client and explicit capability allowlist now include:
