@@ -342,6 +342,10 @@ class BotService:
         """Reverse only the exact sanction case associated with the approved appeal."""
         raise NotImplementedError
 
+    def api_accept_appeal_by_case(self, guild_id: str, case_id: int) -> Dict[str, object]:
+        """Accept a claimed appeal using member and sanction data read on the bot host."""
+        raise NotImplementedError
+
     def api_notify_appeal_result(self, guild_id: str, user_id: str, case_id: str, accepted: bool, result=None):
         """Best-effort DM the user after the appeal has been resolved."""
         raise NotImplementedError
