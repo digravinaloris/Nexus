@@ -44,6 +44,14 @@ WORKER_ROUTE_CONTRACTS = {
         "operations": frozenset({"public_status_snapshot"}),
         "data_classification": "public-operational-status",
     },
+    "github_release_webhook": {
+        "enabled_by_default": False,
+        "optional_webhook": True,
+        "methods": frozenset({"POST"}),
+        "auth": "github-hmac",
+        "operations": frozenset({"api_handle_github_release"}),
+        "data_classification": "verified-github-release-event",
+    },
     "verify_page": {
         "enabled_by_default": False,
         "methods": frozenset({"GET"}),
@@ -80,6 +88,12 @@ WORKER_OPTIONAL_PUBLIC_ENDPOINTS = frozenset(
     if contract.get("optional_public", False) and contract["auth"] == "public"
 )
 
+WORKER_GITHUB_WEBHOOK_ENDPOINTS = frozenset(
+    endpoint
+    for endpoint, contract in WORKER_ROUTE_CONTRACTS.items()
+    if contract.get("optional_webhook", False) and contract["auth"] == "github-hmac"
+)
+
 WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
     "runtime_import_boundary_probe",
     "write_wsgi_session_probe",
@@ -106,6 +120,7 @@ def require_worker_route(
     *,
     local_test_mode: bool = False,
     public_status_enabled: bool = False,
+    github_release_webhook_enabled: bool = False,
 ) -> None:
     """Reject every Flask endpoint not explicitly approved for this runtime."""
     # Let Flask's own not-found handler process unmatched paths; there is no
@@ -115,6 +130,8 @@ def require_worker_route(
     allowed = WORKER_ENABLED_FLASK_ENDPOINTS
     if public_status_enabled:
         allowed = allowed | WORKER_OPTIONAL_PUBLIC_ENDPOINTS
+    if github_release_webhook_enabled:
+        allowed = allowed | WORKER_GITHUB_WEBHOOK_ENDPOINTS
     if local_test_mode:
         allowed = allowed | WORKER_LOCAL_TEST_ENDPOINTS
     if endpoint not in allowed:
@@ -128,6 +145,7 @@ def install_worker_route_gate(
     *,
     local_test_mode: bool = False,
     public_status_enabled: bool = False,
+    github_release_webhook_enabled: bool = False,
 ) -> None:
     """Install a default-deny gate before any real Flask route executes."""
 
@@ -147,6 +165,7 @@ def install_worker_route_gate(
                     and is_loopback_test_host(request.environ.get("SERVER_NAME"))
                 ),
                 public_status_enabled=public_status_enabled,
+                github_release_webhook_enabled=github_release_webhook_enabled,
             )
             contract = WORKER_ROUTE_CONTRACTS.get(request.endpoint)
             if contract and request.method not in contract["methods"]:

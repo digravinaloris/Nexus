@@ -446,6 +446,9 @@ class _LazyFlaskWSGI:
             public_status_enabled=(
                 _string_setting(worker_env, "NEXUS_PUBLIC_STATUS_ENABLED") == "true"
             ),
+            github_release_webhook_enabled=(
+                _string_setting(worker_env, "NEXUS_GITHUB_RELEASE_WEBHOOK_ENABLED") == "true"
+            ),
         )
         @app.before_request
         def serve_public_assets_from_worker_binding():

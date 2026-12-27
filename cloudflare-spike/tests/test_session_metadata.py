@@ -1765,7 +1765,6 @@ class SessionMetadataTests(unittest.TestCase):
             "verify_mark_used",
             "api_get_appeal",
             "dashboard_calendar_insert_event",
-            "api_handle_github_release",
         )
 
         with patch("bot_service_client.fetch") as fetch_mock:

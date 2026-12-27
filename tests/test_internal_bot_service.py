@@ -19,6 +19,7 @@ from web.internal_bot_service import (
 SECRET = b"internal-bot-service-test-secret-32-bytes"
 KEYRING = {"current": SECRET}
 PATH = "/internal/v1/dispatch"
+DELIVERY_ID_FOR_TEST = "123e4567-e89b-12d3-a456-426614174000"
 
 
 class MemoryNonceStore:
@@ -54,6 +55,10 @@ class FakeBotService:
     def public_global_lock_state(self):
         self.calls.append("public_global_lock_state")
         return True
+
+    def api_handle_github_release(self, delivery_id, release):
+        self.calls.append(("api_handle_github_release", delivery_id, release))
+        return "sent"
 
     def is_guild_owner(self, guild_id, user_id):
         self.authorization_calls.append(("is_guild_owner", guild_id, user_id))
@@ -2533,3 +2538,59 @@ def test_signed_dispatch_fails_closed_for_invalid_public_appeal_submission_resul
     response = client.post(PATH, data=body, headers=_signed_headers(body))
     assert response.status_code == 503
     assert response.get_json() == {"error": "internal service unavailable"}
+
+
+def test_github_release_dispatch_requires_machine_identity_and_validates_dto():
+    client, service = _client()
+    release = {
+        "id": 9876,
+        "tag_name": "v2.1.0",
+        "name": "Nexus 2.1.0",
+        "body": "Release notes",
+        "html_url": "https://github.com/digravinaloris/Nexus/releases/tag/v2.1.0",
+    }
+    body = _request_body(
+        {
+            "method": "api_handle_github_release",
+            "args": [DELIVERY_ID_FOR_TEST, release],
+            "kwargs": {},
+        },
+        include_principal=False,
+    )
+    response = client.post(PATH, data=body, headers=_signed_headers(body))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": "sent"}
+    assert service.calls == [("api_handle_github_release", DELIVERY_ID_FOR_TEST, release)]
+    assert service.authorization_calls == []
+
+
+def test_github_release_dispatch_rejects_user_principal_and_unbounded_dto():
+    client, service = _client()
+    release = {
+        "id": 9876,
+        "tag_name": "v2.1.0",
+        "name": "Nexus 2.1.0",
+        "body": "Release notes",
+        "html_url": "https://github.com/digravinaloris/Nexus/releases/tag/v2.1.0",
+    }
+    payload = {
+        "method": "api_handle_github_release",
+        "args": ["delivery-1", release],
+        "kwargs": {},
+    }
+    body = _request_body(payload, include_principal=True)
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="p" * 24))
+    assert response.status_code == 403
+
+    invalid_release = dict(release, body="x" * 8193)
+    body = _request_body(
+        {
+            "method": "api_handle_github_release",
+            "args": ["delivery-2", invalid_release],
+            "kwargs": {},
+        },
+        include_principal=False,
+    )
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="q" * 24))
+    assert response.status_code == 403
+    assert service.calls == []

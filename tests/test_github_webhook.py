@@ -47,7 +47,14 @@ def test_signature_valid_and_tampering_rejected():
 
 
 def test_payload_validation_only_accepts_own_published_release():
-    assert github_webhook.validate_release(payload())
+    projected = github_webhook.validate_release(payload())
+    assert projected == {
+        "id": 9876,
+        "tag_name": "v2.1.0",
+        "name": "v2.1.0",
+        "body": "",
+        "html_url": "https://github.com/digravinaloris/Nexus/releases/tag/v2.1.0",
+    }
     assert github_webhook.validate_release(payload(draft=True)) is None
     assert github_webhook.validate_release(payload(prerelease=True)) is None
     assert github_webhook.validate_release({**payload(), "action": "created"}) is None
@@ -65,6 +72,11 @@ def test_payload_validation_only_accepts_own_published_release():
     assert github_webhook.validate_release(payload(tag_name="x" * 256)) is None
     assert github_webhook.validate_release(payload(id=True)) is None
     assert github_webhook.validate_release(payload(id=0)) is None
+    assert github_webhook.validate_release(payload(body="x" * 8193)) is None
+    assert github_webhook.validate_release(payload(body=123)) is None
+    assert github_webhook.validate_release(payload(name=123)) is None
+    assert github_webhook.validate_release(payload(name="x" * 161)) is None
+    assert github_webhook.validate_release(payload(tag_name="bad\nname")) is None
 
 
 def test_missing_secret_returns_503():

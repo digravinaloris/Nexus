@@ -6,6 +6,7 @@ import json
 import math
 import re
 import threading
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping, Protocol
 
@@ -254,6 +255,51 @@ def create_internal_bot_service_blueprint(
                     method_name == "api_notify_appeal_result_by_case"
                     and type(args[2]) is not bool
                 )
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            operations[method_name] = (getattr(service, method_name, None), args)
+        elif method_name == "api_handle_github_release":
+            if (
+                principal is not None
+                or len(args) != 2
+                or not isinstance(args[0], str)
+                or re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", args[0]) is None
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            release = args[1]
+            required_release_fields = {"id", "tag_name", "name", "body", "html_url"}
+            if (
+                not isinstance(release, dict)
+                or set(release) != required_release_fields
+                or type(release.get("id")) is not int
+                or not 1 <= release["id"] <= (2**63 - 1)
+                or not isinstance(release.get("tag_name"), str)
+                or not 1 <= len(release["tag_name"]) <= 100
+                or any(ord(char) < 0x20 or ord(char) == 0x7f for char in release["tag_name"])
+                or not isinstance(release.get("name"), str)
+                or not 1 <= len(release["name"]) <= 160
+                or any(ord(char) < 0x20 or ord(char) == 0x7f for char in release["name"])
+                or not isinstance(release.get("body"), str)
+                or len(release["body"]) > 8192
+                or any(ord(char) < 0x20 and char not in "\r\n\t" for char in release["body"])
+                or not isinstance(release.get("html_url"), str)
+                or len(release["html_url"]) > 500
+            ):
+                return jsonify({"error": "unsupported internal operation"}), 403
+            try:
+                release_url = urlsplit(release["html_url"])
+                release_port = release_url.port
+            except ValueError:
+                return jsonify({"error": "unsupported internal operation"}), 403
+            if (
+                release_url.scheme != "https"
+                or release_url.hostname != "github.com"
+                or release_url.username is not None
+                or release_url.password is not None
+                or release_port not in (None, 443)
+                or release_url.query
+                or release_url.fragment
+                or re.fullmatch(r"/digravinaloris/Nexus/releases/(?:tag/)?[^/]+", release_url.path) is None
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
@@ -711,6 +757,14 @@ def create_internal_bot_service_blueprint(
 
         try:
             result = operation(*operation_args)
+            if method_name == "api_handle_github_release" and (
+                not isinstance(result, str)
+                or result not in {
+                    "sent", "unavailable", "duplicate", "handler_unavailable",
+                    "delivery_failed", "ignored", "record_failed",
+                }
+            ):
+                return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "public_global_lock_state" and type(result) is not bool:
                 return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "verify_record_failed_attempt" and (
