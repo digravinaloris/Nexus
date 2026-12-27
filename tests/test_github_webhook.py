@@ -73,6 +73,8 @@ def test_payload_validation_only_accepts_own_published_release():
     assert github_webhook.validate_release(payload(id=True)) is None
     assert github_webhook.validate_release(payload(id=0)) is None
     assert github_webhook.validate_release(payload(body="x" * 8193)) is None
+    assert github_webhook.validate_release(payload(body=123)) is None
+    assert github_webhook.validate_release(payload(name=123)) is None
     assert github_webhook.validate_release(payload(name="x" * 161)) is None
     assert github_webhook.validate_release(payload(tag_name="bad\\nname")) is None
 
