@@ -26,7 +26,7 @@ DEFERRED_ROUTE_OPERATIONS = frozenset({
     "public_get_killswitch_token",
     "public_increment_killswitch_attempts",
     "public_mark_killswitch_token_used",
-    "public_set_global_lock",
+    "public_toggle_global_lock",
     "set_guild_locked",
 })
 
