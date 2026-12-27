@@ -1611,7 +1611,7 @@ def test_signed_dispatch_accepts_case_appeal_using_signed_admin_and_host_record(
     body = _request_body({
         "method": "api_accept_appeal_by_case", "args": ["123", 12], "kwargs": {}
     })
-    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="acceptappealadminnonce"))
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="acceptappealadminnonce000000"))
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "result": {"success": True, "message": "user unbanned"}}
     assert service.authorization_calls == [("is_guild_admin", "123", "42")]
@@ -1687,7 +1687,7 @@ def test_signed_dispatch_rejects_malformed_case_appeal_acceptance_result():
     body = _request_body({
         "method": "api_accept_appeal_by_case", "args": ["123", 12], "kwargs": {}
     })
-    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="acceptappealresultbad"))
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="acceptappealresultbad000000"))
     assert response.status_code == 503
 
 
