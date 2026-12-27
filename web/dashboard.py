@@ -1133,9 +1133,7 @@ def dash_appeal_accept(guild_id, case_id):
             "warning",
         )
     try:
-        service.api_notify_appeal_result(
-            guild_id, str(appeal["user_id"]), str(case_id), True, result
-        )
+        service.api_notify_appeal_result_by_case(guild_id, case_id, True)
     except Exception:
         current_app.logger.warning("Dashboard accepted-appeal notification failed")
         flash(
@@ -1180,9 +1178,7 @@ def dash_appeal_deny(guild_id, case_id):
             "warning",
         )
     try:
-        service.api_notify_appeal_result(
-            guild_id, str(appeal["user_id"]), str(case_id), False, None
-        )
+        service.api_notify_appeal_result_by_case(guild_id, case_id, False)
     except Exception:
         current_app.logger.warning("Dashboard denied-appeal notification failed")
         flash(

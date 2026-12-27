@@ -1554,6 +1554,18 @@ class CloudflareFetchBotService:
             raise CloudflareBotServiceError("BotService returned an invalid appeal acceptance result")
         return result
 
+    def api_notify_appeal_result_by_case(self, guild_id: str, case_id: int, accepted: bool) -> bool:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or type(case_id) is not int
+            or not 1 <= case_id <= (2**63 - 1)
+            or type(accepted) is not bool
+        ):
+            raise ValueError("Invalid appeal notification arguments")
+        return self._dispatch("api_notify_appeal_result_by_case", [guild_id, case_id, accepted], bool)
+
     def api_resolve_appeal_by_case(self, guild_id: str, case_id: int, decision: str) -> bool:
         if (
             not isinstance(guild_id, str)

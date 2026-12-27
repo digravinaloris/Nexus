@@ -105,6 +105,7 @@ _ADMIN_REQUIRED_GUILD_OPERATIONS = frozenset({
     "api_release_appeal_claim_by_case",
     "api_resolve_appeal_by_case",
     "api_accept_appeal_by_case",
+    "api_notify_appeal_result_by_case",
     "api_member_warnings",
     "api_warnlist_snapshot",
     "api_sanction_cases_snapshot",
@@ -235,8 +236,8 @@ def create_internal_bot_service_blueprint(
             if len(args) != 2 or not valid_guild_id(args[0]) or type(args[1]) is not int or not 1 <= args[1] <= (2**63 - 1):
                 return jsonify({"error": "unsupported internal operation"}), 403
             operations[method_name] = (getattr(service, method_name, None), args)
-        elif method_name in {"api_resolve_appeal_by_case", "api_accept_appeal_by_case"}:
-            expected_args = 3 if method_name == "api_resolve_appeal_by_case" else 2
+        elif method_name in {"api_resolve_appeal_by_case", "api_accept_appeal_by_case", "api_notify_appeal_result_by_case"}:
+            expected_args = 2 if method_name == "api_accept_appeal_by_case" else 3
             if (
                 len(args) != expected_args
                 or not valid_guild_id(args[0])
@@ -245,6 +246,10 @@ def create_internal_bot_service_blueprint(
                 or (
                     method_name == "api_resolve_appeal_by_case"
                     and (not isinstance(args[2], str) or args[2] not in {"accepted", "denied"})
+                )
+                or (
+                    method_name == "api_notify_appeal_result_by_case"
+                    and type(args[2]) is not bool
                 )
             ):
                 return jsonify({"error": "unsupported internal operation"}), 403
@@ -819,7 +824,7 @@ def create_internal_bot_service_blueprint(
                 ) or len(json.dumps(projected, separators=(",", ":"), ensure_ascii=True).encode("utf-8")) > 60 * 1024:
                     return jsonify({"error": "internal service unavailable"}), 503
                 result = projected
-            if method_name in {"api_claim_appeal_by_case", "api_release_appeal_claim_by_case", "api_resolve_appeal_by_case"}:
+            if method_name in {"api_claim_appeal_by_case", "api_release_appeal_claim_by_case", "api_resolve_appeal_by_case", "api_notify_appeal_result_by_case"}:
                 if not isinstance(result, bool):
                     return jsonify({"error": "internal service unavailable"}), 503
             if method_name == "api_accept_appeal_by_case":

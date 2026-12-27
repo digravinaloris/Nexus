@@ -1274,6 +1274,36 @@ class InProcessBotService(BotService):
             "message": str(result)[:500],
         }
 
+    def api_notify_appeal_result_by_case(self, guild_id: str, case_id: int, accepted: bool) -> bool:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", guild_id) is None
+            or int(guild_id) > (2**64 - 1)
+            or type(case_id) is not int
+            or not 1 <= case_id <= (2**63 - 1)
+            or type(accepted) is not bool
+        ):
+            raise ValueError("Invalid appeal notification arguments")
+
+        appeal = get_ban_appeal_by_case(guild_id, case_id)
+        expected_status = "accepted" if accepted else "denied"
+        if (
+            not isinstance(appeal, dict)
+            or str(appeal.get("guild_id")) != guild_id
+            or type(appeal.get("case_id")) is not int
+            or appeal["case_id"] != case_id
+            or appeal.get("status") != expected_status
+            or not isinstance(appeal.get("user_id"), str)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", appeal["user_id"]) is None
+            or int(appeal["user_id"]) > (2**64 - 1)
+        ):
+            return False
+
+        notified, _ = self.api_notify_appeal_result(
+            guild_id, appeal["user_id"], str(case_id), accepted, None
+        )
+        return notified is True
+
     def api_notify_appeal_result(self, guild_id: str, user_id: str, case_id: str, accepted: bool, result=None):
         bot = core.bot
         guild_name = "the server"
