@@ -19,6 +19,10 @@ class StagingReadinessTests(unittest.TestCase):
         self.config_dir = self.root / "cloudflare-spike"
         self.config_dir.mkdir()
         (self.config_dir / "migrations").mkdir()
+        (self.config_dir / "src").mkdir()
+        (self.config_dir / "src" / "flask_app_worker.py").write_text(
+            "# staging entrypoint fixture\n", encoding="utf-8"
+        )
         public_assets = self.config_dir / "public"
         (public_assets / "static").mkdir(parents=True)
         (public_assets / "Nexus.png").write_bytes(b"png-fixture")
@@ -135,6 +139,14 @@ class StagingReadinessTests(unittest.TestCase):
         self.config.write_text(json.dumps(config), encoding="utf-8")
         errors = check_staging_readiness(self.config, self.environ)
         self.assertTrue(any("src/flask_app_worker.py" in error for error in errors))
+
+    def test_missing_flask_worker_entrypoint_fails_closed(self):
+        (self.config_dir / "src" / "flask_app_worker.py").unlink()
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "The configured Flask Worker entrypoint file is missing: src/flask_app_worker.py.",
+            errors,
+        )
 
     def test_missing_assets_directory_fails_closed(self):
         config = json.loads(self.config.read_text(encoding="utf-8"))
