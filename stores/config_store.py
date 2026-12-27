@@ -174,11 +174,22 @@ def get_locked_guild_ids():
     return locked
 
 
+def _validate_guild_lock_id(guild_id):
+    """Accept only positive integer IDs or decimal Discord ID strings."""
+    if isinstance(guild_id, bool) or not (
+        isinstance(guild_id, int)
+        or (isinstance(guild_id, str) and guild_id.isdecimal())
+    ):
+        raise ValueError("guild_id must be a positive integer")
+    value = int(guild_id)
+    if value <= 0:
+        raise ValueError("guild_id must be a positive integer")
+    return value
+
+
 def add_locked_guild_id(guild_id):
     """Persist a guild lock without overwriting locks from other guilds."""
-    guild_id = int(guild_id)
-    if guild_id <= 0:
-        raise ValueError("guild_id must be a positive integer")
+    guild_id = _validate_guild_lock_id(guild_id)
     col.bot_state.update_one(
         {"_id": "guild_locks"},
         {"$addToSet": {"locked_guild_ids": str(guild_id)}},
@@ -188,9 +199,7 @@ def add_locked_guild_id(guild_id):
 
 def remove_locked_guild_id(guild_id):
     """Remove only the selected guild's persisted lock."""
-    guild_id = int(guild_id)
-    if guild_id <= 0:
-        raise ValueError("guild_id must be a positive integer")
+    guild_id = _validate_guild_lock_id(guild_id)
     col.bot_state.update_one(
         {"_id": "guild_locks"},
         {"$pull": {"locked_guild_ids": str(guild_id)}},
