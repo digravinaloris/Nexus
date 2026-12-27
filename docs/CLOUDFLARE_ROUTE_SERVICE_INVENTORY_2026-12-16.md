@@ -228,3 +228,14 @@ The current Worker route gate remains default-deny. Only the JSON health endpoin
 A regression test now asserts that retired Google account-link/login operations do not reappear in the active route-operation scan. Any future authentication-provider change must update this contract deliberately.
 
 No runtime behavior, Worker route enablement, Cloudflare resources, D1 schema, secrets, DNS, Render service, or production OAuth configuration is changed by this inventory refresh.
+
+
+## Verified route-gate checkpoint after PR #952 (2026-12-27)
+
+Verified `main` baseline: `db89e7f323ee2d23fcd3703b25c300f40a04f772`.
+
+PR #951 added a Worker-native Turnstile Fetch transport and injected it into the isolated Flask Worker entry point. PR #952 added explicit contracts for `verify_page` and `verify_submit`, but both contracts remain disabled: neither is in the enabled-by-default set or the optional-public set. The optional public-status flag therefore cannot activate verification routes.
+
+This is a route-contract and transport checkpoint, not a parity claim. The route-operation inventory remains static analysis and must not be used to infer which Flask routes are live on Worker. The Worker remains default-deny; OAuth, dashboard, verification, appeals, webhook, and other application routes are not enabled. The staging D1 remains blank and no Worker deployment, secrets, OAuth callback, DNS, production website, or Render changes have occurred.
+
+All PR checks for #952 and all three post-merge workflows on the verified main commit completed successfully.
