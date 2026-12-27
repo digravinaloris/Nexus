@@ -144,6 +144,10 @@ class BotService:
         """Persist the global bot lock state."""
         raise NotImplementedError
 
+    def public_toggle_global_lock(self) -> bool:
+        """Atomically invert and return the global bot lock state."""
+        raise NotImplementedError
+
     def public_submit_ban_appeal(self, token: str, appeal_text: str, submitted_at) -> bool:
         """Atomically submit a public ban appeal."""
         raise NotImplementedError
