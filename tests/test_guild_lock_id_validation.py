@@ -18,9 +18,10 @@ def test_guild_lock_mutations_reject_non_integer_ids_without_writing(env, invali
 
 @pytest.mark.parametrize("guild_id", [123456789012345678, "123456789012345678", (1 << 64) - 1, str((1 << 64) - 1)])
 def test_guild_lock_mutations_accept_positive_integer_ids(env, guild_id):
+    expected_id = int(guild_id)
     config_store.add_locked_guild_id(guild_id)
 
-    assert config_store.get_locked_guild_ids() == {123456789012345678}
+    assert config_store.get_locked_guild_ids() == {expected_id}
 
     config_store.remove_locked_guild_id(guild_id)
     assert config_store.get_locked_guild_ids() == set()
