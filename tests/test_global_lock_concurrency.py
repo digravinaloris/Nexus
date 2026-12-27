@@ -42,3 +42,22 @@ def test_global_lock_toggle_initializes_missing_document_atomically(env):
     assert toggle_global_lock() is True
     assert get_global_lock() is True
     assert env.col.bot_state.count_documents({"_id": "global"}) == 1
+
+
+
+def test_global_lock_read_rejects_non_boolean_persisted_state(env):
+    env.col.bot_state.insert_one({"_id": "global", "locked": "false"})
+
+    import pytest
+    with pytest.raises(ValueError, match="must be a boolean"):
+        get_global_lock()
+
+
+def test_global_lock_toggle_refuses_to_unlock_corrupt_persisted_state(env):
+    env.col.bot_state.insert_one({"_id": "global", "locked": "false"})
+
+    import pytest
+    with pytest.raises(ValueError, match="must be a boolean"):
+        toggle_global_lock()
+
+    assert env.col.bot_state.find_one({"_id": "global"})["locked"] == "false"
