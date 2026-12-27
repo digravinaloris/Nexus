@@ -509,7 +509,7 @@ def test_killswitch_lock_failure_keeps_consumed_token_and_prevents_retry(
         data=_csrf_data(env, code=code),
     )
     assert replay.status_code == 410
-    assert lock_calls == [True]
+    assert lock_calls == ["toggle"]
 
 
 # ------------------------------------------------------------------ appeals
