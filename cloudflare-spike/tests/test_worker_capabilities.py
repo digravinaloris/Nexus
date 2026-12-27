@@ -17,7 +17,7 @@ from worker_capabilities import (
 
 class WorkerCapabilityTests(unittest.TestCase):
     def test_worker_capability_allowlist_is_explicit_and_unique(self):
-        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 58)
+        self.assertEqual(len(WORKER_SUPPORTED_OPERATIONS), 59)
         self.assertTrue(all(name.isidentifier() for name in WORKER_SUPPORTED_OPERATIONS))
 
     def test_allowlist_is_a_subset_of_worker_client_public_methods(self):
@@ -83,6 +83,9 @@ class WorkerCapabilityTests(unittest.TestCase):
             "dashboard_remove_command_role",
         }.issubset(WORKER_SUPPORTED_OPERATIONS))
 
+    def test_github_release_webhook_dispatch_is_explicitly_allowlisted(self):
+        self.assertIn("api_handle_github_release", WORKER_SUPPORTED_OPERATIONS)
+
     def test_public_appeal_submission_is_explicitly_allowlisted(self):
         self.assertIn("public_submit_appeal", WORKER_SUPPORTED_OPERATIONS)
         self.assertIn("verify_record_failed_attempt", WORKER_SUPPORTED_OPERATIONS)
@@ -119,7 +122,6 @@ class WorkerCapabilityTests(unittest.TestCase):
             "dashboard_calendar_upcoming_events",
             "public_get_killswitch_token",
             "verify_mark_used",
-            "api_handle_github_release",
             "__getattr__",
             "unknown_operation",
         ):
