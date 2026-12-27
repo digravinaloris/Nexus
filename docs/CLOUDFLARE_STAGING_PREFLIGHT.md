@@ -74,9 +74,9 @@ The D1 schema hardening and Worker compatibility changes are repository code
 only. They have not been applied to Cloudflare D1. No DNS, production OAuth,
 website traffic, or Render hosting changes have been made.
 
-## Latest verified repository checkpoint (2026-12-27, after PR #961)
+## Latest verified repository checkpoint (2026-12-27, after PR #963)
 
-Verified `main`: `e5a55f6ab2d790c47cabb938a2eac74e8b50604e`.
+Verified `main`: `0af2bf8e4dbfe0d2d38697c6fb6ae1af9bbe77d8`.
 
 - PR #959 disables threaded dashboard webhook delivery in the Worker runtime
   while retaining durable audit logging.
@@ -84,8 +84,14 @@ Verified `main`: `e5a55f6ab2d790c47cabb938a2eac74e8b50604e`.
   with per-request enforcement on both GET and POST.
 - PR #961 refreshes the staging preflight instructions to use the isolated
   `wrangler.staging.jsonc` configuration and the existing EU staging D1.
-- PR #961's post-merge Tests and Security and Code Quality workflows passed on
-  the exact merge commit above.
+- PR #962 records the staging checkpoint and corrects the documented preflight
+  command continuation.
+- PR #963 bounds Worker-to-BotService Fetch requests with a 10-second deadline,
+  keeps the deadline active through response-body consumption, and cancels a
+  streaming reader when the request fails or times out.
+- All seven post-merge check runs (Python static checks, secret scanning,
+  CodeQL, Semgrep, tests, local Worker, and dependency vulnerability audit)
+  completed successfully on the exact `main` commit above.
 
 No Cloudflare deployment, D1 migration, DNS change, production OAuth change,
 production traffic change, or Render change was performed.
