@@ -13,7 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 js_stub = types.ModuleType("js")
 js_stub.Uint8Array = object()
 js_stub.crypto = object()
-sys.modules.setdefault("js", js_stub)
+
+
+class _AbortControllerStub:
+    def __init__(self):
+        self.signal = object()
+
+    def abort(self):
+        pass
+
+
+js_stub.AbortController = types.SimpleNamespace(new=_AbortControllerStub)
+js_stub.setTimeout = lambda _callback, _milliseconds: object()
+js_stub.clearTimeout = lambda _timer: None
+sys.modules["js"] = js_stub
 
 pyodide_stub = types.ModuleType("pyodide")
 ffi_stub = types.ModuleType("pyodide.ffi")
