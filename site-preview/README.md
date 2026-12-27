@@ -1,20 +1,23 @@
-# Nexus static site preview
+# Nexus standalone website preview
 
-This directory contains a standalone, frontend-only dashboard mockup.
+A responsive, frontend-only Nexus website and interactive dashboard demonstration.
 
-## Preview locally
+## Run locally
 
-Open `index.html` directly in a modern browser. No Python environment, Flask server, Discord connection, API, database, OAuth credentials, or Cloudflare bindings are required.
+Open `index.html` in any modern browser. It works without Python, Flask, a Discord bot process, Discord OAuth, an API, a database, or Cloudflare bindings.
 
-## Scope
+## Included
 
-- Responsive desktop and mobile dashboard, with a slide-in mobile navigation.
-- Overview, moderation, tickets, AutoMod, verification, settings, and integrations screens.
-- True OLED-black dark theme with a blue accent, plus a clean light theme.
-- French / English language selector and the official Nexus bot logo.
-- Local-only interactions: navigation, theme and language switches, demonstration notices, and switches.
-- All displayed server names, counts, users, and activity are fictional.
+- Public Nexus landing page with product overview and feature sections.
+- Interactive dashboard demo: overview, moderation, tickets, AutoMod, verification, and settings.
+- Local demo actions: create sample moderation cases and tickets, filter records, and change ticket states.
+- Preferences saved in the browser with `localStorage`: theme, language, and protection toggles.
+- OLED-black dark appearance, blue brand accent, and a carefully tuned light appearance.
+- Responsive desktop and mobile layouts, keyboard focus states, reduced-motion support, and reduced-transparency fallback.
+- French and English interface copy.
 
-## Important
+## Data and safety
 
-This is a design preview, not a production dashboard. It does not call Nexus routes or APIs, does not submit forms, and does not persist settings. The existing Flask routes and templates are untouched by this preview branch.
+This is a standalone product preview, not a live control panel. All names, activity, metrics, and records are fictional. Changes stay in the current browser profile and never reach Discord, Nexus bot services, Flask routes, MongoDB, OAuth, or Cloudflare. Reset the demo from **Settings → Local data**.
+
+The existing Flask application, production routes, and bot integration are not modified by this preview.
