@@ -18,6 +18,9 @@ def get_warns(guild_id, user_id):
 
 
 def set_warns(guild_id, user_id, count):
+    """Set a warning count only when it is a non-negative integer."""
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise ValueError("warning count must be a non-negative integer")
     col.warns.update_one({"guild_id": str(guild_id), "user_id": str(user_id)}, {"$set": {"count": count}}, upsert=True)
 
 def increment_warns(guild_id, user_id):
