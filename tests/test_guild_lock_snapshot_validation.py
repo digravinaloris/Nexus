@@ -35,8 +35,8 @@ def test_missing_guild_lock_document_is_an_empty_snapshot():
 
 
 def test_valid_persisted_guild_locks_are_loaded_as_integer_ids():
-    load = load_get_locked_guild_ids({"locked_guild_ids": ["123", 456]})
-    assert load() == {123, 456}
+    load = load_get_locked_guild_ids({"locked_guild_ids": ["123", 456, (1 << 64) - 1, str((1 << 64) - 1)]})
+    assert load() == {123, 456, (1 << 64) - 1}
 
 
 def test_missing_lock_field_is_backward_compatible():
@@ -46,7 +46,7 @@ def test_missing_lock_field_is_backward_compatible():
 def test_invalid_entries_are_ignored_without_losing_valid_locks():
     document = {
         "locked_guild_ids": [
-            "303", "not-a-guild", None, -1, "0", True, 1.5, "1.5", "١٢٣", "１２３"
+            "303", "not-a-guild", None, -1, "0", True, 1.5, "1.5", "١٢٣", "１２３", (1 << 64), str(1 << 64), "9" * 21
         ]
     }
     assert load_get_locked_guild_ids(document)() == {303}
