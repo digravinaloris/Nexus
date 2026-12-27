@@ -1085,9 +1085,9 @@ def dash_appeal_accept(guild_id, case_id):
         return redirect(url_for("dash_appeals_page", guild_id=guild_id))
 
     sanction_type = appeal.get("sanction_type", "ban")
-    success, result = service.api_accept_appeal(
-        guild_id, str(appeal["user_id"]), sanction_type, case_id
-    )
+    acceptance = service.api_accept_appeal_by_case(guild_id, case_id)
+    success = isinstance(acceptance, dict) and acceptance.get("success") is True
+    result = acceptance.get("message", "") if isinstance(acceptance, dict) else ""
     if not success:
         _release_dashboard_appeal_claim(service, guild_id, case_id)
         raise RuntimeError(result or "Unable to resolve appeal")
