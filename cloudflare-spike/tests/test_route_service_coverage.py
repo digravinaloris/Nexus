@@ -22,7 +22,6 @@ WORKER_CAPABILITIES = ROOT / "cloudflare-spike" / "src" / "worker_capabilities.p
 DEFERRED_ROUTE_OPERATIONS = frozenset({
     "api_handle_github_release",
     "api_log_dashboard_action",
-    "api_notify_appeal_result",
     "dashboard_apply_template_snapshot",
     "notify_owner_bruteforce",
     "notify_owner_killswitch",
