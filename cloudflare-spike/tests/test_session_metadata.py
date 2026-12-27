@@ -26,7 +26,7 @@ class _AbortControllerStub:
 js_stub.AbortController = types.SimpleNamespace(new=_AbortControllerStub)
 js_stub.setTimeout = lambda _callback, _milliseconds: object()
 js_stub.clearTimeout = lambda _timer: None
-sys.modules.setdefault("js", js_stub)
+sys.modules["js"] = js_stub
 
 pyodide_stub = types.ModuleType("pyodide")
 ffi_stub = types.ModuleType("pyodide.ffi")
