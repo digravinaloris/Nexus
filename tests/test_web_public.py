@@ -465,6 +465,53 @@ def test_killswitch_correct_code_toggles_global_lock_once(env, monkeypatch):
     assert get_global_lock() is False and "unlocked" in env.owner.sent[1]
 
 
+def test_killswitch_lock_failure_keeps_consumed_token_and_prevents_retry(
+    env, monkeypatch, caplog
+):
+    """A failed lock write must not make the consumed one-time link replayable."""
+    from web import public
+
+    real_service = public.get_bot_service()
+    lock_calls = []
+
+    class LockUnavailableService:
+        def public_set_global_lock(self, locked):
+            lock_calls.append(locked)
+            raise RuntimeError("private lock transport details")
+
+        def __getattr__(self, name):
+            return getattr(real_service, name)
+
+    secret = pyotp.random_base32()
+    monkeypatch.setitem(env.nexus.api.config, "TOTP_SECRET", secret)
+    monkeypatch.setattr(public, "get_bot_service", lambda: LockUnavailableService())
+    _token(env)
+    code = pyotp.TOTP(secret).now()
+
+    response = env.client.post(
+        "/admin/kill-switch/tok",
+        data=_csrf_data(env, code=code),
+    )
+
+    from compat.config_store import get_global_lock
+    assert response.status_code == 503
+    assert "private lock transport details" not in response.get_data(as_text=True)
+    assert "private lock transport details" not in caplog.text
+    assert env.col.killswitch_tokens.find_one({"token": "tok"})["used"] is True
+    assert get_global_lock() is False
+    assert lock_calls == [True]
+    assert env.owner.sent == []
+    actions = [doc["action"] for doc in env.col.audit.find({"guild_id": "global"})]
+    assert "Locked bot globally" not in actions
+
+    replay = env.client.post(
+        "/admin/kill-switch/tok",
+        data=_csrf_data(env, code=code),
+    )
+    assert replay.status_code == 410
+    assert lock_calls == [True]
+
+
 # ------------------------------------------------------------------ appeals
 
 def _appeal(env, status="pending", token="ap", sanction="ban"):
