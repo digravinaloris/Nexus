@@ -318,3 +318,17 @@ Verified `main` baseline: `14c63ccc18b9a27a84ed3eead0980a61f5b6fece`.
 The isolated EU D1 database `nexus-staging` remains blank. No Worker has been deployed; no staging secrets, Discord OAuth callback, or dedicated HTTPS BotService endpoint have been configured. The Worker route gate remains default-deny and does not provide complete website parity. Nexus bot hosting remains on Render.
 
 No D1 migration, Worker deployment, secret provisioning, OAuth change, DNS change, production website traffic change, or Render change was performed for PR #949.
+
+
+## Verified checkpoint after PRs #951–#952 (2026-12-27)
+
+Verified `main` baseline: `db89e7f323ee2d23fcd3703b25c300f40a04f772`.
+
+- PR #951 added the Cloudflare-native Fetch transport for Turnstile verification. It validates the fixed endpoint and POST form, disables redirects, applies a bounded timeout and response-size/content-type checks, and strictly parses the JSON response. The Worker entry point injects this transport without enabling verification routes.
+- PR #952 declares the verification page and submission route contracts explicitly while keeping both disabled. The regression test asserts that neither route is enabled by default nor included in the optional-public route set. Enabling the public status page cannot implicitly enable verification.
+- PR #952 was squash-merged after all PR checks succeeded. The post-merge Tests, Security and Code Quality, and Cloudflare Worker Spike workflows on this exact `main` commit all completed successfully.
+- The route gate remains default-deny. These transport and contract changes do not establish end-to-end verification parity and do not enable OAuth, dashboard, appeal, webhook, or verification routes.
+- The dedicated EU D1 database `nexus-staging` remains blank. The local/CI session migration has not been applied. No Worker has been deployed, no staging secrets or Discord OAuth callback have been configured, and no BotService staging endpoint has been provisioned.
+- Nexus bot hosting remains on Render. No DNS, public website, production OAuth, Render, or production traffic changes were made.
+
+This checkpoint is a repository and staging-state record only. It does not authorize applying a D1 migration, provisioning secrets, deploying the Worker, changing OAuth callbacks or DNS, or moving production traffic.
