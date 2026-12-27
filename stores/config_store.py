@@ -213,7 +213,11 @@ def remove_locked_guild_id(guild_id):
     guild_id = _validate_guild_lock_id(guild_id)
     col.bot_state.update_one(
         {"_id": "guild_locks"},
-        {"$pull": {"locked_guild_ids": str(guild_id)}},
+        {
+            "$pull": {
+                "locked_guild_ids": {"$in": [str(guild_id), guild_id]}
+            }
+        },
         upsert=True,
     )
 
