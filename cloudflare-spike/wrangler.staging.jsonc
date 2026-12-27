@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexus-staging",
+  "main": "src/flask_app_worker.py",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["python_workers"],
+  "workers_dev": true,
+  "assets": {
+    "directory": "../static",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nexus-staging",
+      "database_id": "c27f2601-fb5d-4ce2-a566-399f5b7d93fe",
+      "migrations_dir": "./migrations"
+    }
+  ]
+}
