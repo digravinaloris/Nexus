@@ -121,6 +121,13 @@ def test_global_lock_defaults_to_false_and_toggles():
     assert config_store.get_global_lock() is False
 
 
+@pytest.mark.parametrize("invalid", [None, 0, 1, "false", [], {}])
+def test_global_lock_setter_rejects_non_boolean_values(invalid):
+    with pytest.raises(ValueError, match="global lock state must be a boolean"):
+        config_store.set_global_lock(invalid)
+    assert config_store.get_global_lock() is False
+
+
 # -------------------------------------------------------- sanctions_store
 
 def test_warns_default_zero_and_set():

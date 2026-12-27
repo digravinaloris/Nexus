@@ -142,6 +142,8 @@ def get_global_lock():
 
 
 def set_global_lock(locked: bool):
+    if not isinstance(locked, bool):
+        raise ValueError("global lock state must be a boolean")
     col.bot_state.update_one({"_id": "global"}, {"$set": {"locked": locked}}, upsert=True)
 
 
