@@ -1,6 +1,11 @@
 # Cloudflare route-to-service coverage checkpoint (2026-12-27)
 
-Baseline: `main` at `af5d8773063daab2ca7e065db49beb3ba072743f`, after PR #974.
+Baseline: `main` at `8ed89c00d3dfc833fd2a98c5a48da2c67115373d`, after PR #976.
+
+PR #975 refreshed the route-coverage inventory after the release-webhook
+capability was added. PR #976 refreshed the staging preflight checkpoint; it
+did not change the route surface. The executable drift-guard remains the
+source of truth for the counts below.
 
 This checkpoint supersedes the older method counts and gap lists in
 [`CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md`](CLOUDFLARE_ROUTE_SERVICE_INVENTORY_2026-12-16.md).
