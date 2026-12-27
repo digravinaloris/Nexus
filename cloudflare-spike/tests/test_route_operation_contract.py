@@ -397,7 +397,7 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
         for endpoint, contract in WORKER_ROUTE_CONTRACTS.items():
             with self.subTest(endpoint=endpoint):
                 self.assertTrue(contract["methods"])
-                self.assertIn(contract["auth"], {"public", "bearer-token", "bearer-token-and-turnstile"})
+                self.assertIn(contract["auth"], {"public", "bearer-token", "bearer-token-and-turnstile", "github-hmac"})
                 self.assertTrue(contract["data_classification"])
                 self.assertIsInstance(contract["operations"], frozenset)
 
