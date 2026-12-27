@@ -1603,10 +1603,26 @@ def test_signed_dispatch_allows_guild_scoped_case_appeal_actions_for_admins():
         assert service.authorization_calls == [("is_guild_admin", "123", "42")]
 
 
+def test_signed_dispatch_accepts_case_appeal_using_signed_admin_and_host_record():
+    client, service = _client()
+    service.api_accept_appeal_by_case = lambda guild_id, case_id: {
+        "success": True, "message": "user unbanned"
+    }
+    body = _request_body({
+        "method": "api_accept_appeal_by_case", "args": ["123", 12], "kwargs": {}
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="acceptappealadminnonce"))
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": {"success": True, "message": "user unbanned"}}
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == [("api_accept_appeal_by_case", "123", 12)]
+
+
 @pytest.mark.parametrize("method,args", [
     ("api_claim_appeal_by_case", ["123", 12]),
     ("api_release_appeal_claim_by_case", ["123", 12]),
     ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
+    ("api_accept_appeal_by_case", ["123", 12]),
 ])
 def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(method, args):
     client, service = _client()
@@ -1624,6 +1640,7 @@ def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(met
     ("api_claim_appeal_by_case", ["123", 12]),
     ("api_release_appeal_claim_by_case", ["123", 12]),
     ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
+    ("api_accept_appeal_by_case", ["123", 12]),
 ])
 def test_signed_dispatch_rejects_case_appeal_actions_for_non_admins(method, args):
     client, service = _client()
@@ -1645,6 +1662,8 @@ def test_signed_dispatch_rejects_case_appeal_actions_for_non_admins(method, args
     ("api_release_appeal_claim_by_case", ["bad", 1]),
     ("api_resolve_appeal_by_case", ["123", 1, "processing"]),
     ("api_resolve_appeal_by_case", ["123", 1]),
+    ("api_accept_appeal_by_case", ["123", True]),
+    ("api_accept_appeal_by_case", ["bad", 1]),
 ])
 def test_signed_dispatch_rejects_invalid_case_appeal_action_arguments(method, args):
     client, service = _client()
@@ -1659,6 +1678,16 @@ def test_signed_dispatch_fails_closed_for_non_boolean_case_appeal_action_result(
     service.api_claim_appeal_by_case = lambda guild_id, case_id: 1
     body = _request_body({"method": "api_claim_appeal_by_case", "args": ["123", 1], "kwargs": {}})
     response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="caseactionresultnoncexxx"))
+    assert response.status_code == 503
+
+
+def test_signed_dispatch_rejects_malformed_case_appeal_acceptance_result():
+    client, service = _client()
+    service.api_accept_appeal_by_case = lambda *_args: {"success": 1, "message": "bad"}
+    body = _request_body({
+        "method": "api_accept_appeal_by_case", "args": ["123", 12], "kwargs": {}
+    })
+    response = client.post(PATH, data=body, headers=_signed_headers(body, nonce="acceptappealresultbad"))
     assert response.status_code == 503
 
 
