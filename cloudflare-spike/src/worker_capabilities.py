@@ -11,6 +11,7 @@ from werkzeug.exceptions import ServiceUnavailable
 
 WORKER_SUPPORTED_OPERATIONS = frozenset({
     "health_snapshot",
+    "api_handle_github_release",
     "public_status_snapshot",
     "public_appeal_form_snapshot",
     "public_submit_appeal",
