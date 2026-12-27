@@ -213,5 +213,13 @@ def test_worker_entrypoint_injects_fetch_transport_without_enabling_verify_route
     routes = (SRC / "worker_routes.py").read_text(encoding="utf-8")
     assert "CloudflareFetchTurnstileTransport" in worker
     assert 'app.config["TURNSTILE_HTTP_CLIENT"]' in worker
-    assert '"verify_page"' not in routes
-    assert '"verify_submit"' not in routes
+    from worker_routes import (
+        WORKER_ENABLED_FLASK_ENDPOINTS,
+        WORKER_OPTIONAL_PUBLIC_ENDPOINTS,
+        WORKER_ROUTE_CONTRACTS,
+    )
+    for endpoint in ("verify_page", "verify_submit"):
+        assert endpoint in WORKER_ROUTE_CONTRACTS
+        assert endpoint not in WORKER_ENABLED_FLASK_ENDPOINTS
+        assert endpoint not in WORKER_OPTIONAL_PUBLIC_ENDPOINTS
+        assert WORKER_ROUTE_CONTRACTS[endpoint]["enabled_by_default"] is False

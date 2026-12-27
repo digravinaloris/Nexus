@@ -390,14 +390,14 @@ class WorkerRouteOperationContractTests(unittest.TestCase):
 
     def test_worker_route_names_exist_in_real_flask_route_modules(self):
         self.assertTrue(self.worker_routes)
-        self.assertEqual(self.worker_routes, set(WORKER_ROUTE_CONTRACTS))
-        self.assertTrue(self.worker_routes.issubset(self.route_operations))
+        self.assertTrue(self.worker_routes.issubset(WORKER_ROUTE_CONTRACTS))
+        self.assertTrue(set(WORKER_ROUTE_CONTRACTS).issubset(self.route_operations))
 
     def test_every_worker_route_has_explicit_security_metadata(self):
         for endpoint, contract in WORKER_ROUTE_CONTRACTS.items():
             with self.subTest(endpoint=endpoint):
                 self.assertTrue(contract["methods"])
-                self.assertEqual(contract["auth"], "public")
+                self.assertIn(contract["auth"], {"public", "bearer-token", "bearer-token-and-turnstile"})
                 self.assertTrue(contract["data_classification"])
                 self.assertIsInstance(contract["operations"], frozenset)
 
