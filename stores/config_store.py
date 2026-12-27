@@ -162,12 +162,16 @@ def get_locked_guild_ids():
     locked = set()
     for value in values:
         # Keep legacy behavior for individual malformed entries: ignore them,
-        # but never discard valid locks from the same snapshot.
+        # but never discard valid locks from the same snapshot. Match the
+        # strict ASCII decimal format used for new writes; int() alone would
+        # silently accept floats and Unicode decimal digits.
         if isinstance(value, bool):
             continue
-        try:
+        if isinstance(value, int):
+            guild_id = value
+        elif isinstance(value, str) and value.isascii() and value.isdecimal():
             guild_id = int(value)
-        except (TypeError, ValueError):
+        else:
             continue
         if guild_id > 0:
             locked.add(guild_id)
