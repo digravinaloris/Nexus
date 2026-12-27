@@ -41,6 +41,7 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "api_release_appeal_claim_by_case",
     "api_resolve_appeal_by_case",
     "api_accept_appeal_by_case",
+    "api_notify_appeal_result_by_case",
     "api_appeal_snapshot",
     "api_member_warnings",
     "api_warnlist_snapshot",
