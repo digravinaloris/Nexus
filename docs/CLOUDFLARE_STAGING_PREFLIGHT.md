@@ -1,14 +1,17 @@
 # Cloudflare staging preflight
 
-The Cloudflare Worker spike remains local-only. This checklist is preparation
-for a future, isolated staging environment; it does not authorize or perform a
+The Cloudflare Worker spike remains isolated and is not deployed. This checklist
+prepares a future staging validation; it does not authorize or perform a
 deployment.
 
-## Before staging exists
+## Before staging deployment
 
-1. Create a dedicated Cloudflare staging Worker and a separate D1 database.
-2. Copy the real staging D1 database ID into
-   `cloudflare-spike/wrangler.flask.jsonc`. Never reuse a production database.
+1. Use the dedicated staging D1 database `nexus-staging` in the EU jurisdiction.
+   Do not create or target a production database.
+2. Use `cloudflare-spike/wrangler.staging.jsonc` for staging. It targets the
+   `nexus-staging` D1 binding, uses `workers_dev`, and defines no production
+   routes or custom domains. Do not use the legacy `wrangler.flask.jsonc`
+   placeholder configuration for staging.
 3. Register a separate Discord OAuth application (or a staging-only redirect
    on a dedicated test application) and use only its staging credentials.
 4. Configure the required staging secrets in the Cloudflare staging Worker:
@@ -36,7 +39,8 @@ From the repository root, after preparing the local staging config and
 environment variables, run:
 
 ```sh
-python cloudflare-spike/scripts/check_staging_readiness.py
+python cloudflare-spike/scripts/check_staging_readiness.py \
+  --config cloudflare-spike/wrangler.staging.jsonc
 ```
 
 The preflight checks the Flask Worker entrypoint, D1 binding and non-placeholder
@@ -58,27 +62,28 @@ Remote staging validation remains a separate, manually approved step.
 - Keep the Worker route gate default-deny. Do not enable dashboard, moderation,
   verification, appeal, or webhook routes as part of staging setup.
 
+## Observed resource state (verified 2026-12-27)
 
-## Observed resource state (2026-12-26)
+The isolated Cloudflare staging D1 database `nexus-staging` exists in the EU
+jurisdiction. It remains empty: no migration has been applied and no table has
+been created. The staging Wrangler config is committed, but no Worker has been
+deployed. Staging secrets, a staging Discord OAuth callback, and a dedicated
+HTTPS BotService endpoint have not been configured.
 
-The isolated Cloudflare staging D1 database has been created as `nexus-staging`
-in the EU jurisdiction. It is intentionally still empty: no migration has been
-applied and no table has been created. The staging Worker has not been deployed,
-and its secrets, Discord OAuth staging callback, and dedicated HTTPS BotService
-endpoint have not been configured.
+The D1 schema hardening and Worker compatibility changes are repository code
+only. They have not been applied to Cloudflare D1. No DNS, production OAuth,
+website traffic, or Render hosting changes have been made.
 
-The D1 schema hardening in PR #947 is merged into `main`; it changes the local
-migration file and its tests only. It has not been applied to the Cloudflare D1
-database. Before continuing, use a separately reviewed staging Wrangler config
-that targets only `nexus-staging`, then obtain explicit approval for each
-state-changing staging action. Production DNS, OAuth callbacks, website traffic,
-and Render hosting remain out of scope.
+## Latest verified repository checkpoint (2026-12-27, after PR #960)
 
+Verified `main`: `c67376bfc45369704c4a2fbda2a6cce1c524044f`.
 
-## Latest verified repository checkpoint (2026-12-26, after PR #949)
+- PR #959 disables threaded dashboard webhook delivery in the Worker runtime
+  while retaining durable audit logging.
+- PR #960 restricts the local OAuth test transport to loopback request hosts,
+  with per-request enforcement on both GET and POST.
+- PR #960's three PR workflows passed, and the three post-merge GitHub Actions
+  workflows passed on the exact merge commit above.
 
-Verified `main`: `14c63ccc18b9a27a84ed3eead0980a61f5b6fece`.
-
-PR #949 tightened the local D1 session migration so a non-null `rotated_to` requires `revoked_at IS NOT NULL`; regression tests cover both rejected and accepted row states. Its eight PR checks and all three post-merge workflows passed.
-
-This change has **not** been applied to Cloudflare D1. The EU `nexus-staging` database remains empty, and no Worker is deployed. Staging secrets, a staging Discord OAuth callback, and a dedicated HTTPS BotService endpoint remain unconfigured. Production DNS, OAuth, website traffic, and Render remain unchanged.
+No Cloudflare deployment, D1 migration, DNS change, production OAuth change,
+production traffic change, or Render change was performed.
