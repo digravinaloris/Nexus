@@ -178,7 +178,7 @@ def _validate_guild_lock_id(guild_id):
     """Accept only positive integer IDs or decimal Discord ID strings."""
     if isinstance(guild_id, bool) or not (
         isinstance(guild_id, int)
-        or (isinstance(guild_id, str) and guild_id.isdecimal())
+        or (isinstance(guild_id, str) and guild_id.isascii() and guild_id.isdecimal())
     ):
         raise ValueError("guild_id must be a positive integer")
     value = int(guild_id)

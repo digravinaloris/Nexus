@@ -5,7 +5,7 @@ import pytest
 from stores import config_store
 
 
-@pytest.mark.parametrize("invalid_id", [True, False, 0, -1, 1.5, "1.5", "-1", "", None])
+@pytest.mark.parametrize("invalid_id", [True, False, 0, -1, 1.5, "1.5", "-1", "", None, "١٢٣", "１２３"])
 @pytest.mark.parametrize("operation", ["add_locked_guild_id", "remove_locked_guild_id"])
 def test_guild_lock_mutations_reject_non_integer_ids_without_writing(env, invalid_id, operation):
     callback = getattr(config_store, operation)
