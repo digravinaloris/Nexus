@@ -138,6 +138,16 @@ def test_warns_default_zero_and_set():
     sanctions_store.set_warns(1, 42, 0)
     assert sanctions_store.get_warns(1, 42) == 0
 
+@pytest.mark.parametrize("invalid", [None, -1, -100, 1.5, 2.75, "1", True, False, [], {}])
+def test_set_warns_rejects_non_integer_or_negative_counts(invalid, mongo_db):
+    sanctions_store.set_warns(1, 42, 3)
+
+    with pytest.raises(ValueError, match="warning count must be a non-negative integer"):
+        sanctions_store.set_warns(1, 42, invalid)
+
+    assert sanctions_store.get_warns(1, 42) == 3
+
+
 def test_warn_counter_updates_are_atomic_and_never_negative(mongo_db):
     assert sanctions_store.increment_warns(1, 42) == 1
     assert sanctions_store.increment_warns(1, 42) == 2
