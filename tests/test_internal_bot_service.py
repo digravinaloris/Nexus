@@ -2618,3 +2618,34 @@ def test_signed_dispatch_keeps_privileged_and_side_effect_operations_deferred(me
     assert response.get_json() == {"error": "unsupported internal operation"}
     assert service.calls == []
     assert service.authorization_calls == []
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("api_log_dashboard_action", ["123", "Owner", "Updated settings", "details"]),
+        ("notify_owner_bruteforce", ["127.0.0.1"]),
+        ("notify_owner_killswitch", [True]),
+        ("public_get_killswitch_token", ["opaque-token"]),
+        ("public_increment_killswitch_attempts", ["opaque-token"]),
+        ("public_mark_killswitch_token_used", ["opaque-token"]),
+        ("public_set_global_lock", [True]),
+        ("set_guild_locked", ["123", True]),
+    ],
+)
+def test_deferred_operation_denial_consumes_signed_nonce(method, args):
+    store = MemoryNonceStore()
+    client, service = _client(store)
+    body = _request_body({"method": method, "args": args, "kwargs": {}})
+    headers = _signed_headers(body, nonce=(method + "-deferred-nonce").ljust(24, "x")[:64])
+
+    denied = client.post(PATH, data=body, headers=headers)
+    replayed = client.post(PATH, data=body, headers=headers)
+
+    assert denied.status_code == 403
+    assert denied.get_json() == {"error": "unsupported internal operation"}
+    assert replayed.status_code == 409
+    assert replayed.get_json() == {"error": "request already used"}
+    assert store.seen == {("current", headers["X-Nexus-Nonce"])}
+    assert service.calls == []
+    assert service.authorization_calls == []
