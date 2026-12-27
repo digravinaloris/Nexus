@@ -6,6 +6,15 @@ import unittest
 
 
 class WorkerRuntimeSettingsTests(unittest.TestCase):
+    def test_worker_disables_threaded_dashboard_discord_logging(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        source = repository_root / "cloudflare-spike" / "src" / "flask_app_worker.py"
+        content = source.read_text(encoding="utf-8")
+        self.assertIn(
+            'app.config["NEXUS_DASHBOARD_DISCORD_LOG_ENABLED"] = False',
+            content,
+        )
+
     def test_google_oauth_settings_are_not_forwarded(self):
         repository_root = Path(__file__).resolve().parents[2]
         source = repository_root / "cloudflare-spike" / "src" / "flask_app_worker.py"
