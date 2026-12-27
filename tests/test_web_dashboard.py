@@ -1632,9 +1632,9 @@ def test_permission_template_keeps_changes_when_audit_recording_fails(dash, monk
     ("action", "failing_operation"),
     [
         ("accept", "dashboard_record_audit"),
-        ("accept", "api_notify_appeal_result"),
+        ("accept", "api_notify_appeal_result_by_case"),
         ("deny", "dashboard_record_audit"),
-        ("deny", "api_notify_appeal_result"),
+        ("deny", "api_notify_appeal_result_by_case"),
     ],
 )
 def test_dashboard_appeal_decision_survives_followup_outage(
@@ -1652,7 +1652,7 @@ def test_dashboard_appeal_decision_survives_followup_outage(
             return getattr(real_service, name)
 
         def __getattribute__(self, name):
-            if name in {"dashboard_record_audit", "api_notify_appeal_result"}:
+            if name in {"dashboard_record_audit", "api_notify_appeal_result_by_case"}:
                 if name == failing_operation:
                     def fail(*_args, **_kwargs):
                         raise RuntimeError("private appeal follow-up transport details")
