@@ -1079,8 +1079,8 @@ def test_dashboard_failed_appeal_reversal_releases_claim(dash, monkeypatch):
         def __getattr__(self, name):
             return getattr(real_service, name)
 
-        def api_accept_appeal(self, *_args):
-            return False, "Discord temporarily unavailable"
+        def api_accept_appeal_by_case(self, *_args):
+            return {"success": False, "message": "Discord temporarily unavailable"}
 
     monkeypatch.setattr(dashboard_module, "get_bot_service", lambda: FailedAppealService())
     response = dash.client.post(dash.url("/appeals/7/accept"))
@@ -1341,9 +1341,9 @@ def test_failed_appeal_finalization_preserves_claim_after_acceptance(dash, monke
             calls.append(("claim", guild_id, case_id))
             return True
 
-        def api_accept_appeal(self, guild_id, user_id, sanction_type, case_id):
+        def api_accept_appeal_by_case(self, guild_id, case_id):
             calls.append(("reverse", case_id))
-            return True, "Unbanned"
+            return {"success": True, "message": "Unbanned"}
 
         def api_resolve_appeal_by_case(self, guild_id, case_id, status):
             calls.append(("resolve", status))
@@ -1396,9 +1396,9 @@ def test_appeal_finalization_exception_releases_claim_and_returns_generic_503(
             calls.append(("claim", guild_id, case_id))
             return True
 
-        def api_accept_appeal(self, guild_id, user_id, sanction_type, case_id):
+        def api_accept_appeal_by_case(self, guild_id, case_id):
             calls.append(("reverse", case_id))
-            return True, "Unbanned"
+            return {"success": True, "message": "Unbanned"}
 
         def api_resolve_appeal_by_case(self, guild_id, case_id, status):
             raise RuntimeError("mongodb://private-user:private-password@db.internal")
