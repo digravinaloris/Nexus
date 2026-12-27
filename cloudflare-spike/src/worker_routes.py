@@ -64,16 +64,20 @@ WORKER_ROUTE_CONTRACTS = {
     },
 }
 
+# The route gate does not implement bearer-token authentication. Therefore,
+# only explicitly public contracts may enter either public allowlist. This is
+# deliberately fail-closed: adding an auth-protected route to either set must
+# never make it reachable merely by toggling a configuration flag.
 WORKER_ENABLED_FLASK_ENDPOINTS = frozenset(
     endpoint
     for endpoint, contract in WORKER_ROUTE_CONTRACTS.items()
-    if contract["enabled_by_default"]
+    if contract["enabled_by_default"] and contract["auth"] == "public"
 )
 
 WORKER_OPTIONAL_PUBLIC_ENDPOINTS = frozenset(
     endpoint
     for endpoint, contract in WORKER_ROUTE_CONTRACTS.items()
-    if contract.get("optional_public", False)
+    if contract.get("optional_public", False) and contract["auth"] == "public"
 )
 
 WORKER_LOCAL_TEST_ENDPOINTS = frozenset({
