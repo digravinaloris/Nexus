@@ -472,6 +472,26 @@ def test_killswitch_store_rejects_negative_attempt_counters(mongo_db, operation,
 
  
  
+@pytest.mark.parametrize("operation", ["increment_killswitch_attempts", "mark_killswitch_token_used"])
+@pytest.mark.parametrize("attempts", [1.5, 2.75, "1", True, None])
+def test_killswitch_store_rejects_non_integer_attempt_counters(mongo_db, operation, attempts):
+    from stores import killswitch_store
+
+    token = f"malformed-{operation}-{attempts!r}"
+    mongo_db["killswitch_tokens"].insert_one({
+        "token": token,
+        "used": False,
+        "attempts": attempts,
+        "expires_at": datetime.datetime.now(UTC) + datetime.timedelta(minutes=5),
+    })
+
+    result = getattr(killswitch_store, operation)(token)
+    assert result is (None if operation == "increment_killswitch_attempts" else False)
+    record = killswitch_store.get_killswitch_token(token)
+    assert record["attempts"] == attempts
+    assert record["used"] is False
+
+
 def test_killswitch_store_rejects_expired_tokens_atomically(mongo_db):
     import stores.killswitch_store as killswitch_store
 
