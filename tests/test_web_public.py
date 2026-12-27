@@ -475,8 +475,8 @@ def test_killswitch_lock_failure_keeps_consumed_token_and_prevents_retry(
     lock_calls = []
 
     class LockUnavailableService:
-        def public_set_global_lock(self, locked):
-            lock_calls.append(locked)
+        def public_toggle_global_lock(self):
+            lock_calls.append("toggle")
             raise RuntimeError("private lock transport details")
 
         def __getattr__(self, name):
@@ -499,7 +499,7 @@ def test_killswitch_lock_failure_keeps_consumed_token_and_prevents_retry(
     assert "private lock transport details" not in caplog.text
     assert env.col.killswitch_tokens.find_one({"token": "tok"})["used"] is True
     assert get_global_lock() is False
-    assert lock_calls == [True]
+    assert lock_calls == ["toggle"]
     assert env.owner.sent == []
     actions = [doc["action"] for doc in env.col.audit.find({"guild_id": "global"})]
     assert "Locked bot globally" not in actions
