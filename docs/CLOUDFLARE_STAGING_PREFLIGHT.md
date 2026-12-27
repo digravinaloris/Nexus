@@ -74,9 +74,9 @@ The D1 schema hardening and Worker compatibility changes are repository code
 only. They have not been applied to Cloudflare D1. No DNS, production OAuth,
 website traffic, or Render hosting changes have been made.
 
-## Latest verified repository checkpoint (2026-12-27, after PR #977)
+## Latest verified repository checkpoint (2026-12-27, after PR #980)
 
-Verified `main`: `6fa5f4dddc4c967ab2562a44a102bf4a483d14a3`.
+Verified `main`: `d6ee1f19ad62f432898174836fef19db552194b7`.
 
 - PRs #965-#970 add and harden bot-host-owned appeal claim, release, resolution,
   acceptance, and notification flows. Privileged transitions remain bound to
@@ -90,11 +90,14 @@ Verified `main`: `6fa5f4dddc4c967ab2562a44a102bf4a483d14a3`.
 - PR #975 refreshes the route-to-service inventory to 53 unique operations,
   45 Worker-covered operations, and 8 deliberately deferred operations.
 - PR #976 refreshes the staging preflight checkpoint; PR #977 advances the
-  route-coverage baseline to the current `main` commit without changing the
-  route surface.
+  route-coverage baseline without changing the route surface.
+- PR #978 consolidates the staging checkpoint; PR #979 advances the route
+  coverage baseline without changing route behavior.
+- PR #980 advances the route-coverage baseline to the verified `main` commit;
+  it changes documentation only and does not alter route behavior.
 
-All seven pull-request checks passed on PR #977's exact head commit. After the
-squash merge, all six commit check-runs and both push-triggered workflows
+All seven pull-request checks passed on PR #980's exact head commit. After the
+squash merge, all six post-merge check-runs and both push-triggered workflows
 (`Tests` and `Security and Code Quality`) completed successfully on the exact
 main commit listed above.
 
