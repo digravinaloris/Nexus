@@ -11,6 +11,7 @@ from werkzeug.exceptions import ServiceUnavailable
 
 from worker_routes import (
     WORKER_ENABLED_FLASK_ENDPOINTS,
+    WORKER_GITHUB_WEBHOOK_ENDPOINTS,
     WORKER_LOCAL_TEST_ENDPOINTS,
     WORKER_OPTIONAL_PUBLIC_ENDPOINTS,
     WORKER_ROUTE_CONTRACTS,
@@ -32,6 +33,18 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
                 if contract["auth"] != "public":
                     self.assertNotIn(endpoint, WORKER_ENABLED_FLASK_ENDPOINTS)
                     self.assertNotIn(endpoint, WORKER_OPTIONAL_PUBLIC_ENDPOINTS)
+
+    def test_github_release_webhook_requires_its_dedicated_flag(self):
+        self.assertEqual(WORKER_GITHUB_WEBHOOK_ENDPOINTS, frozenset({"github_release_webhook"}))
+        with self.assertRaises(ServiceUnavailable):
+            require_worker_route("github_release_webhook")
+        self.assertIsNone(
+            require_worker_route("github_release_webhook", github_release_webhook_enabled=True)
+        )
+
+    def test_github_release_webhook_flag_does_not_enable_other_protected_routes(self):
+        with self.assertRaises(ServiceUnavailable):
+            require_worker_route("dash_home", github_release_webhook_enabled=True)
 
     def test_public_status_requires_its_explicit_flag(self):
         self.assertEqual(WORKER_OPTIONAL_PUBLIC_ENDPOINTS, frozenset({"public_status_page"}))
@@ -86,6 +99,22 @@ class WorkerRouteCapabilityTests(unittest.TestCase):
         install_worker_route_gate(app)
         response = app.test_client().get("/__missing__")
         self.assertEqual(response.status_code, 404)
+
+    def test_github_release_webhook_is_post_only_when_explicitly_enabled(self):
+        app = Flask(__name__)
+        calls = []
+
+        @app.route("/webhooks/github/releases", methods=["GET", "POST"])
+        def github_release_webhook():
+            calls.append("called")
+            return "ok"
+
+        install_worker_route_gate(app, github_release_webhook_enabled=True)
+        client = app.test_client()
+        self.assertEqual(client.get("/webhooks/github/releases").status_code, 405)
+        self.assertEqual(calls, [])
+        self.assertEqual(client.post("/webhooks/github/releases").status_code, 200)
+        self.assertEqual(calls, ["called"])
 
     def test_gate_returns_generic_503_before_route_handler(self):
         app = Flask(__name__)
