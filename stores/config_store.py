@@ -169,11 +169,16 @@ def get_locked_guild_ids():
             continue
         if isinstance(value, int):
             guild_id = value
-        elif isinstance(value, str) and value.isascii() and value.isdecimal():
+        elif (
+            isinstance(value, str)
+            and value.isascii()
+            and value.isdecimal()
+            and len(value) <= 20
+        ):
             guild_id = int(value)
         else:
             continue
-        if guild_id > 0:
+        if 0 < guild_id <= (1 << 64) - 1:
             locked.add(guild_id)
     return locked
 
@@ -185,8 +190,10 @@ def _validate_guild_lock_id(guild_id):
         or (isinstance(guild_id, str) and guild_id.isascii() and guild_id.isdecimal())
     ):
         raise ValueError("guild_id must be a positive integer")
+    if isinstance(guild_id, str) and len(guild_id) > 20:
+        raise ValueError("guild_id must be a positive integer")
     value = int(guild_id)
-    if value <= 0:
+    if not 0 < value <= (1 << 64) - 1:
         raise ValueError("guild_id must be a positive integer")
     return value
 
