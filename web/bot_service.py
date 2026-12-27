@@ -350,6 +350,10 @@ class BotService:
         """Best-effort DM the user after the appeal has been resolved."""
         raise NotImplementedError
 
+    def api_notify_appeal_result_by_case(self, guild_id: str, case_id: int, accepted: bool) -> bool:
+        """Notify the member for a resolved appeal using recipient data read on the bot host."""
+        raise NotImplementedError
+
     def api_grant_verified(self, guild_id: str, user_id: str):
         """Apply verification roles without exposing Discord guild/member objects to web routes."""
         raise NotImplementedError
