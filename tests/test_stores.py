@@ -464,7 +464,8 @@ def test_killswitch_store_rejects_negative_attempt_counters(mongo_db, operation,
         "expires_at": datetime.datetime.now(UTC) + datetime.timedelta(minutes=5),
     })
 
-    assert getattr(killswitch_store, operation)(f"corrupt-{attempts}") is None
+    result = getattr(killswitch_store, operation)(f"corrupt-{attempts}")
+    assert result is (None if operation == "increment_killswitch_attempts" else False)
     record = killswitch_store.get_killswitch_token(f"corrupt-{attempts}")
     assert record["attempts"] == attempts
     assert record["used"] is False
