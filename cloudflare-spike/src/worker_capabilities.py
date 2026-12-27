@@ -37,6 +37,7 @@ WORKER_SUPPORTED_OPERATIONS = frozenset({
     "dashboard_presence_ping",
     "dashboard_presence_viewers",
     "dashboard_submitted_appeals_snapshot",
+    "api_release_appeal_claim_by_case",
     "api_appeal_snapshot",
     "api_member_warnings",
     "api_warnlist_snapshot",
