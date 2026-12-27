@@ -1626,6 +1626,72 @@ def test_signed_dispatch_accepts_case_appeal_using_signed_admin_and_host_record(
     ("api_resolve_appeal_by_case", ["123", 12, "accepted"]),
     ("api_accept_appeal_by_case", ["123", 12]),
 ])
+def test_signed_dispatch_notifies_resolved_case_using_signed_admin_and_host_record():
+    client, service = _client()
+    service.api_notify_appeal_result_by_case = lambda guild_id, case_id, accepted: (
+        service.calls.append(("api_notify_appeal_result_by_case", guild_id, case_id, accepted)) or True
+    )
+    body = _request_body({
+        "method": "api_notify_appeal_result_by_case",
+        "args": ["123", 12, True],
+        "kwargs": {},
+    })
+    response = client.post(
+        PATH, data=body,
+        headers=_signed_headers(body, nonce="appealnotifyadminnonce000000"),
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "result": True}
+    assert service.authorization_calls == [("is_guild_admin", "123", "42")]
+    assert service.calls == [("api_notify_appeal_result_by_case", "123", 12, True)]
+
+
+@pytest.mark.parametrize("args", [
+    ["123", 12, 1], ["123", True, True], ["bad", 12, False],
+    ["123", 0, False], ["123", 12],
+])
+def test_signed_dispatch_rejects_invalid_case_appeal_notification_arguments(args):
+    client, service = _client()
+    body = _request_body({
+        "method": "api_notify_appeal_result_by_case", "args": args, "kwargs": {}
+    })
+    response = client.post(
+        PATH, data=body,
+        headers=_signed_headers(body, nonce=("appealnotifyinvalid" + str(len(args))).ljust(24, "x")),
+    )
+    assert response.status_code == 403
+    assert service.calls == []
+    assert service.authorization_calls == []
+
+
+def test_signed_dispatch_rejects_case_appeal_notification_without_admin_principal():
+    client, service = _client()
+    body = _request_body({
+        "method": "api_notify_appeal_result_by_case",
+        "args": ["123", 12, True], "kwargs": {},
+    }, include_principal=False)
+    response = client.post(
+        PATH, data=body,
+        headers=_signed_headers(body, nonce="appealnotifynoidentity0000"),
+    )
+    assert response.status_code == 403
+    assert service.calls == []
+
+
+def test_signed_dispatch_fails_closed_for_non_boolean_case_appeal_notification_result():
+    client, service = _client()
+    service.api_notify_appeal_result_by_case = lambda *_args: 1
+    body = _request_body({
+        "method": "api_notify_appeal_result_by_case",
+        "args": ["123", 12, True], "kwargs": {},
+    })
+    response = client.post(
+        PATH, data=body,
+        headers=_signed_headers(body, nonce="appealnotifybadresult000000"),
+    )
+    assert response.status_code == 503
+
+
 def test_signed_dispatch_rejects_case_appeal_actions_without_admin_principal(method, args):
     client, service = _client()
     body = _request_body(
