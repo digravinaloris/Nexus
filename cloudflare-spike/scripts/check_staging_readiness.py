@@ -65,6 +65,8 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         errors.append("Staging config must not define production routes or custom domains.")
     if config.get("main") != "src/flask_app_worker.py":
         errors.append("Wrangler main must be src/flask_app_worker.py for the staged Flask app.")
+    elif not (config_path.parent / "src" / "flask_app_worker.py").is_file():
+        errors.append("The configured Flask Worker entrypoint file is missing: src/flask_app_worker.py.")
     if "python_workers" not in config.get("compatibility_flags", []):
         errors.append("Wrangler config must enable the python_workers compatibility flag.")
 
