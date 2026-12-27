@@ -361,6 +361,19 @@ class CloudflareFetchBotService:
                 )
             ):
                 raise ValueError("Invalid dashboard autorole arguments")
+        elif method == "dashboard_apply_template_snapshot":
+            if (
+                expected_type is not type(None) or len(args) != 2
+                or not valid_id(args[0]) or not 0 < int(args[0]) <= (2**64 - 1)
+                or not isinstance(args[1], dict)
+                or set(args[1]) != {"feature_toggles", "automod", "warn_escalation_enabled", "command_roles_by_name"}
+                or not isinstance(args[1].get("feature_toggles"), dict)
+                or not isinstance(args[1].get("automod"), dict)
+                or type(args[1].get("warn_escalation_enabled")) is not bool
+                or not isinstance(args[1].get("command_roles_by_name"), dict)
+                or len(json.dumps(args[1], ensure_ascii=True).encode("utf-8")) > 32768
+            ):
+                raise ValueError("Invalid dashboard template snapshot arguments")
         elif method == "dashboard_set_feature_toggles":
             if (
                 expected_type is not type(None)
@@ -1706,6 +1719,9 @@ class CloudflareFetchBotService:
 
     def dashboard_set_automod_exempt_roles(self, guild_id: str, role_ids: list[int]) -> None:
         return self._dispatch("dashboard_set_automod_exempt_roles", [guild_id, role_ids], type(None))
+
+    def dashboard_apply_template_snapshot(self, guild_id: str, snapshot: dict[str, object]) -> None:
+        return self._dispatch("dashboard_apply_template_snapshot", [guild_id, snapshot], type(None))
 
     def dashboard_set_feature_toggles(self, guild_id: str, updates: dict[str, bool]) -> None:
         return self._dispatch("dashboard_set_feature_toggles", [guild_id, updates], type(None))
