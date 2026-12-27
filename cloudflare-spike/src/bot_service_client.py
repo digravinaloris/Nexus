@@ -562,6 +562,16 @@ class CloudflareFetchBotService:
                 or not 1 <= args[1] <= (2**63 - 1)
             ):
                 raise ValueError("Invalid appeal claim release arguments")
+        elif method in {"api_claim_appeal_by_case", "api_release_appeal_claim_by_case"}:
+            if (
+                expected_type is not bool
+                or len(args) != 2
+                or not valid_id(args[0])
+                or not 0 < int(args[0]) <= (2**64 - 1)
+                or type(args[1]) is not int
+                or not 1 <= args[1] <= (2**63 - 1)
+            ):
+                raise ValueError("Invalid appeal claim arguments")
         elif method == "api_resolve_appeal_by_case":
             if (
                 expected_type is not bool
@@ -1491,6 +1501,17 @@ class CloudflareFetchBotService:
         if not isinstance(guild_id, str) or re.fullmatch(r"[0-9]{1,20}", guild_id) is None:
             raise ValueError("Invalid guild ID")
         return self._dispatch("dashboard_presence_viewers", [guild_id], list)
+
+    def api_claim_appeal_by_case(self, guild_id: str, case_id: int) -> bool:
+        if (
+            not isinstance(guild_id, str)
+            or re.fullmatch(r"[0-9]{1,20}", guild_id) is None
+            or not 0 < int(guild_id) <= (2**64 - 1)
+            or type(case_id) is not int
+            or not 1 <= case_id <= (2**63 - 1)
+        ):
+            raise ValueError("Invalid appeal claim arguments")
+        return self._dispatch("api_claim_appeal_by_case", [guild_id, case_id], bool)
 
     def api_release_appeal_claim_by_case(self, guild_id: str, case_id: int) -> bool:
         if (
