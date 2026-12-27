@@ -11,6 +11,21 @@ def get_killswitch_token(token):
     return col.killswitch_tokens.find_one({"token": token})
 
 
+def _valid_attempt_counter_query():
+    """Match bounded BSON integer counters without accepting booleans or floats."""
+    return {
+        "$and": [
+            {"attempts": {"$gte": 0, "$lt": 5}},
+            {
+                "$or": [
+                    {"attempts": {"$type": "int"}},
+                    {"attempts": {"$type": "long"}},
+                ]
+            },
+        ]
+    }
+
+
 def increment_killswitch_attempts(token):
     """Atomically count one failed attempt for an unexpired, unused token."""
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -18,7 +33,7 @@ def increment_killswitch_attempts(token):
         {
             "token": token,
             "used": {"$ne": True},
-            "attempts": {"$gte": 0, "$lt": 5, "$type": ["int", "long"]},
+            **_valid_attempt_counter_query(),
             "expires_at": {"$gte": now},
         },
         {"$inc": {"attempts": 1}},
@@ -34,14 +49,13 @@ def mark_killswitch_token_used(token):
         {
             "token": token,
             "used": {"$ne": True},
-            "attempts": {"$gte": 0, "$lt": 5, "$type": ["int", "long"]},
+            **_valid_attempt_counter_query(),
             "expires_at": {"$gte": now},
         },
         {"$set": {"used": True}},
         return_document=ReturnDocument.AFTER,
     )
     return doc is not None
-
 
 
 def create_killswitch_token():
