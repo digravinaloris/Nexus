@@ -1,11 +1,28 @@
 # Cloudflare migration coverage checkpoint (2026-12-28)
 
-Baseline: `main` at `beab7a61fdfd1bc946aeeee21ceeadaf42ab7286` (after PR #1003).
+Baseline: `main` at `abdd7093c19695cc657081c08bb4204c3f2ef0d0` (after PR #1015).
 
 This checkpoint refreshes the high-level migration state from the executable
 route/service contracts at this baseline. It does not claim that the Worker is
 ready for staging or production. The source tests remain authoritative and
 must be updated alongside any future route or capability change.
+
+## Recent verified work
+
+- PR #1003 records the final roadmap milestone: deploy the new website to
+  Cloudflare only after 100% supported-site functionality and staging validation.
+- PR #1004 and PR #1005-#1006 establish and test the route-operation inventory.
+- PR #1007-#1008 constrain staging assets to the project root and reject symlink
+  escapes.
+- PR #1009-#1011 harden Wrangler config-shape and HTTPS URL validation.
+- PR #1013 validates the staging Discord application ID and Flask signing
+  secret length.
+- PR #1014-#1015 refresh the staging and route-coverage documentation
+  checkpoints. PR #1015 does not change runtime behavior.
+
+PR #1015 was squash-merged. Its exact merge commit is the current `main`
+baseline above. All six post-merge check-runs and both push-triggered workflows
+completed successfully on that commit.
 
 ## Route-to-BotService coverage
 
@@ -68,15 +85,20 @@ staging endpoint, or runtime configuration exist.
 
 - The production website and Flask app have not been moved to Cloudflare.
 - The isolated Worker entry point still depends on staging-only bindings and
-  configuration; no production Worker is deployed.
+  configuration; no Worker has been deployed.
 - The production web path still uses the in-process BotService adapter. The
   Worker Fetch client remains part of the isolated spike.
+- Dedicated staging Discord OAuth credentials, BotService endpoint, and
+  required secrets have not been configured.
+- The staging resource-state snapshot was last independently verified on
+  2026-12-27. Re-query Cloudflare before any staging operation; the D1 database
+  must not be assumed unchanged from that older snapshot.
 - Production OAuth server-side session integration and its key lifecycle,
   revocation, expiry, outage, and end-to-end acceptance gates remain required.
 - Full supported route, template, asset, localization, responsive-layout, and
   user-journey parity has not been demonstrated in staging.
-- Dedicated staging Discord OAuth credentials, BotService endpoint, secrets,
-  and complete staging readiness must be established before staging activation.
+- The local staging preflight is read-only and does not verify remote secrets,
+  create resources, run migrations, or deploy.
 
 The bot's Discord Gateway process remains on Render. No change to Render,
 Cloudflare resources, D1 schema, secrets, DNS, production OAuth settings, or
@@ -88,8 +110,9 @@ traffic was made for this checkpoint.
 2. Select a narrow, already-reviewed read-only contract only if it closes a
    real supported-route gap; verify DTO privacy, guild scope, bot-host
    authorization, bounds, and regression coverage before implementation.
-3. Separately complete production server-side OAuth session integration and
-   the isolated staging configuration/preflight.
+3. Re-query the Cloudflare staging resource state before any staging setup.
+   Complete the separate OAuth, BotService endpoint, secrets, and preflight
+   prerequisites with explicit approval.
 4. Prove complete supported-site parity in staging, including templates,
    static assets, localization, responsive layouts, and critical user flows.
 5. Only after all acceptance gates pass, prepare the separately approved
