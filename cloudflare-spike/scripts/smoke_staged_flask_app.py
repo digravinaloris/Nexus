@@ -104,9 +104,12 @@ class StagedFlaskApplicationSmokeTests(unittest.TestCase):
         for name in template_names:
             with self.subTest(template=name):
                 try:
-                    template = self.app.jinja_env.get_template(name)
+                    self.app.jinja_env.get_template(name)
+                    source, _, _ = self.app.jinja_env.loader.get_source(
+                        self.app.jinja_env, name
+                    )
                     references = meta.find_referenced_templates(
-                        self.app.jinja_env.parse(template.source)
+                        self.app.jinja_env.parse(source)
                     )
                     for reference in references:
                         # Dynamic references are resolved only while rendering a request.
