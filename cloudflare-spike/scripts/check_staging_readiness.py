@@ -60,6 +60,9 @@ def _https_url(value: str) -> bool:
     return (
         parsed.scheme == "https"
         and bool(hostname)
+        # Reject any user-info delimiter, including an empty username
+        # (https://@host), which parsed.username alone does not detect.
+        and "@" not in parsed.netloc
         and not parsed.username
         and not parsed.password
         and (port is None or 1 <= port <= 65535)
