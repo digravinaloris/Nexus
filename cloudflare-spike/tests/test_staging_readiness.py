@@ -153,6 +153,22 @@ class StagingReadinessTests(unittest.TestCase):
         errors = check_staging_readiness(self.config, self.environ)
         self.assertTrue(any("NEXUS_BOT_SERVICE_URL must be an HTTPS URL" in error for error in errors))
 
+    def test_discord_redirect_uri_must_share_public_base_origin(self):
+        self.environ["DISCORD_REDIRECT_URI"] = "https://production.example.test/callback"
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "DISCORD_REDIRECT_URI must use the same HTTPS origin as PUBLIC_BASE_URL.",
+            errors,
+        )
+
+    def test_discord_redirect_uri_accepts_same_origin_with_explicit_default_port(self):
+        self.environ["DISCORD_REDIRECT_URI"] = "https://staging.example.test:443/callback"
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertNotIn(
+            "DISCORD_REDIRECT_URI must use the same HTTPS origin as PUBLIC_BASE_URL.",
+            errors,
+        )
+
     def test_malformed_encryption_key_fails_closed(self):
         self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V2"] = "not-a-key"
         errors = check_staging_readiness(self.config, self.environ)
