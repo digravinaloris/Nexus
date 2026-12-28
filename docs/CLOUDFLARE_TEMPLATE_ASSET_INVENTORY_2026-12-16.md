@@ -1,6 +1,6 @@
-# Cloudflare template and asset inventory (2026-12-22)
+# Cloudflare template and asset inventory (2026-12-28)
 
-Baseline: `main` at `2ce321fd6b27935cb9e3f0ea363973561f4d33b5`.
+Baseline: `main` at `962985c1764e9beb2b99d729adfbd4a82521f116`.
 
 This is a static source inventory for route and template migration planning. It does not prove that templates, generated responses, or assets render correctly in a Python Worker.
 
@@ -44,7 +44,7 @@ The app factory points Flask at the repository's `templates/` directory. Templat
 
 ## Asset and browser dependencies
 
-The current repository tree contains these relevant raster and stylesheet assets:
+The repository tree at this baseline contains these relevant image and stylesheet assets:
 
 - Root `Nexus.png`, also served through `/favicon.ico`.
 - `assets/welcome_banner_bg.jpg`, a repository asset not referenced by the HTML templates in this scan.
@@ -70,11 +70,43 @@ No external CSS or JavaScript framework URLs were found in the templates. Discor
 - Preserve the root-relative `/favicon.ico` and `/static/nexus.css?v=...` paths or provide explicit routing when splitting the app across Pages and Worker boundaries.
 - The inventory records source declarations only. Confirm response headers, redirects, asset bytes, and generated CSV/PDF behavior in a runtime compatibility review before cutover.
 
+## Cloudflare Worker exposure boundary at this baseline
+
+The isolated Worker route contract currently declares seven Flask endpoints. Only three are enabled by default:
+
+| Endpoint | Authentication | Worker default |
+|---|---|---|
+| `home` | Public | Enabled |
+| `favicon` | Public | Enabled |
+| `static_nexus_css` | Public | Enabled |
+| `public_status_page` | Public | Disabled; optional explicit flag |
+| `github_release_webhook` | GitHub HMAC | Disabled; dedicated explicit flag |
+| `verify_page` | Bearer token | Disabled |
+| `verify_submit` | Bearer token + Turnstile | Disabled |
+
+The route gate does not currently implement bearer-token verification, so verification routes remain disabled. The optional status and webhook routes also remain disabled unless their dedicated configuration is enabled. This is the isolated spike's exposure contract, not evidence that the full Flask site is deployed or ready for staging.
+
+## Pages versus Worker ownership
+
+The current HTML is server-rendered Jinja and depends on Flask sessions, `url_for()`, CSRF handling, and server-side authorization. A static Pages copy cannot execute those behaviors. Keep dynamic pages on the Flask-compatible Worker path during migration; consider Pages only for a separately built static frontend or explicitly separated static assets after URL ownership, cache policy, and API/CSRF boundaries are tested.
+
+The Worker WSGI adapter currently has explicit fixed-key asset handling for the favicon and stylesheet. Do not assume that adding files to Wrangler's asset directory makes arbitrary paths reachable. Any new asset must be added to the reviewed staging allowlist and covered by MIME, cache, security-header, missing-file, and path-boundary tests.
+
 ## Evidence
 
 - `web/app_factory.py`: template folder, route registration, static asset version, and cache/security headers.
-- `web/auth.py`, `web/account.py`, `web/public.py`, `web/dashboard.py`, `web/verify.py`, `web/github_webhook.py`: registered route behavior and render calls.
+- `web/auth.py`, `web/public.py`, `web/dashboard.py`, `web/verify.py`, `web/github_webhook.py`: registered route behavior and render calls.
+- `cloudflare-spike/src/worker_routes.py`: Worker endpoint authentication contracts and default-deny exposure.
+- `cloudflare-spike/src/flask_app_worker.py`: WSGI asset delivery and Worker app construction.
 - `templates/`: template files, inheritance, image/script/link references.
 - `static/nexus.css`, `Nexus.png`, and `assets/welcome_banner_bg.jpg`: current asset tree.
 
-Source inspection does not prove that the Workers runtime supports every dependency, that any live environment contains these settings, or that a staging OAuth round trip succeeds. Those require isolated staging resources and runtime verification.
+Source inspection does not prove that templates, generated responses, or dependencies run correctly in the Workers runtime, that live bindings/secrets exist, or that a staging OAuth round trip succeeds. Those require runtime and isolated staging verification.
+
+## Remaining validation gates
+
+1. Exercise every supported template through the real staged WSGI app with representative authenticated and unauthenticated states.
+2. Verify all route methods, redirects, CSRF behavior, cache/security headers, and private-response isolation.
+3. Test favicon and CSS bytes, MIME types, cache policy, unknown asset paths, missing assets, and asset-layer error responses.
+4. Prove the complete dashboard, OAuth, appeal, verification, and GitHub webhook journeys against a dedicated staging BotService and Discord application.
+5. Keep the existing Render path unchanged until all supported-site acceptance criteria pass and production cutover receives separate explicit approval.
