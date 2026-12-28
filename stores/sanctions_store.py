@@ -13,8 +13,14 @@ from nexus_runtime.core import col
 
 
 def get_warns(guild_id, user_id):
+    """Return a stored warning count only when its persisted value is valid."""
     doc = col.warns.find_one({"guild_id": str(guild_id), "user_id": str(user_id)})
-    return doc["count"] if doc else 0
+    if doc is None:
+        return 0
+    count = doc.get("count")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise ValueError("stored warning count must be a non-negative integer")
+    return count
 
 
 def set_warns(guild_id, user_id, count):
