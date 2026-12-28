@@ -158,6 +158,14 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         if not environ.get(name, "").strip():
             errors.append(f"Required staging setting is missing: {name}.")
 
+    client_id = environ.get("DISCORD_CLIENT_ID", "")
+    if client_id and not re.fullmatch(r"[1-9][0-9]{0,19}", client_id):
+        errors.append("DISCORD_CLIENT_ID must be a positive decimal Discord application ID.")
+
+    flask_secret = environ.get("FLASK_SECRET_KEY", "")
+    if flask_secret and len(flask_secret) < 32:
+        errors.append("FLASK_SECRET_KEY must contain at least 32 characters.")
+
     for name in HEX_KEY_SETTINGS:
         value = environ.get(name, "")
         if value and not re.fullmatch(r"[0-9a-fA-F]{64}", value):
