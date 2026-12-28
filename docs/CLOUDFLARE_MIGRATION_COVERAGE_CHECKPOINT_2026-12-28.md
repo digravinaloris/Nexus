@@ -32,8 +32,9 @@ capability change.
 - PR #1027 requires the staging Discord callback URI and public base URL to
   share the same HTTPS origin, including normalization of the default port.
 
-PR #1025 was squash-merged at the baseline above. Its pull-request checks and
-both push-triggered workflows completed successfully on their exact commits.
+PR #1025 was squash-merged before the later PRs #1026–#1027 advanced the code
+baseline above. Its pull-request checks and both push-triggered workflows
+completed successfully on their exact commits.
 
 ## Route-to-BotService coverage
 
@@ -122,9 +123,9 @@ staging endpoint, or runtime configuration exist.
   Worker Fetch client remains part of the isolated spike.
 - Dedicated staging Discord OAuth credentials, BotService endpoint, and
   required secrets have not been configured.
-- The staging resource-state snapshot was last independently verified on
-  2026-12-27. Re-query Cloudflare before any staging operation; the D1 database
-  must not be assumed unchanged from that older snapshot.
+- The latest read-only staging resource snapshot in this document was verified
+  on 2026-12-28 (see the snapshot section below). Re-query Cloudflare before any
+  staging operation; resources may have changed since that observation.
 - Production OAuth server-side session integration and its key lifecycle,
   revocation, expiry, outage, and end-to-end acceptance gates remain required.
 - The source inventory records 21 HTML templates, the shared stylesheet,
@@ -163,7 +164,10 @@ authorization or a declaration of 100% completion.
 
 ## Verified checkpoint after PRs #1026–#1027 (2026-12-28)
 
-The current baseline is `main` at `9a71f53ddc41d37131965c13087880f2e3d1327c`.
+The code baseline for this checkpoint is `9a71f53ddc41d37131965c13087880f2e3d1327c`
+(after PR #1027 and immediately before documentation-only PR #1028). PR #1028
+was merged at `b9a75b57fda11415bcea226dc197b22f9d19c7f1`; it changed this
+checkpoint only and did not change runtime code.
 PR #1027 passed the required PR checks and the post-merge Tests, Cloudflare
 Worker Spike, and Security and Code Quality workflows all completed
 successfully on this exact main commit. PR #1026 documented the kill-switch
