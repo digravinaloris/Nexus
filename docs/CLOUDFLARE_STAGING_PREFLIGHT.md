@@ -76,10 +76,11 @@ website traffic, or Render hosting changes have been made. This resource-state
 snapshot has not been re-queried during the 2026-12-28 repository work; verify it
 again before any future staging operation.
 
-## Latest verified repository checkpoint (2026-12-28, after PR #1014)
+## Latest verified repository checkpoint (2026-12-28, after PR #1024)
 
-Verified `main`: `2c638f742bdf53eed2d2f2c2c7f88302a902adf0`.
+Verified `main`: `d4a665660d76637153d0fb0c97c51d4b08b92013`.
 
+Earlier staging hardening remains in place:
 - PR #1003 records the final roadmap milestone: deploy the new website to
   Cloudflare only after 100% supported-site functionality and staging readiness.
 - PR #1005-#1006 add and test a route-operation inventory report.
@@ -89,21 +90,27 @@ Verified `main`: `2c638f742bdf53eed2d2f2c2c7f88302a902adf0`.
 - PR #1010 rejects malformed staging HTTPS URLs.
 - PR #1011 validates HTTPS authority ports.
 - PR #1013 validates that `DISCORD_CLIENT_ID` is a positive decimal application
-  ID and that `FLASK_SECRET_KEY` contains at least 32 characters. Regression
-  tests cover invalid IDs and short signing secrets. Its secret-scanner fixture
-  was adjusted to avoid a false positive; no real credential was added.
-- PR #1014 refreshes this staging checkpoint after #1013 and clarifies that the
-  Cloudflare resource-state snapshot still requires a fresh independent check
-  before any staging operation.
+  ID and that `FLASK_SECRET_KEY` contains at least 32 characters.
+- PR #1014 refreshes the staging checkpoint and preserves the requirement to
+  re-verify Cloudflare resource state before any staging operation.
 
-PR #1014 passed all seven pull-request check-runs and both pull-request
-workflows on its exact head SHA before squash merge. Its merge commit is the
-verified `main` SHA above. All six post-merge check-runs and both push-triggered
-workflows completed successfully on that exact commit.
+Recent changes:
+- PR #1023 rejects HTTPS URLs containing an empty user-info delimiter, closing
+  a URL-authority validation edge case.
+- PR #1024 changes the read-only preflight's default config to
+  `wrangler.staging.jsonc`, avoiding the legacy placeholder when operators
+  omit `--config`.
+
+PR #1024 was squash-merged at the verified `main` SHA above. Its pull-request
+checks passed on the exact PR head, and all three push-triggered workflows
+completed successfully on the merge commit: Tests, Cloudflare Worker Spike,
+and Security and Code Quality. Every job in those workflows completed with a
+successful conclusion.
 
 The operational boundary is unchanged: no Worker has been deployed, the EU
-staging D1 has not been modified by this work, and staging secrets, a dedicated
-Discord OAuth callback, and a BotService staging endpoint have not been
-configured. The resource-state details above retain their 2026-12-27 verification
-date. No production DNS, OAuth, traffic, secrets, or Render hosting changes were
-made.
+staging D1 has not been modified by this repository work, and staging secrets,
+a dedicated Discord OAuth callback, and a BotService staging endpoint have not
+been configured. The resource-state details above retain their 2026-12-27
+verification date and must be independently checked before any future staging
+operation. No production DNS, OAuth, traffic, secrets, or Render hosting changes
+were made.
