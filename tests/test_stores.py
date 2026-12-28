@@ -138,6 +138,14 @@ def test_warns_default_zero_and_set():
     sanctions_store.set_warns(1, 42, 0)
     assert sanctions_store.get_warns(1, 42) == 0
 
+@pytest.mark.parametrize("invalid", [None, -1, 1.5, "1", True, [], {}])
+def test_get_warns_rejects_corrupt_persisted_counts(invalid, mongo_db):
+    mongo_db["warns"].insert_one({"guild_id": "1", "user_id": "42", "count": invalid})
+
+    with pytest.raises(ValueError, match="stored warning count must be a non-negative integer"):
+        sanctions_store.get_warns(1, 42)
+
+
 @pytest.mark.parametrize("invalid", [None, -1, -100, 1.5, 2.75, "1", True, False, [], {}])
 def test_set_warns_rejects_non_integer_or_negative_counts(invalid, mongo_db):
     sanctions_store.set_warns(1, 42, 3)
