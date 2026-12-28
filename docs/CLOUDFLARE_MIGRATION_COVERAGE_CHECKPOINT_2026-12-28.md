@@ -1,9 +1,9 @@
 # Cloudflare migration coverage checkpoint (2026-12-28)
 
-Baseline: `main` at `abdd7093c19695cc657081c08bb4204c3f2ef0d0` (after PR #1015).
+Baseline: `main` at `dc55de5b365ddb60eefe26f3e8a4650e474eb881` (after PR #1017).
 
 This checkpoint refreshes the high-level migration state from the executable
-route/service contracts at this baseline. It does not claim that the Worker is
+route/service contracts, template inventory, and asset inventory at this baseline. It does not claim that the Worker is
 ready for staging or production. The source tests remain authoritative and
 must be updated alongside any future route or capability change.
 
@@ -19,8 +19,12 @@ must be updated alongside any future route or capability change.
   secret length.
 - PR #1014-#1015 refresh the staging and route-coverage documentation
   checkpoints. PR #1015 does not change runtime behavior.
+- PR #1016 refreshes this migration-coverage checkpoint after PR #1015.
+- PR #1017 refreshes the 21-template and asset inventory, clarifies the
+  dynamic Jinja/Flask versus static Pages boundary, and records the current
+  Worker exposure and staging-validation gates.
 
-PR #1015 was squash-merged. Its exact merge commit is the current `main`
+PR #1017 was squash-merged. Its exact merge commit is the current `main`
 baseline above. All six post-merge check-runs and both push-triggered workflows
 completed successfully on that commit.
 
@@ -95,6 +99,9 @@ staging endpoint, or runtime configuration exist.
   must not be assumed unchanged from that older snapshot.
 - Production OAuth server-side session integration and its key lifecycle,
   revocation, expiry, outage, and end-to-end acceptance gates remain required.
+- The source inventory records 21 HTML templates, the shared stylesheet,
+  and the current logo/banner assets; this is not runtime proof that every
+  dynamic page renders or every asset path works in the Worker.
 - Full supported route, template, asset, localization, responsive-layout, and
   user-journey parity has not been demonstrated in staging.
 - The local staging preflight is read-only and does not verify remote secrets,
