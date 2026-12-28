@@ -45,8 +45,9 @@ class StagingReadinessTests(unittest.TestCase):
         }), encoding="utf-8")
         self.environ = {name: "configured" for name in REQUIRED_SETTINGS}
         self.environ.update({
-            "FLASK_SECRET_KEY": "flask-staging-secret-value",
+            "FLASK_SECRET_KEY": "f" * 64,
             "DISCORD_CLIENT_SECRET": "discord-staging-client-secret",
+            "DISCORD_CLIENT_ID": "123456789012345678",
             "NEXUS_SESSION_ACTIVE_KEY_VERSION": "2",
             "NEXUS_REQUIRE_SERVER_SIDE_SESSIONS": "true",
             "NEXUS_SESSION_ENCRYPTION_KEY_V1": "a" * 64,
@@ -118,6 +119,28 @@ class StagingReadinessTests(unittest.TestCase):
         self.config.write_text(json.dumps(config), encoding="utf-8")
         errors = check_staging_readiness(self.config, self.environ)
         self.assertTrue(any("placeholder D1" in error for error in errors))
+
+    def test_non_numeric_discord_client_id_is_rejected(self):
+        self.environ["DISCORD_CLIENT_ID"] = "not-a-discord-id"
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "DISCORD_CLIENT_ID must be a positive decimal Discord application ID.",
+            errors,
+        )
+
+    def test_zero_discord_client_id_is_rejected(self):
+        self.environ["DISCORD_CLIENT_ID"] = "0"
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "DISCORD_CLIENT_ID must be a positive decimal Discord application ID.",
+            errors,
+        )
+
+    def test_short_flask_secret_is_rejected_without_exposing_value(self):
+        self.environ["FLASK_SECRET_KEY"] = "short-secret"
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("FLASK_SECRET_KEY must contain at least 32 characters.", errors)
+        self.assertFalse(any("short-secret" in error for error in errors))
 
     def test_missing_secret_is_reported_by_name_only(self):
         self.environ["DISCORD_CLIENT_SECRET"] = ""
