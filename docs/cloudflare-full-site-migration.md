@@ -74,6 +74,17 @@ The Worker must never import or instantiate `discord.py`, access `core.bot`, cal
 - Add CI-only build/compatibility checks and local preview instructions.
 - Require explicit user approval before any Cloudflare login, resource creation, secret upload, DNS update, production deployment, or traffic cutover.
 
+### Phase 7 — production deployment of the new website (after 100% Cloudflare functionality)
+
+This is the planned final roadmap step. It must not begin until the new Cloudflare website is fully implemented and validated against the complete supported-site acceptance criteria above.
+
+- Confirm 100% parity for the public site, Discord OAuth, dashboard, verification, appeals, GitHub release webhook, responsive layouts, assets, localization, and all currently supported user flows. No placeholder, demo-only, or test-only route may remain in the production path.
+- Complete staging end-to-end tests with dedicated staging Discord OAuth credentials, staging BotService, isolated data, and the production-intended session/security configuration.
+- Pass the staging readiness preflight and independent security review; verify secrets, key rotation, monitoring, backups, rollback, and incident procedures.
+- Prepare the production Cloudflare Pages/Worker configuration and a cutover plan, including DNS and Discord OAuth redirect changes, cache invalidation, health checks, and rollback to the unchanged Render web path where applicable. Keep the Discord Gateway bot on Render.
+- Deploy the new website to Cloudflare and validate production health and critical user journeys before directing normal traffic to it.
+- Treat this as a separate production cutover milestone. The roadmap records the intended deployment after completion; it does not authorize early deployment, secret changes, DNS changes, or traffic cutover while implementation or staging gates remain incomplete.
+
 ## Non-negotiable safety requirements
 
 - No production deployment or DNS/domain change in these PRs.
