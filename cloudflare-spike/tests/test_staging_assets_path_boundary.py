@@ -40,8 +40,9 @@ class StagingAssetsPathBoundaryTests(unittest.TestCase):
         (public / "static" / "nexus.css").write_text(":root {}", encoding="utf-8")
         self.environ = {name: "configured" for name in REQUIRED_SETTINGS}
         self.environ.update({
-            "FLASK_SECRET_KEY": "flask-secret",
+            "FLASK_SECRET_KEY": "f" * 64,
             "DISCORD_CLIENT_SECRET": "discord-secret",
+            "DISCORD_CLIENT_ID": "123456789012345678",
             "NEXUS_SESSION_ACTIVE_KEY_VERSION": "2",
             "NEXUS_REQUIRE_SERVER_SIDE_SESSIONS": "true",
             "NEXUS_SESSION_ENCRYPTION_KEY_V1": "a" * 64,
