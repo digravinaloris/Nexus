@@ -75,6 +75,29 @@ class StagingAssetsPathBoundaryTests(unittest.TestCase):
         )
         self.assertFalse(any("missing favicon/logo" in error for error in errors))
 
+    def test_required_asset_symlink_cannot_escape_assets_directory(self):
+        outside = self.root / "outside-logo.png"
+        outside.write_bytes(b"external")
+        (self.project / "public" / "Nexus.png").unlink()
+        (self.project / "public" / "Nexus.png").symlink_to(outside)
+        
+        errors = check_staging_readiness(self.config_path, self.environ)
+
+        self.assertIn(
+            "The staging asset must stay inside the configured assets directory: Nexus.png.",
+            errors,
+        )
+
+    def test_required_asset_symlink_inside_assets_directory_is_allowed(self):
+        public = self.project / "public"
+        (public / "Nexus.png").unlink()
+        (public / "logo.png").write_bytes(b"fixture")
+        (public / "Nexus.png").symlink_to(public / "logo.png")
+
+        errors = check_staging_readiness(self.config_path, self.environ)
+
+        self.assertEqual(errors, [])
+
     def test_assets_directory_inside_project_remains_valid(self):
         errors = check_staging_readiness(self.config_path, self.environ)
         self.assertEqual(errors, [])
