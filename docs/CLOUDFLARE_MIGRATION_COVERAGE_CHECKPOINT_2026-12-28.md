@@ -1,11 +1,12 @@
 # Cloudflare migration coverage checkpoint (2026-12-28)
 
-Baseline: `main` at `dc55de5b365ddb60eefe26f3e8a4650e474eb881` (after PR #1017).
+Baseline: `main` at `f3a30bd592e0ec0a92df22fbd1566527e1202063` (after PR #1025).
 
 This checkpoint refreshes the high-level migration state from the executable
-route/service contracts, template inventory, and asset inventory at this baseline. It does not claim that the Worker is
-ready for staging or production. The source tests remain authoritative and
-must be updated alongside any future route or capability change.
+route/service contracts, template inventory, and asset inventory at this baseline.
+It does not claim that the Worker is ready for staging or production. The source
+tests remain authoritative and must be updated alongside any future route or
+capability change.
 
 ## Recent verified work
 
@@ -23,10 +24,12 @@ must be updated alongside any future route or capability change.
 - PR #1017 refreshes the 21-template and asset inventory, clarifies the
   dynamic Jinja/Flask versus static Pages boundary, and records the current
   Worker exposure and staging-validation gates.
+- PR #1023 rejects an HTTPS URL authority edge case; PR #1024 corrects the
+  read-only staging preflight's default config; PR #1025 refreshes the staging
+  preflight checkpoint.
 
-PR #1017 was squash-merged. Its exact merge commit is the current `main`
-baseline above. All six post-merge check-runs and both push-triggered workflows
-completed successfully on that commit.
+PR #1025 was squash-merged at the baseline above. Its pull-request checks and
+both push-triggered workflows completed successfully on their exact commits.
 
 ## Route-to-BotService coverage
 
@@ -54,6 +57,27 @@ trusted identity, bot-host authorization, DTO bounds, rate limits,
 replay/idempotency behavior, audit semantics, and failure handling. The
 kill-switch operations additionally require explicit atomicity and
 fail-closed authority review.
+
+### Kill-switch sequencing finding (2026-12-28)
+
+The current public kill-switch POST flow performs two separate BotService
+operations after TOTP validation: it first consumes the one-time token with
+`public_mark_killswitch_token_used`, then changes the global lock state with
+`public_toggle_global_lock`. These calls are not one atomic operation. If
+the state change fails after token consumption, the request returns a service
+error but the token is already spent; retrying cannot complete the intended
+state change. The existing best-effort audit and owner notification happen
+after the state change and must not be used to infer whether it committed.
+
+Therefore, the token-consumption and global-toggle methods must not be exposed
+as independently callable Worker capabilities. Before migration, the bot host
+needs one narrowly scoped, authenticated operation that validates and consumes
+the token and commits the lock-state transition as one authoritative operation,
+or an equivalent recoverable/idempotent protocol with a durable operation ID.
+Its concurrency behavior, replay handling, audit outcome, and post-commit
+notification retry semantics need explicit tests. Failed TOTP attempts must
+also retain an atomic bounded counter. Until those contracts exist, keep all
+kill-switch operations deferred and the corresponding public route disabled.
 
 The Worker capability allowlist contains 59 explicitly named operations.
 That is an allowlist size, not route coverage: it includes operations used by
@@ -114,15 +138,18 @@ traffic was made for this checkpoint.
 ## Next review sequence
 
 1. Keep the Worker default-deny and retain the eight deferred operations.
-2. Select a narrow, already-reviewed read-only contract only if it closes a
+2. Design and test the bot-host atomic kill-switch operation before considering
+   any kill-switch capability for Worker transport. Do not expose the current
+   token-consume and toggle calls separately.
+3. Select a narrow, already-reviewed read-only contract only if it closes a
    real supported-route gap; verify DTO privacy, guild scope, bot-host
    authorization, bounds, and regression coverage before implementation.
-3. Re-query the Cloudflare staging resource state before any staging setup.
+4. Re-query the Cloudflare staging resource state before any staging setup.
    Complete the separate OAuth, BotService endpoint, secrets, and preflight
    prerequisites with explicit approval.
-4. Prove complete supported-site parity in staging, including templates,
+5. Prove complete supported-site parity in staging, including templates,
    static assets, localization, responsive layouts, and critical user flows.
-5. Only after all acceptance gates pass, prepare the separately approved
+6. Only after all acceptance gates pass, prepare the separately approved
    production deployment and cutover described in Phase 7 of
    `docs/cloudflare-full-site-migration.md`.
 
