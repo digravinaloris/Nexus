@@ -76,9 +76,9 @@ website traffic, or Render hosting changes have been made. This resource-state
 snapshot has not been re-queried during the 2026-12-28 repository work; verify it
 again before any future staging operation.
 
-## Latest verified repository checkpoint (2026-12-28, after PR #1013)
+## Latest verified repository checkpoint (2026-12-28, after PR #1014)
 
-Verified `main`: `d4a41c48e916e736b0f762ebe2d4911658e179e4`.
+Verified `main`: `2c638f742bdf53eed2d2f2c2c7f88302a902adf0`.
 
 - PR #1003 records the final roadmap milestone: deploy the new website to
   Cloudflare only after 100% supported-site functionality and staging readiness.
@@ -92,11 +92,14 @@ Verified `main`: `d4a41c48e916e736b0f762ebe2d4911658e179e4`.
   ID and that `FLASK_SECRET_KEY` contains at least 32 characters. Regression
   tests cover invalid IDs and short signing secrets. Its secret-scanner fixture
   was adjusted to avoid a false positive; no real credential was added.
+- PR #1014 refreshes this staging checkpoint after #1013 and clarifies that the
+  Cloudflare resource-state snapshot still requires a fresh independent check
+  before any staging operation.
 
-PR #1013 passed all eight pull-request check-runs and all three pull-request
-workflows on its exact head SHA before squash merge. The merge commit is the
-verified `main` SHA above. Its seven post-merge check-runs and three
-push-triggered workflows completed successfully on that exact commit.
+PR #1014 passed all seven pull-request check-runs and both pull-request
+workflows on its exact head SHA before squash merge. Its merge commit is the
+verified `main` SHA above. All six post-merge check-runs and both push-triggered
+workflows completed successfully on that exact commit.
 
 The operational boundary is unchanged: no Worker has been deployed, the EU
 staging D1 has not been modified by this work, and staging secrets, a dedicated
