@@ -150,7 +150,7 @@ class StagingReadinessTests(unittest.TestCase):
 
     def test_missing_assets_directory_fails_closed(self):
         config = json.loads(self.config.read_text(encoding="utf-8"))
-        config["assets"]["directory"] = "../missing-assets"
+        config["assets"]["directory"] = "./missing-assets"
         self.config.write_text(json.dumps(config), encoding="utf-8")
         errors = check_staging_readiness(self.config, self.environ)
         self.assertIn("The configured static assets directory is missing.", errors)
