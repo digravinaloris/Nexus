@@ -13,6 +13,7 @@ SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SOURCE_ROOT))
 
 from flask.sessions import SecureCookieSession, SessionInterface
+from jinja2 import meta
 from web.app_factory import create_cloudflare_web_app
 from worker_routes import (
     WORKER_ENABLED_FLASK_ENDPOINTS,
@@ -93,6 +94,40 @@ class StagedFlaskApplicationSmokeTests(unittest.TestCase):
                     rule_methods,
                     set(WORKER_ROUTE_CONTRACTS[endpoint]["methods"]),
                 )
+
+    def test_every_staged_template_compiles_and_static_dependencies_resolve(self):
+        """Check the exact template tree loaded by the staged Flask application."""
+        template_names = sorted(self.app.jinja_env.list_templates())
+        self.assertTrue(template_names, "The staged Flask app has no templates")
+
+        failures = []
+        for name in template_names:
+            with self.subTest(template=name):
+                try:
+                    self.app.jinja_env.get_template(name)
+                    source, _, _ = self.app.jinja_env.loader.get_source(
+                        self.app.jinja_env, name
+                    )
+                    references = meta.find_referenced_templates(
+                        self.app.jinja_env.parse(source)
+                    )
+                    for reference in references:
+                        # Dynamic references are resolved only while rendering a request.
+                        if reference is None:
+                            continue
+                        try:
+                            self.app.jinja_env.get_template(reference)
+                        except Exception as exc:
+                            failures.append(
+                                f"{name} -> {reference}: {type(exc).__name__}: {exc}"
+                            )
+                except Exception as exc:
+                    failures.append(f"{name}: {type(exc).__name__}: {exc}")
+
+        self.assertFalse(
+            failures,
+            "Staged Flask template validation failed:\\n" + "\\n".join(failures),
+        )
 
     def test_real_status_template_renders_staged_assets(self):
         response = self.client.get("/status")
