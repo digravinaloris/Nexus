@@ -62,7 +62,7 @@ Remote staging validation remains a separate, manually approved step.
 - Keep the Worker route gate default-deny. Do not enable dashboard, moderation,
   verification, appeal, or webhook routes as part of staging setup.
 
-## Observed resource state (verified 2026-12-27)
+## Observed resource state (last independently verified 2026-12-27)
 
 The isolated Cloudflare staging D1 database `nexus-staging` exists in the EU
 jurisdiction. It remains empty: no migration has been applied and no table has
@@ -72,36 +72,35 @@ HTTPS BotService endpoint have not been configured.
 
 The D1 schema hardening and Worker compatibility changes are repository code
 only. They have not been applied to Cloudflare D1. No DNS, production OAuth,
-website traffic, or Render hosting changes have been made.
+website traffic, or Render hosting changes have been made. This resource-state
+snapshot has not been re-queried during the 2026-12-28 repository work; verify it
+again before any future staging operation.
 
-## Latest verified repository checkpoint (2026-12-27, after PR #980)
+## Latest verified repository checkpoint (2026-12-28, after PR #1013)
 
-Verified `main`: `d6ee1f19ad62f432898174836fef19db552194b7`.
+Verified `main`: `d4a41c48e916e736b0f762ebe2d4911658e179e4`.
 
-- PRs #965-#970 add and harden bot-host-owned appeal claim, release, resolution,
-  acceptance, and notification flows. Privileged transitions remain bound to
-  host-resolved appeal cases rather than caller-supplied records.
-- PR #971 adds bot-host admin authorization for template snapshot imports.
-- PRs #972-#973 refresh the route-coverage checkpoint and clarify the Worker
-  GitHub webhook gate.
-- PR #974 adds the dedicated HMAC-authenticated GitHub release webhook route
-  contract and signed machine-identity BotService dispatch. Its Worker route
-  remains disabled by default and requires its own explicit staging gate.
-- PR #975 refreshes the route-to-service inventory to 53 unique operations,
-  45 Worker-covered operations, and 8 deliberately deferred operations.
-- PR #976 refreshes the staging preflight checkpoint; PR #977 advances the
-  route-coverage baseline without changing the route surface.
-- PR #978 consolidates the staging checkpoint; PR #979 advances the route
-  coverage baseline without changing route behavior.
-- PR #980 advances the route-coverage baseline to the verified `main` commit;
-  it changes documentation only and does not alter route behavior.
+- PR #1003 records the final roadmap milestone: deploy the new website to
+  Cloudflare only after 100% supported-site functionality and staging readiness.
+- PR #1005-#1006 add and test a route-operation inventory report.
+- PR #1007-#1008 constrain staging asset paths to the project root and reject
+  symlink escapes.
+- PR #1009 validates staging preflight config shapes.
+- PR #1010 rejects malformed staging HTTPS URLs.
+- PR #1011 validates HTTPS authority ports.
+- PR #1013 validates that `DISCORD_CLIENT_ID` is a positive decimal application
+  ID and that `FLASK_SECRET_KEY` contains at least 32 characters. Regression
+  tests cover invalid IDs and short signing secrets. Its secret-scanner fixture
+  was adjusted to avoid a false positive; no real credential was added.
 
-All seven pull-request checks passed on PR #980's exact head commit. After the
-squash merge, all six post-merge check-runs and both push-triggered workflows
-(`Tests` and `Security and Code Quality`) completed successfully on the exact
-main commit listed above.
+PR #1013 passed all eight pull-request check-runs and all three pull-request
+workflows on its exact head SHA before squash merge. The merge commit is the
+verified `main` SHA above. Its seven post-merge check-runs and three
+push-triggered workflows completed successfully on that exact commit.
 
 The operational boundary is unchanged: no Worker has been deployed, the EU
-staging D1 remains empty, and staging secrets, a dedicated Discord OAuth
-callback, and a BotService staging endpoint remain unconfigured. No production
-DNS, OAuth, traffic, secrets, or Render hosting changes were made.
+staging D1 has not been modified by this work, and staging secrets, a dedicated
+Discord OAuth callback, and a BotService staging endpoint have not been
+configured. The resource-state details above retain their 2026-12-27 verification
+date. No production DNS, OAuth, traffic, secrets, or Render hosting changes were
+made.
