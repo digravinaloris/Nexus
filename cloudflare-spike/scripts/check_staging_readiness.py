@@ -50,7 +50,21 @@ def _https_url(value: str) -> bool:
         # urlparse raises for malformed authorities such as an unmatched IPv6
         # bracket. Treat invalid operator-supplied config as a failed check.
         return False
-    return parsed.scheme == "https" and bool(parsed.netloc) and not parsed.username and not parsed.password
+    try:
+        # Accessing hostname/port forces urllib to validate malformed authority
+        # details (for example non-numeric or out-of-range ports).
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and bool(hostname)
+        and not parsed.username
+        and not parsed.password
+        and (port is None or 1 <= port <= 65535)
+        and not any(character.isspace() for character in value)
+    )
 
 
 def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[str]:
