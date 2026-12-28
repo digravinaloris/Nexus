@@ -1,4 +1,4 @@
-""""Read-only preflight for a separately configured Cloudflare staging Worker.
+"""Read-only preflight for a separately configured Cloudflare staging Worker.
 
 This checks local Wrangler configuration and environment variables. It never
 prints secret values, contacts Cloudflare, changes resources, or deploys.
@@ -44,7 +44,12 @@ SECRET_SETTINGS = (
 
 
 def _https_url(value: str) -> bool:
-    parsed = urlparse(value)
+    try:
+        parsed = urlparse(value)
+    except ValueError:
+        # urlparse raises for malformed authorities such as an unmatched IPv6
+        # bracket. Treat invalid operator-supplied config as a failed check.
+        return False
     return parsed.scheme == "https" and bool(parsed.netloc) and not parsed.username and not parsed.password
 
 
