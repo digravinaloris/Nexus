@@ -70,6 +70,22 @@ def _https_url(value: str) -> bool:
     )
 
 
+def _same_https_origin(left: str, right: str) -> bool:
+    """Return whether two already-validated HTTPS URLs share the same origin."""
+    try:
+        left_url = urlparse(left)
+        right_url = urlparse(right)
+        left_port = left_url.port or 443
+        right_port = right_url.port or 443
+    except ValueError:
+        return False
+    return (
+        left_url.scheme == right_url.scheme == "https"
+        and (left_url.hostname or "").lower() == (right_url.hostname or "").lower()
+        and left_port == right_port
+    )
+
+
 def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[str]:
     """Return actionable errors without exposing supplied environment values."""
     errors: list[str] = []
@@ -195,6 +211,17 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         value = environ.get(name, "")
         if value and not _https_url(value):
             errors.append(f"{name} must be an HTTPS URL for staging.")
+
+    redirect_uri = environ.get("DISCORD_REDIRECT_URI", "")
+    public_base_url = environ.get("PUBLIC_BASE_URL", "")
+    if (
+        _https_url(redirect_uri)
+        and _https_url(public_base_url)
+        and not _same_https_origin(redirect_uri, public_base_url)
+    ):
+        errors.append(
+            "DISCORD_REDIRECT_URI must use the same HTTPS origin as PUBLIC_BASE_URL."
+        )
 
     return errors
 
