@@ -57,6 +57,9 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
     except (OSError, json.JSONDecodeError) as exc:
         return [f"Cannot read Wrangler JSONC config as JSON: {type(exc).__name__}"]
 
+    if not isinstance(config, dict):
+        return ["Wrangler config must be a JSON object."]
+
     if config.get("name") != "nexus-staging":
         errors.append("Wrangler Worker name must be nexus-staging.")
     if config.get("workers_dev") is not True:
@@ -67,7 +70,8 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         errors.append("Wrangler main must be src/flask_app_worker.py for the staged Flask app.")
     elif not (config_path.parent / "src" / "flask_app_worker.py").is_file():
         errors.append("The configured Flask Worker entrypoint file is missing: src/flask_app_worker.py.")
-    if "python_workers" not in config.get("compatibility_flags", []):
+    compatibility_flags = config.get("compatibility_flags", [])
+    if not isinstance(compatibility_flags, list) or "python_workers" not in compatibility_flags:
         errors.append("Wrangler config must enable the python_workers compatibility flag.")
 
     databases = config.get("d1_databases")
@@ -75,20 +79,26 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         errors.append("Exactly one D1 binding is required for staging.")
     else:
         database = databases[0]
-        if database.get("database_name") != "nexus-staging":
-            errors.append("The D1 database name must be nexus-staging.")
-        if database.get("binding") != "DB":
-            errors.append("The D1 binding must be named DB.")
-        raw_id = database.get("database_id")
-        if not isinstance(raw_id, str) or not re.fullmatch(
-            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-            raw_id,
-        ) or raw_id == "00000000-0000-0000-0000-000000000000":
-            errors.append("Replace the placeholder D1 database_id with the real staging database ID.")
-        if database.get("migrations_dir") != "./migrations":
-            errors.append("D1 migrations_dir must be ./migrations.")
+        if not isinstance(database, dict):
+            errors.append("The staging D1 binding entry must be a JSON object.")
+        else:
+            if database.get("database_name") != "nexus-staging":
+                errors.append("The D1 database name must be nexus-staging.")
+            if database.get("binding") != "DB":
+                errors.append("The D1 binding must be named DB.")
+            raw_id = database.get("database_id")
+            if not isinstance(raw_id, str) or not re.fullmatch(
+                r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                raw_id,
+            ) or raw_id == "00000000-0000-0000-0000-000000000000":
+                errors.append("Replace the placeholder D1 database_id with the real staging database ID.")
+            if database.get("migrations_dir") != "./migrations":
+                errors.append("D1 migrations_dir must be ./migrations.")
 
     assets = config.get("assets", {})
+    if not isinstance(assets, dict):
+        errors.append("The Wrangler assets configuration must be a JSON object.")
+        assets = {}
     if assets.get("binding") != "ASSETS":
         errors.append("Static assets must use the ASSETS binding.")
     assets_directory = assets.get("directory")
