@@ -41,6 +41,11 @@ class StagingHttpsUrlValidationTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(_https_url(value))
 
+    def test_rejects_empty_userinfo_delimiter(self):
+        # An empty username makes parsed.username falsey, but still introduces
+        # user-info syntax in the authority and should never be accepted.
+        self.assertFalse(_https_url("https://@staging.example.test/callback"))
+
     def test_rejects_malformed_authorities_and_ports(self):
         for value in (
             "https://[::1",
