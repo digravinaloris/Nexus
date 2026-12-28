@@ -1,6 +1,6 @@
 # Cloudflare migration coverage checkpoint (2026-12-28)
 
-Baseline: `main` at `f3a30bd592e0ec0a92df22fbd1566527e1202063` (after PR #1025).
+Baseline: `main` at `9a71f53ddc41d37131965c13087880f2e3d1327c` (after PR #1027).
 
 This checkpoint refreshes the high-level migration state from the executable
 route/service contracts, template inventory, and asset inventory at this baseline.
@@ -27,6 +27,10 @@ capability change.
 - PR #1023 rejects an HTTPS URL authority edge case; PR #1024 corrects the
   read-only staging preflight's default config; PR #1025 refreshes the staging
   preflight checkpoint.
+- PR #1026 records the non-atomic kill-switch token-consumption/state-change
+  finding and keeps those operations deferred.
+- PR #1027 requires the staging Discord callback URI and public base URL to
+  share the same HTTPS origin, including normalization of the default port.
 
 PR #1025 was squash-merged at the baseline above. Its pull-request checks and
 both push-triggered workflows completed successfully on their exact commits.
@@ -155,3 +159,52 @@ traffic was made for this checkpoint.
 
 This document is a source-backed progress checkpoint, not a deployment
 authorization or a declaration of 100% completion.
+
+
+## Verified checkpoint after PRs #1026–#1027 (2026-12-28)
+
+The current baseline is `main` at `9a71f53ddc41d37131965c13087880f2e3d1327c`.
+PR #1027 passed the required PR checks and the post-merge Tests, Cloudflare
+Worker Spike, and Security and Code Quality workflows all completed
+successfully on this exact main commit. PR #1026 documented the kill-switch
+atomicity finding; it did not resolve or enable the affected operations.
+
+The PR #1027 preflight now rejects a staging Discord callback URL whose HTTPS
+origin differs from `PUBLIC_BASE_URL`. Explicit port 443 and an omitted HTTPS
+port are treated as the same origin. This is a local, read-only validation;
+it does not inspect remote Cloudflare secrets or prove Discord OAuth works
+end to end.
+
+### Cloudflare account snapshot (read-only, 2026-12-28)
+
+- Workers & Pages shows no projects; no Nexus Worker or Pages project is
+  deployed.
+- The isolated D1 database `nexus-staging` exists with ID
+  `c27f2601-fb5d-4ce2-a566-399f5b7d93fe`.
+- A read-only query against that database's `sqlite_master` returned only
+  Cloudflare's internal `_cf_KV` table; no application tables or views exist.
+- Workers KV shows no namespaces.
+- The Secrets Store page did not expose a readable inventory in the browser
+  session, so this check makes no claim about its contents.
+- Workers & Pages usage displayed zero requests and zero observability events
+  for the current UTC day at the time checked.
+
+### D1 migration safety clarification
+
+`cloudflare-spike/migrations/0001_create_flask_sessions.sql` is explicitly
+labelled local/CI groundwork in its source comments. The staging Wrangler
+configuration references the migration directory, but that reference is not
+authorization to apply it. **Do not run a remote D1 migration** until a
+separate schema and staging-migration plan has been reviewed and explicitly
+approved. The existing empty staging database is not evidence that the
+session schema is production-ready.
+
+The local preflight remains read-only. No D1 migration, namespace creation,
+secret write, OAuth application change, Worker deployment, DNS change,
+production traffic change, or Render change was performed for this checkpoint.
+The bot remains on Render; Cloudflare remains the future website/dashboard/API
+target.
+
+This checkpoint updates observed state only. It does not authorize creating
+resources, writing secrets, applying migrations, deploying staging, or
+changing production configuration.
