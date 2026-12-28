@@ -204,7 +204,7 @@ def main() -> int:
     parser.add_argument(
         "--config",
         type=Path,
-        default=Path(__file__).resolve().parents[1] / "wrangler.flask.jsonc",
+        default=Path(__file__).resolve().parents[1] / "wrangler.staging.jsonc",
     )
     args = parser.parse_args()
     errors = check_staging_readiness(args.config, dict(os.environ))
