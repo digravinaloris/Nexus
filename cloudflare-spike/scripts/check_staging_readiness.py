@@ -110,7 +110,15 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
                     "static/nexus.css": "versioned Nexus stylesheet",
                 }
                 for relative_path, description in required_assets.items():
-                    if not (assets_path / relative_path).is_file():
+                    asset_path = (assets_path / relative_path).resolve()
+                    try:
+                        asset_path.relative_to(assets_path)
+                    except ValueError:
+                        errors.append(
+                            f"The staging asset must stay inside the configured assets directory: {relative_path}."
+                        )
+                        continue
+                    if not asset_path.is_file():
                         errors.append(
                             f"The staging assets bundle is missing {description}: {relative_path}."
                         )
