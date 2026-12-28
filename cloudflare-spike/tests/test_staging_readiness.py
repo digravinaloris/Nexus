@@ -63,6 +63,37 @@ class StagingReadinessTests(unittest.TestCase):
     def test_valid_isolated_staging_configuration_passes(self):
         self.assertEqual(check_staging_readiness(self.config, self.environ), [])
 
+    def test_non_object_wrangle_config_fails_with_actionable_error(self):
+        self.config.write_text("[]", encoding="utf-8")
+        self.assertEqual(
+            check_staging_readiness(self.config, self.environ),
+            ["Wrangler config must be a JSON object."],
+        )
+
+    def test_non_object_d1_entry_fails_without_crashing(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["d1_databases"] = [None]
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("The staging D1 binding entry must be a JSON object.", errors)
+
+    def test_non_object_assets_config_fails_without_crashing(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["assets"] = None
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("The Wrangler assets configuration must be a JSON object.", errors)
+
+    def test_non_list_compatibility_flags_fail_closed(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["compatibility_flags"] = None
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "Wrangler config must enable the python_workers compatibility flag.",
+            errors,
+        )
+
     def test_reused_session_encryption_keys_fail_closed_without_exposing_values(self):
         secret = "d" * 64
         self.environ["NEXUS_SESSION_ENCRYPTION_KEY_V1"] = secret
