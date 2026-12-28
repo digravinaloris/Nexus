@@ -1,12 +1,12 @@
-# Cloudflare route-to-service coverage checkpoint (2026-12-27)
+# Cloudflare route-to-service coverage checkpoint (refreshed 2026-12-28)
 
-Baseline: `main` at `85f37c03240a8b4a46289c4e90f9d7f2a65b1903`, after PR #979.
+Baseline: `main` at `2c638f742bdf53eed2d2f2c2c7f88302a902adf0`, after PR #1014. PR #1014 changed staging checkpoint documentation only; the executable route inventory remains unchanged.
 
 PR #975 refreshed the route-coverage inventory after the release-webhook
 capability was added. PR #976 refreshed the staging preflight checkpoint; PR #977 advanced the
 route-coverage baseline without changing the route surface. PR #978 refreshed
 the staging preflight checkpoint and likewise did not change route behavior.
-PR #979 advanced this route-coverage baseline without changing route behavior.
+PR #979 advanced the earlier route-coverage baseline without changing route behavior. PR #1014 refreshed the staging preflight checkpoint; it did not change route behavior.
 The executable drift-guard remains the
 source of truth for the counts below.
 
@@ -44,7 +44,7 @@ The following operations remain outside the Worker capability boundary:
 - `public_get_killswitch_token`
 - `public_increment_killswitch_attempts`
 - `public_mark_killswitch_token_used`
-- `public_set_global_lock`
+- `public_toggle_global_lock`
 - `set_guild_locked`
 
 Do not expose these through generic forwarding. Each needs an operation-specific
