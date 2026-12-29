@@ -70,6 +70,14 @@ def _https_url(value: str) -> bool:
     )
 
 
+def _https_origin(value: str) -> bool:
+    """Accept an HTTPS origin without a path, query, or fragment."""
+    if not _https_url(value):
+        return False
+    parsed = urlparse(value)
+    return parsed.path in ("", "/") and not parsed.query and not parsed.fragment
+
+
 def _same_https_origin(left: str, right: str) -> bool:
     """Return whether two already-validated HTTPS URLs share the same origin."""
     try:
@@ -263,6 +271,12 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
         value = environ.get(name, "")
         if value and not _https_url(value):
             errors.append(f"{name} must be an HTTPS URL for staging.")
+
+    bot_service_url = environ.get("NEXUS_BOT_SERVICE_URL", "")
+    if bot_service_url and _https_url(bot_service_url) and not _https_origin(bot_service_url):
+        errors.append(
+            "NEXUS_BOT_SERVICE_URL must be an HTTPS origin without a path, query, or fragment."
+        )
 
     redirect_uri = environ.get("DISCORD_REDIRECT_URI", "")
     public_base_url = environ.get("PUBLIC_BASE_URL", "")
