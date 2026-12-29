@@ -18,6 +18,7 @@ class StagingAssetsPathBoundaryTests(unittest.TestCase):
         self.project = self.root / "cloudflare-spike"
         self.project.mkdir()
         (self.project / "migrations").mkdir()
+        (self.project / "migrations" / "0001_sessions.sql").write_text("-- fixture\n", encoding="utf-8")
         (self.project / "src").mkdir()
         (self.project / "src" / "flask_app_worker.py").write_text("# fixture", encoding="utf-8")
         self.config_path = self.project / "wrangler.staging.jsonc"
