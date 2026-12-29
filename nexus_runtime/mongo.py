@@ -82,15 +82,37 @@ def initialize_mongo(client_factory, mongo_uri, bot):
             "user_id": key["user_id"],
             "_id": {"$ne": primary_id},
         })
-    warns.create_index(
-        [("guild_id", 1), ("user_id", 1)],
-        unique=True,
-        partialFilterExpression={
-            "guild_id": {"$type": "string"},
-            "user_id": {"$type": "string"},
-        },
-        name="uniq_warning_counter_per_member",
-    )
+    warning_index_name = "uniq_warning_counter_per_member"
+    warning_index_keys = [("guild_id", 1), ("user_id", 1)]
+    warning_index_filter = {
+        "guild_id": {"$type": "string"},
+        "user_id": {"$type": "string"},
+    }
+    existing_warning_index = warns.index_information().get(warning_index_name)
+    if existing_warning_index is None:
+        warns.create_index(
+            warning_index_keys,
+            unique=True,
+            partialFilterExpression=warning_index_filter,
+            name=warning_index_name,
+        )
+    else:
+        existing_keys = [
+            tuple(key) for key in existing_warning_index.get("key", ())
+        ]
+        existing_filter = existing_warning_index.get("partialFilterExpression")
+        # A legacy full unique index on the same keys is stricter than the
+        # partial index we now request, so it safely enforces the same writes.
+        # Reuse it rather than asking MongoDB to mutate an existing index in place.
+        if (
+            existing_keys != warning_index_keys
+            or existing_warning_index.get("unique") is not True
+            or existing_filter not in (None, warning_index_filter)
+        ):
+            raise RuntimeError(
+                "MongoDB index uniq_warning_counter_per_member has an "
+                "incompatible existing definition"
+            )
 
     # Dashboard and warn-list queries filter active counters by guild and count.
     warns.create_index(

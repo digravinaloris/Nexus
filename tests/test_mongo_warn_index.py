@@ -18,7 +18,9 @@ def test_initialize_mongo_merges_legacy_warning_duplicates_and_adds_unique_index
         {"guild_id": "10", "user_id": "21", "count": 1},
     ])
 
-    initialize_mongo(lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace())
+    initialize_mongo(
+        lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace()
+    )
 
     rows = list(warns.find({"guild_id": "10", "user_id": "20"}))
     assert len(rows) == 1
@@ -45,6 +47,28 @@ def test_warning_index_preserves_malformed_legacy_rows():
         "guild_id": {"$type": "string"},
         "user_id": {"$type": "string"},
     }
+
+
+
+
+
+def test_initialize_mongo_accepts_legacy_full_unique_warning_index():
+    client = mongomock.MongoClient()
+    warns = client["discordbot"]["warns"]
+    warns.create_index(
+        [("guild_id", 1), ("user_id", 1)],
+        unique=True,
+        name="uniq_warning_counter_per_member",
+    )
+    warns.insert_one({"guild_id": "10", "user_id": "20", "count": 2})
+
+    initialize_mongo(lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace())
+
+    index = warns.index_information()["uniq_warning_counter_per_member"]
+    assert index["unique"] is True
+    assert "partialFilterExpression" not in index
+    with pytest.raises(DuplicateKeyError):
+        warns.insert_one({"guild_id": "10", "user_id": "20", "count": 1})
 
 
 def test_increment_warns_retries_duplicate_key_from_concurrent_upsert(monkeypatch):
