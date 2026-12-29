@@ -19,8 +19,7 @@ deployment.
    `DISCORD_REDIRECT_URI`, `PUBLIC_BASE_URL`,
    `NEXUS_REQUIRE_SERVER_SIDE_SESSIONS`,
    `NEXUS_SESSION_ACTIVE_KEY_VERSION`,
-   `NEXUS_SESSION_ENCRYPTION_KEY_V1`,
-   `NEXUS_SESSION_ENCRYPTION_KEY_V2`,
+   `NEXUS_SESSION_ENCRYPTION_KEY_V1`, `NEXUS_SESSION_ENCRYPTION_KEY_V2`,
    `NEXUS_BOT_SERVICE_URL`, `NEXUS_BOT_SERVICE_KEY_ID`, and
    `NEXUS_BOT_SERVICE_HMAC_SECRET`.
 5. Use unique random 32-byte hexadecimal values for both session encryption
@@ -115,7 +114,6 @@ verification date and must be independently checked before any future staging
 operation. No production DNS, OAuth, traffic, secrets, or Render hosting changes
 were made.
 
-
 ## Latest verified repository and resource checkpoint (2026-12-29, after PR #1036)
 
 Verified `main`: `75b083aaf7330b6074b0e3c4daa3cd20fe923ec1`.
@@ -151,3 +149,29 @@ The local preflight remains a static local check only. Before any staging
 operation, independently verify remote prerequisites and obtain explicit
 approval for the specific resource/configuration changes. Do not apply the
 local/CI D1 migration remotely as part of this checkpoint.
+
+## Latest verified resource checkpoint (2026-12-29, after PR #1037)
+
+Verified `main`: `59bff86d09dcf9bcccbe301bc73a99b3f3203126`.
+
+A further read-only inspection was performed through the connected Upsy
+browser:
+- Workers & Pages displays "No projects found"; no Worker or Pages project is
+  deployed in the account.
+- R2 Object Storage displays the "Get started with R2 for free" activation
+  page and an "Activate R2" action, rather than a bucket inventory. R2 is
+  therefore not activated in the observed account view; this does not establish
+  anything about resources in another Cloudflare account.
+- No activation or resource creation action was clicked.
+
+The PR #1037 checks passed on its exact head. Its squash merge is
+`59bff86d09dcf9bcccbe301bc73a99b3f3203126`; the post-merge Tests and
+Security and Code Quality workflows both completed successfully on that exact
+merge commit.
+
+No Cloudflare resources, secrets, migrations, DNS, OAuth callbacks, production
+traffic, or Render settings were changed. The D1/KV/Hyperdrive inventory
+remains as recorded in the preceding checkpoint; re-query it before any future
+staging operation. The remote secret-store contents, Discord OAuth settings,
+and staging BotService endpoint remain unverified. Remote staging setup and
+deployment still require separate explicit approval.
