@@ -170,8 +170,40 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
                         errors.append(
                             f"The staging assets bundle is missing {description}: {relative_path}."
                         )
-    if not (config_path.parent / "migrations").is_dir():
-        errors.append("The configured D1 migrations directory is missing.")
+    config_root = config_path.parent.resolve()
+    migrations_path = (config_root / "migrations").resolve()
+    try:
+        migrations_path.relative_to(config_root)
+    except ValueError:
+        errors.append(
+            "The configured D1 migrations directory must stay inside the Cloudflare staging project."
+        )
+    else:
+        if not migrations_path.is_dir():
+            errors.append("The configured D1 migrations directory is missing.")
+        else:
+            migration_files = sorted(migrations_path.glob("*.sql"))
+            if not migration_files:
+                errors.append(
+                    "The configured D1 migrations directory must contain at least one SQL migration file."
+                )
+            for migration_file in migration_files:
+                resolved_migration = migration_file.resolve()
+                try:
+                    resolved_migration.relative_to(migrations_path)
+                except ValueError:
+                    errors.append(
+                        "D1 migration files must stay inside the configured migrations directory: "
+                        + migration_file.name
+                        + "."
+                    )
+                    continue
+                if not resolved_migration.is_file():
+                    errors.append(
+                        "The configured D1 migration file is missing: "
+                        + migration_file.name
+                        + "."
+                    )
 
     for name in REQUIRED_SETTINGS:
         if not environ.get(name, "").strip():
