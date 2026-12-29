@@ -53,3 +53,25 @@ The migration preflight now rejects empty migration directories and migration pa
 3. Resolve R2 inventory separately through the Cloudflare dashboard if R2 becomes a required component.
 4. Obtain explicit approval before creating any staging resource or performing a remote D1 migration.
 5. Keep production DNS, production OAuth, live guild data, and the Render bot service untouched until a separately approved cutover plan passes staging validation.
+
+
+## Repository checkpoint after PR #1035 (2026-12-29)
+
+Verified `main`: `98af65cf883f43aabc29d7baf1ed4da0b2bdbb5d`.
+
+PR #1035, `security(cloudflare): reject plaintext secrets in Wrangler vars`,
+is merged. The read-only staging preflight now rejects sensitive values placed
+in committed Wrangler `vars`, reports setting names only, and fails closed
+when `vars` is not an object. Regression tests cover the sensitive setting
+names and verify that supplied values are never echoed.
+
+The PR checks and all three post-merge workflows (Tests, Cloudflare Worker
+Spike, and Security and Code Quality) completed successfully on the exact
+merge commit above.
+
+This repository update does not change the observed Cloudflare resource state
+recorded earlier in this audit. No Worker or Pages project was created, the
+existing EU `nexus-staging` D1 remains the only reported database with zero
+application tables, and no KV namespace or Hyperdrive configuration was
+returned. R2 remains unverified. No secret, migration, resource, DNS, OAuth
+callback, deployment, production traffic, or Render setting was changed.
