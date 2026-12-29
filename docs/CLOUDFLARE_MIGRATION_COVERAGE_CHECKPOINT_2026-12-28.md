@@ -124,8 +124,8 @@ staging endpoint, or runtime configuration exist.
 - Dedicated staging Discord OAuth credentials, BotService endpoint, and
   required secrets have not been configured.
 - The latest read-only staging resource snapshot in this document was verified
-  on 2026-12-28 (see the snapshot section below). Re-query Cloudflare before any
-  staging operation; resources may have changed since that observation.
+  on 2026-12-29 (see the latest snapshot section below). Re-query Cloudflare
+  before any staging operation; resources may have changed since that observation.
 - Production OAuth server-side session integration and its key lifecycle,
   revocation, expiry, outage, and end-to-end acceptance gates remain required.
 - The source inventory records 21 HTML templates, the shared stylesheet,
@@ -212,3 +212,30 @@ target.
 This checkpoint updates observed state only. It does not authorize creating
 resources, writing secrets, applying migrations, deploying staging, or
 changing production configuration.
+
+
+## Verified Cloudflare resource snapshot (read-only, 2026-12-29)
+
+The Cloudflare account was re-queried using the connected @Upsy integration
+and the Cloudflare dashboard. The following reflects only the observed state
+at the time of this check:
+
+- Workers & Pages dashboard: no projects found; the Workers API returned zero
+  Worker scripts.
+- Workers KV: zero namespaces.
+- D1: one database, `nexus-staging` (`c27f2601-fb5d-4ce2-a566-399f5b7d93fe`),
+  reporting zero tables. A read-only `sqlite_master` query returned only the
+  Cloudflare internal `_cf_KV` table; no application tables or views exist.
+- Hyperdrive: zero configurations.
+- Secrets Store: usage showed 0 of 100 and the table contained no named secrets.
+  This does not establish whether any Worker-specific secrets exist, since no
+  Worker script is currently present.
+- No R2 bucket inventory claim is made in this checkpoint.
+
+No resource was created or modified. No secret was written, no D1 migration
+was applied, no Worker was deployed, and no DNS, OAuth, production traffic,
+or Render setting was changed. The D1 query was read-only (zero rows written).
+
+This snapshot is observational and may become stale. Re-query the account
+before any future staging setup, and keep production deployment separately
+authorized.
