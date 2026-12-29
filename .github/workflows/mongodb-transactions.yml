@@ -1,0 +1,49 @@
+name: MongoDB Transaction Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/mongodb-transactions.yml"
+      - "tests/test_mongodb_transaction_support.py"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mongodb-transactions.yml"
+      - "tests/test_mongodb_transaction_support.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mongodb-transactions-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replica-set-transactions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+        command: mongod --replSet rs0 --bind_ip_all
+    env:
+      MONGODB_TEST_URI: mongodb://localhost:27017/?replicaSet=rs0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install integration-test dependencies
+        run: pip install "pymongo>=4.6" pytest
+      - name: Verify replica-set transaction commit and rollback
+        run: pytest tests/test_mongodb_transaction_support.py -v
