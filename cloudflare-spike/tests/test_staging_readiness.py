@@ -72,6 +72,32 @@ class StagingReadinessTests(unittest.TestCase):
             ["Wrangler config must be a JSON object."],
         )
 
+    def test_sensitive_settings_in_wrangle_vars_are_rejected_by_name_only(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["vars"] = {
+            "FLASK_SECRET_KEY": "do-not-print-this-value",
+            "DISCORD_CLIENT_SECRET": "another-secret-value",
+            "NEXUS_SESSION_ENCRYPTION_KEY_V2": "key-material",
+            "PUBLIC_BASE_URL": "https://staging.example.test",
+        }
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "Sensitive settings must use Wrangler secrets, not plaintext vars: "
+            "DISCORD_CLIENT_SECRET, FLASK_SECRET_KEY, NEXUS_SESSION_ENCRYPTION_KEY_V2.",
+            errors,
+        )
+        self.assertFalse(any("do-not-print-this-value" in error for error in errors))
+        self.assertFalse(any("another-secret-value" in error for error in errors))
+        self.assertFalse(any("key-material" in error for error in errors))
+
+    def test_non_object_wrangle_vars_fail_closed(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        config["vars"] = ["FLASK_SECRET_KEY"]
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn("Wrangler vars configuration must be a JSON object.", errors)
+
     def test_non_object_d1_entry_fails_without_crashing(self):
         config = json.loads(self.config.read_text(encoding="utf-8"))
         config["d1_databases"] = [None]
