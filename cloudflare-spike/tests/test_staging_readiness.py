@@ -180,6 +180,30 @@ class StagingReadinessTests(unittest.TestCase):
         errors = check_staging_readiness(self.config, self.environ)
         self.assertTrue(any("NEXUS_BOT_SERVICE_URL must be an HTTPS URL" in error for error in errors))
 
+    def test_bot_service_url_must_be_an_https_origin_without_path_query_or_fragment(self):
+        for value in (
+            "https://bot-staging.example.test/api",
+            "https://bot-staging.example.test?tenant=staging",
+            "https://bot-staging.example.test#dispatch",
+        ):
+            with self.subTest(value=value):
+                self.environ["NEXUS_BOT_SERVICE_URL"] = value
+                errors = check_staging_readiness(self.config, self.environ)
+                self.assertIn(
+                    "NEXUS_BOT_SERVICE_URL must be an HTTPS origin without a path, query, or fragment.",
+                    errors,
+                )
+
+    def test_bot_service_url_accepts_root_https_origin(self):
+        for value in ("https://bot-staging.example.test", "https://bot-staging.example.test/"):
+            with self.subTest(value=value):
+                self.environ["NEXUS_BOT_SERVICE_URL"] = value
+                errors = check_staging_readiness(self.config, self.environ)
+                self.assertNotIn(
+                    "NEXUS_BOT_SERVICE_URL must be an HTTPS origin without a path, query, or fragment.",
+                    errors,
+                )
+
     def test_discord_redirect_uri_must_share_public_base_origin(self):
         self.environ["DISCORD_REDIRECT_URI"] = "https://production.example.test/callback"
         errors = check_staging_readiness(self.config, self.environ)
