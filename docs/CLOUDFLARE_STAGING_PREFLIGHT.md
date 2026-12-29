@@ -38,7 +38,7 @@ From the repository root, after preparing the local staging config and
 environment variables, run:
 
 ```sh
-python cloudflare-spike/scripts/check_staging_readiness.py \
+python cloudflare-spike/scripts/check_staging_readiness.py \\
   --config cloudflare-spike/wrangler.staging.jsonc
 ```
 
@@ -108,8 +108,8 @@ successful conclusion.
 
 The operational boundary is unchanged: no Worker has been deployed, the EU
 staging D1 has not been modified by this repository work, and staging secrets,
-a dedicated Discord OAuth callback, and a BotService staging endpoint have not
-been configured. The resource-state details above retain their 2026-12-27
+a dedicated Discord OAuth callback, and a BotService staging endpoint have
+not been configured. The resource-state details above retain their 2026-12-27
 verification date and must be independently checked before any future staging
 operation. No production DNS, OAuth, traffic, secrets, or Render hosting changes
 were made.
@@ -175,3 +175,44 @@ remains as recorded in the preceding checkpoint; re-query it before any future
 staging operation. The remote secret-store contents, Discord OAuth settings,
 and staging BotService endpoint remain unverified. Remote staging setup and
 deployment still require separate explicit approval.
+
+## Latest verified repository and staging checkpoint (2026-12-29, after PR #1042)
+
+Verified `main`: `bcaa5187c212df24fd254f37a1dacd7930baaa48`.
+
+Recent changes since the previous checkpoint:
+- PR #1040 replaces four deprecated naive UTC calls while preserving the
+  repository's existing naive-UTC MongoDB timestamp representation.
+- PR #1041 documents the kill-switch's two-write failure window and the
+  required idempotency/atomicity/recovery gate. The Cloudflare kill-switch
+  route remains disabled.
+- PR #1042 tightens the read-only staging preflight so
+  `NEXUS_BOT_SERVICE_URL` must be an HTTPS origin: non-root paths, query
+  strings, and fragments are rejected. Generic HTTPS callback URLs may still
+  contain their required paths.
+
+All three PR #1042 workflows passed on its exact head
+`8a66d02a9ac565d29c36734ad0e307527ffc3453`: Tests, Security and Code Quality,
+and Cloudflare Worker Spike. After squash merge, all three corresponding
+push-triggered workflows completed successfully on the exact merge commit
+`bcaa5187c212df24fd254f37a1dacd7930baaa48`.
+
+A fresh read-only check of the connected Cloudflare Workers & Pages dashboard
+through the Upsy browser still displays "No projects found". The latest
+available read-only resource inventory for this account reports:
+- Workers API: zero scripts.
+- Workers & Pages: no projects found.
+- Workers KV: zero namespaces.
+- D1: only the EU `nexus-staging` database
+  (`c27f2601-fb5d-4ce2-a566-399f5b7d93fe`), with zero tables.
+- Hyperdrive: zero configurations.
+- R2 inventory remains unverified because its API request returned HTTP 403
+  (error 10042); do not infer that no R2 buckets exist.
+
+No Worker or Pages project, secret, migration, DNS record, OAuth callback,
+production route, or Cloudflare deployment was created or changed during this
+checkpoint. Remote Worker-scoped secrets, Discord OAuth configuration, and the
+dedicated staging BotService endpoint remain unverified. The local preflight
+still does not prove remote readiness. Staging setup requires explicit approval
+for the specific changes, and production deployment requires separate approval.
+The Nexus bot remains hosted on Render.
