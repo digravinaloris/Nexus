@@ -33,8 +33,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-          --replSet rs0
-          --bind_ip_all
+        command: mongod --replSet rs0 --bind_ip_all
     env:
       MONGODB_TEST_URI: mongodb://localhost:27017/?replicaSet=rs0
     steps:
