@@ -19,6 +19,7 @@ class StagingReadinessTests(unittest.TestCase):
         self.config_dir = self.root / "cloudflare-spike"
         self.config_dir.mkdir()
         (self.config_dir / "migrations").mkdir()
+        (self.config_dir / "migrations" / "0001_sessions.sql").write_text("-- fixture\n", encoding="utf-8")
         (self.config_dir / "src").mkdir()
         (self.config_dir / "src" / "flask_app_worker.py").write_text(
             "# staging entrypoint fixture\n", encoding="utf-8"
@@ -238,6 +239,40 @@ class StagingReadinessTests(unittest.TestCase):
         errors = check_staging_readiness(self.config, self.environ)
         self.assertIn(
             "The staging assets bundle is missing versioned Nexus stylesheet: static/nexus.css.",
+            errors,
+        )
+
+
+    def test_empty_migrations_directory_fails_closed(self):
+        (self.config_dir / "migrations" / "0001_sessions.sql").unlink()
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "The configured D1 migrations directory must contain at least one SQL migration file.",
+            errors,
+        )
+
+    def test_migrations_directory_symlink_cannot_escape_project(self):
+        external = self.root / "external-migrations"
+        external.mkdir()
+        (external / "0001_sessions.sql").write_text("-- external fixture\\n", encoding="utf-8")
+        migrations = self.config_dir / "migrations"
+        migrations.rmdir()
+        migrations.symlink_to(external, target_is_directory=True)
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "The configured D1 migrations directory must stay inside the Cloudflare staging project.",
+            errors,
+        )
+
+    def test_migration_file_symlink_cannot_escape_migrations_directory(self):
+        external = self.root / "external-session-migration.sql"
+        external.write_text("-- external fixture\\n", encoding="utf-8")
+        migration = self.config_dir / "migrations" / "0001_sessions.sql"
+        migration.unlink()
+        migration.symlink_to(external)
+        errors = check_staging_readiness(self.config, self.environ)
+        self.assertIn(
+            "D1 migration files must stay inside the configured migrations directory: 0001_sessions.sql.",
             errors,
         )
 
