@@ -98,6 +98,26 @@ def check_staging_readiness(config_path: Path, environ: dict[str, str]) -> list[
     if not isinstance(config, dict):
         return ["Wrangler config must be a JSON object."]
 
+    plaintext_vars = config.get("vars", {})
+    if not isinstance(plaintext_vars, dict):
+        errors.append("Wrangler vars configuration must be a JSON object.")
+    else:
+        sensitive_var_names = sorted(
+            name
+            for name in plaintext_vars
+            if isinstance(name, str)
+            and (
+                name in SECRET_SETTINGS
+                or name.endswith(("_SECRET", "_TOKEN", "_PASSWORD", "_PRIVATE_KEY", "_API_KEY"))
+            )
+        )
+        if sensitive_var_names:
+            errors.append(
+                "Sensitive settings must use Wrangler secrets, not plaintext vars: "
+                + ", ".join(sensitive_var_names)
+                + "."
+            )
+
     if config.get("name") != "nexus-staging":
         errors.append("Wrangler Worker name must be nexus-staging.")
     if config.get("workers_dev") is not True:
