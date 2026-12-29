@@ -253,3 +253,41 @@ static check and does not establish remote readiness.
 Staging resource/configuration changes require explicit approval for the
 specific operation. Production deployment requires separate approval. The
 Nexus bot remains hosted on Render.
+
+
+## Latest verified repository checkpoint (2026-12-29, after PR #1044)
+
+Verified `main`: `f8161dbf060ee451904a365c16594275bf8317d5`.
+
+PR #1044 refreshes the migration checkpoint documentation after PR #1043.
+It records the PR #1043 merge and its exact-head/post-merge workflow outcomes,
+along with the latest read-only Cloudflare observations. PR #1044 changed
+only this documentation checkpoint; it did not alter application behavior
+or Cloudflare resources.
+
+PR #1044 passed both required workflows on its exact head
+`e80680661b7f0bbe0b5d1fb60e0548fdb5490c59`:
+- Tests: success.
+- Security and Code Quality: success.
+
+After squash merge, both push-triggered workflows completed successfully on
+the exact merge commit `f8161dbf060ee451904a365c16594275bf8317d5`:
+- Tests: success (run `52566540271`).
+- Security and Code Quality: success (run `52566538588`).
+
+The connected @Upsy browser remains on the Cloudflare Workers & Pages account
+view, which displays "No projects found". This is a browser observation only;
+the detailed Workers/KV/D1/Hyperdrive inventory and the R2 API limitation
+remain as recorded in the preceding PR #1043 checkpoint and must be
+re-queried before any staging operation.
+
+No Worker or Pages project, KV namespace, D1 table/migration, Hyperdrive
+configuration, R2 activation, secret, DNS record, OAuth callback, production
+route, or deployment was created or changed by PR #1044. Remote Worker-scoped
+secrets, Discord OAuth configuration, and the dedicated staging BotService
+endpoint remain unverified. The local preflight remains a static check and
+does not establish remote readiness.
+
+Staging resource/configuration changes require explicit approval for the
+specific operation. Production deployment requires separate approval. The
+Nexus bot remains hosted on Render.
