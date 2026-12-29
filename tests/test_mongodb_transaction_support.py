@@ -22,7 +22,7 @@ def transaction_database():
     if not uri:
         pytest.skip("MONGODB_TEST_URI is not configured")
 
-    direct_uri = uri.split("?", 1)[0] + "/?directConnection=true"
+    direct_uri = uri.split("?", 1)[0].rstrip("/") + "/?directConnection=true"
     bootstrap = MongoClient(direct_uri, serverSelectionTimeoutMS=2_000)
     try:
         bootstrap.admin.command("ping")
