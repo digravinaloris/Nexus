@@ -18,7 +18,9 @@ def test_initialize_mongo_merges_legacy_warning_duplicates_and_adds_unique_index
         {"guild_id": "10", "user_id": "21", "count": 1},
     ])
 
-    initialize_mongo(lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace())
+    initialize_mongo(
+        lambda *_args, **_kwargs: client, "mongodb://test", SimpleNamespace()
+    )
 
     rows = list(warns.find({"guild_id": "10", "user_id": "20"}))
     assert len(rows) == 1
