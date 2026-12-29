@@ -573,6 +573,7 @@ def test_scheduler_does_not_log_raw_poll_exception_details(monkeypatch, capsys):
 
     class FakeBot:
         def __init__(self):
+            self.db = object()
             self.closed_checks = 0
 
         async def wait_until_ready(self):
@@ -580,7 +581,7 @@ def test_scheduler_does_not_log_raw_poll_exception_details(monkeypatch, capsys):
 
         def is_closed(self):
             self.closed_checks += 1
-            return self.closed_checks > 1
+            return self.closed_checks > 2
 
     async def fail_poll():
         raise RuntimeError(sensitive_details)
@@ -598,3 +599,41 @@ def test_scheduler_does_not_log_raw_poll_exception_details(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "[GITHUB UPDATES] Poll failed (RuntimeError)" in output
     assert sensitive_details not in output
+
+
+
+def test_scheduler_waits_for_mongo_initialization_before_first_poll(monkeypatch):
+    class FakeBot:
+        def __init__(self):
+            self.db = None
+            self.closed_checks = 0
+
+        async def wait_until_ready(self):
+            return None
+
+        def is_closed(self):
+            self.closed_checks += 1
+            return self.closed_checks > 3
+
+    bot = FakeBot()
+    cog = github_updates.GitHubUpdates(bot)
+    polls = []
+    sleeps = 0
+
+    async def no_sleep(_seconds):
+        nonlocal sleeps
+        sleeps += 1
+        if bot.db is None:
+            bot.db = object()
+
+    async def record_poll():
+        polls.append(True)
+
+    monkeypatch.setattr(cog, "poll_once", record_poll)
+    monkeypatch.setattr(github_updates.asyncio, "sleep", no_sleep)
+
+    asyncio.run(cog.scheduler())
+
+    assert bot.db is not None
+    assert polls == [True]
+    assert sleeps == 2

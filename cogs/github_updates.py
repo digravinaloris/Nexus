@@ -284,6 +284,12 @@ class GitHubUpdates(commands.Cog):
 
     async def scheduler(self):
         await self.bot.wait_until_ready()
+        # discord.py can release wait_until_ready before the on_ready callback
+        # finishes. MongoDB is initialized inside on_ready, so wait for the
+        # database handle before the first poll instead of logging a startup
+        # AttributeError and delaying the first check by a full poll interval.
+        while not self.bot.is_closed() and getattr(self.bot, "db", None) is None:
+            await asyncio.sleep(0.1)
         while not self.bot.is_closed():
             try:
                 await self.poll_once()
