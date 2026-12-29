@@ -216,3 +216,40 @@ dedicated staging BotService endpoint remain unverified. The local preflight
 still does not prove remote readiness. Staging setup requires explicit approval
 for the specific changes, and production deployment requires separate approval.
 The Nexus bot remains hosted on Render.
+
+
+## Latest verified repository and resource checkpoint (2026-12-29, after PR #1043)
+
+Verified `main`: `8857ddf2eb853a65cd13d0365bf5c9e309ad46ea`.
+
+PR #1043 refreshes this staging checkpoint after PRs #1040–#1042. Its
+documentation-only change records the URL-origin validation and kill-switch
+readiness work, plus the latest read-only Cloudflare observations. PR #1043
+passed Tests and Security and Code Quality on its exact head
+`1afb27e4e95068e57557c802d76b21448b153deb`. After squash merge, both
+push-triggered workflows completed successfully on the exact merge commit
+`8857ddf2eb853a65cd13d0365bf5c9e309ad46ea`, including Python static checks,
+CodeQL, Semgrep, secret scanning, dependency audit, and tests.
+
+A fresh read-only inventory was queried through the connected Upsy Cloudflare
+connector on 2026-12-29:
+- Workers API: zero scripts.
+- Workers KV: zero namespaces.
+- D1: only the EU `nexus-staging` database
+  (`c27f2601-fb5d-4ce2-a566-399f5b7d93fe`), with zero tables.
+- Hyperdrive: zero configurations.
+- R2 inventory remains unavailable: the API returned HTTP 403 (error 10042)
+  and explicitly requested R2 activation in the Cloudflare dashboard. No
+  activation action was taken; do not infer an R2 bucket count.
+- The Upsy browser still shows "No projects found" under Workers & Pages.
+
+No Worker or Pages project, KV namespace, D1 table/migration, Hyperdrive
+configuration, R2 activation, secret, DNS record, OAuth callback, production
+route, or deployment was created or changed during this checkpoint. The
+remote Worker-scoped secrets, Discord OAuth configuration, and dedicated
+staging BotService endpoint remain unverified. The local preflight remains a
+static check and does not establish remote readiness.
+
+Staging resource/configuration changes require explicit approval for the
+specific operation. Production deployment requires separate approval. The
+Nexus bot remains hosted on Render.
