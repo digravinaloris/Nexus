@@ -256,6 +256,7 @@ class StagingReadinessTests(unittest.TestCase):
         external.mkdir()
         (external / "0001_sessions.sql").write_text("-- external fixture\\n", encoding="utf-8")
         migrations = self.config_dir / "migrations"
+        (migrations / "0001_sessions.sql").unlink()
         migrations.rmdir()
         migrations.symlink_to(external, target_is_directory=True)
         errors = check_staging_readiness(self.config, self.environ)
