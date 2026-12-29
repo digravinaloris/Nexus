@@ -77,7 +77,7 @@ def mark_channel_locked(guild_id, channel_id, channel_name, locked_by, channel_t
             "channel_name": channel_name,
             "channel_type": channel_type,
             "locked_by": str(locked_by),
-            "locked_at": datetime.datetime.utcnow(),
+            "locked_at": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
         }},
         upsert=True,
     )

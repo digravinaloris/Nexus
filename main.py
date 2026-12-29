@@ -1329,7 +1329,7 @@ bot.tree.add_command(case_group)
 @app_commands.describe(member="The member to note", text="The note content")
 async def note(interaction: discord.Interaction, member: discord.Member, text: str):
     if not await check_access(interaction, "note", "manage_messages"): return
-    add_member_note(interaction.guild_id, member.id, text, interaction.user.id, datetime.datetime.utcnow())
+    add_member_note(interaction.guild_id, member.id, text, interaction.user.id, datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
     log_sanction(interaction.guild_id, member.id, "note", text, interaction.user.id)
     embed = discord.Embed(description=f"📝 Note added for **{member}**.", color=0x3399ff)
     await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -3124,7 +3124,7 @@ async def tempban_check_loop():
     await bot.wait_until_ready()
     while not bot.is_closed():
         try:
-            now = datetime.datetime.utcnow()
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
             for doc in iter_active_tempbans():
                 if doc["unban_at"] <= now:
                     guild = bot.get_guild(int(doc["guild_id"]))
@@ -3574,7 +3574,7 @@ async def tempban(interaction: discord.Interaction, member: discord.Member, dura
         embed = discord.Embed(description="❌ Invalid duration. Use `30m`, `2h`, `1d`, `1w`.", color=0xff0000)
         await interaction.response.send_message(embed=embed, ephemeral=True)
         return
-    unban_at = datetime.datetime.utcnow() + datetime.timedelta(seconds=seconds)
+    unban_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(seconds=seconds)
     full_reason = f"[Tempban {duration}] {reason}"
 
     dm_sent, appeal_token = await send_sanction_dm(member, interaction.guild, "tempban", full_reason)
