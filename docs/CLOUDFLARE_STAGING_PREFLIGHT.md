@@ -114,3 +114,40 @@ been configured. The resource-state details above retain their 2026-12-27
 verification date and must be independently checked before any future staging
 operation. No production DNS, OAuth, traffic, secrets, or Render hosting changes
 were made.
+
+
+## Latest verified repository and resource checkpoint (2026-12-29, after PR #1036)
+
+Verified `main`: `75b083aaf7330b6074b0e3c4daa3cd20fe923ec1`.
+
+Recent repository hardening:
+- PR #1035 rejects sensitive settings in committed Wrangler `vars`, reports
+  setting names only, and rejects non-object `vars` configuration.
+- PR #1036 refreshes the Cloudflare resource audit after PR #1035. It is a
+  documentation-only change; it does not alter Worker behavior or Cloudflare.
+- Both PRs passed their exact-head checks. PR #1036's post-merge Tests and
+  Security and Code Quality workflows also completed successfully on the
+  exact merge commit above.
+
+A fresh read-only Cloudflare inventory was queried through Upsy on 2026-12-29:
+- Workers API returned zero scripts.
+- Workers & Pages was opened in the Upsy browser; no deployment or account
+  mutation was performed.
+- Workers KV returned zero namespaces.
+- D1 returned only `nexus-staging` (ID
+  `c27f2601-fb5d-4ce2-a566-399f5b7d93fe`), jurisdiction `eu`, with
+  `num_tables: 0`.
+- Hyperdrive returned zero configurations.
+- R2 inventory remains unverified; the prior API request returned HTTP 403
+  (error 10042). Do not infer that no R2 buckets exist.
+
+This inventory does not inspect or prove the contents of Worker-scoped secrets,
+Discord OAuth configuration, or the staging BotService endpoint. No Worker,
+Pages project, KV namespace, D1 table/migration, Hyperdrive configuration,
+secret, DNS record, OAuth callback, or deployment was created or changed by
+this checkpoint. Production traffic and Render hosting remain untouched.
+
+The local preflight remains a static local check only. Before any staging
+operation, independently verify remote prerequisites and obtain explicit
+approval for the specific resource/configuration changes. Do not apply the
+local/CI D1 migration remotely as part of this checkpoint.
