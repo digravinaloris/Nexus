@@ -127,6 +127,9 @@ def test_core_stays_in_sync_with_main_collections(nexus, monkeypatch):
 
             return EmptyCursor()
 
+        def index_information(self):
+            return {}
+
         def create_index(self, keys, **options):
             self.indexes.append((keys, options))
             return options.get("name")
