@@ -114,3 +114,27 @@ Flask-compatible application, session lifecycle, complete route/template and
 asset parity, remote BotService authorization, observability, rollback, and
 an explicit deployment approval. Passing the route coverage tests alone is
 not a staging or production readiness signal.
+
+
+## Latest repository drift check (2026-12-29, after PR #1045)
+
+Verified `main`: `9cfb8f95e6028cc6fdd09b7b631a702ccdf95320`.
+
+A GitHub compare from the previous documented baseline
+`2c638f742bdf53eed2d2f2c2c7f88302a902adf0` to this `main` commit covered
+31 commits. None of the changed files were in the route modules
+(`web/auth.py`, `web/dashboard.py`, `web/public.py`, `web/verify.py`,
+or `web/github_webhook.py`), the Worker Fetch client
+(`cloudflare-spike/src/bot_service_client.py`), the capability allowlist
+(`cloudflare-spike/src/worker_capabilities.py`), or the executable drift
+guard (`cloudflare-spike/tests/test_route_service_coverage.py`).
+
+Accordingly, the executable drift-guard remains unchanged and continues to
+assert 53 route operations, 45 operations implemented by both the Worker
+client and capability allowlist, and the same 8 deliberately deferred
+operations listed above. This is a repository diff check, not a new local test
+execution or a staging/production readiness result.
+
+PR #1045 refreshed the staging preflight checkpoint only. No Worker deployment,
+route enablement, Cloudflare resource change, D1 migration, secret provisioning,
+DNS/OAuth change, or production traffic cutover is implied by this update.
