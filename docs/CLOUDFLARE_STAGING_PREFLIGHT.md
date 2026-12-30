@@ -291,3 +291,39 @@ does not establish remote readiness.
 Staging resource/configuration changes require explicit approval for the
 specific operation. Production deployment requires separate approval. The
 Nexus bot remains hosted on Render.
+
+
+## Latest verified repository and resource checkpoint (2026-12-30, after PR #1046)
+
+Verified `main`: `febe979a2d5a4464752d994ef72fb50a3b3be521`.
+
+PR #1046 refreshed the route-to-service coverage checkpoint only. Its exact
+head `3f5ed3c3cbf88a329bd7180f7cdf1922764846c5` passed all seven individual
+checks and both required pull-request workflows. After squash merge, the
+Tests and Security and Code Quality push workflows both completed
+successfully on the exact merge commit above.
+
+A fresh read-only inventory was queried through the connected Cloudflare
+connector in @Upsy on 2026-12-30:
+- Workers API: zero scripts.
+- Workers KV: zero namespaces.
+- D1: only the EU `nexus-staging` database
+  (`c27f2601-fb5d-4ce2-a566-399f5b7d93fe`), with zero tables.
+- Hyperdrive: zero configurations.
+- R2 inventory remains unavailable: the API returned HTTP 403 (error 10042)
+  and requested R2 activation in the Cloudflare dashboard. No activation was
+  performed; do not infer an R2 bucket count.
+- The connected @Upsy browser's Workers & Pages page displays
+  "No projects found".
+
+This is a read-only account snapshot. No Worker or Pages project, KV
+namespace, D1 table/migration, Hyperdrive configuration, R2 activation,
+secret, DNS record, OAuth callback, production route, or deployment was
+created or changed. Remote Worker-scoped secrets, Discord OAuth configuration,
+and the dedicated staging BotService endpoint remain unverified.
+
+The local preflight remains a static check and does not establish remote
+readiness. Re-query account resources and verify remote prerequisites before
+any staging operation. Staging resource/configuration changes require explicit
+approval for the specific operation; production deployment requires separate
+approval. The Nexus bot remains hosted on Render.
