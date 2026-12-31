@@ -86,6 +86,25 @@ def test_send_daily_killswitch_email_requires_public_url(monkeypatch):
     assert called == []
 
 
+def test_send_daily_killswitch_email_reads_lock_before_creating_token(monkeypatch):
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://nexus.example/")
+    created = []
+    sent = []
+    monkeypatch.setattr(owner_email, "get_global_lock", lambda: (_ for _ in ()).throw(RuntimeError("database unavailable")))
+    monkeypatch.setattr(owner_email, "create_killswitch_token", lambda: created.append("token"))
+    monkeypatch.setattr(owner_email, "send_email", lambda *args: sent.append(args))
+
+    try:
+        owner_email.send_daily_killswitch_email()
+    except RuntimeError as exc:
+        assert str(exc) == "database unavailable"
+    else:
+        raise AssertionError("database failure should propagate")
+
+    assert created == []
+    assert sent == []
+
+
 def test_send_daily_killswitch_email_uses_current_lock_state(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://nexus.example/")
     monkeypatch.setattr(owner_email, "create_killswitch_token", lambda: "one-time-token")

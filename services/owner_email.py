@@ -48,9 +48,12 @@ def send_daily_killswitch_email():
         error = "PUBLIC_BASE_URL not set, cannot build the confirmation link."
         print(f"[KILLSWITCH] {error}", flush=True)
         return False, error
+
+    # Read all prerequisite state before creating a one-time token. If MongoDB
+    # is unavailable here, no unusable token is left behind.
+    locked = get_global_lock()
     token = create_killswitch_token()
     link = f"{base_url}/admin/kill-switch/{token}"
-    locked = get_global_lock()
     state_txt = "currently LOCKED down" if locked else "currently active (unlocked)"
     action_txt = "unlock it" if locked else "lock it down"
     body = (
