@@ -59,7 +59,8 @@ class FakeClient:
         self.closed = False
         self.admin = SimpleNamespace(command=self.command)
 
-    def __getitem__(self, _name):
+    def __getitem__(self, name):
+        self.database.name = name
         return self.database
 
     def command(self, name):
