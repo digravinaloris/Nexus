@@ -73,3 +73,24 @@ behavior, enable any Worker route, create Cloudflare resources, apply a D1
 migration, alter DNS/OAuth settings, or deploy anything. Reassess the design
 before implementation; do not treat this note as authorization to enable the
 kill-switch route.
+
+
+## Atlas Free staging verification checkpoint
+
+The owner confirmed that the production database is MongoDB Atlas Free (M0).
+Atlas Free uses a three-node replica-set topology, so multi-document
+transactions are a viable design candidate. This account-level confirmation
+does not by itself prove that the Render staging service is connected to that
+cluster or that the exact application connection can complete transactions.
+
+Before implementing transaction-backed kill-switch redemption, run
+`python scripts/check_mongodb_transactions.py` on the Render staging service
+with `NEXUS_STAGING_MONGO_URI` set to the staging connection string. The probe
+uses a uniquely named temporary database, verifies majority-acknowledged
+writes across two collections and transaction rollback, and removes the
+temporary database. It does not print the URI or host details. Do not set this
+variable to a production URI for this preflight.
+
+A passing result verifies the staging connection's transaction capability;
+it does not itself fix the kill-switch workflow or authorize route migration,
+production changes, or deployment.
